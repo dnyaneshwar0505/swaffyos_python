@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block head_extra %}
+<link rel="manifest" href="{{ url_for('static', filename='brand/site.webmanifest') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/auth3d.css') }}?v={{ asset_v|default('1') }}" />
+{% endblock %}
+{% block body %}
+<div id="swaffyAuthStage" class="sw-auth-stage">
+  <canvas id="swaffy3dCanvas" aria-hidden="true"></canvas>
+
+  <div class="sw-auth-shell container">
+    <div class="row align-items-center g-4 g-lg-5 justify-content-center">
+      <!-- Left Swaffy 3D Solar Brand & Horizon Scene -->
+      <div class="col-lg-6 d-none d-lg-block">
+        <div class="sw-hero-3d pe-lg-2">
+          <a href="/" class="sw-top-brand">
+            <div class="sw-top-brand-badge">
+              <img src="{{ url_for('static', filename='brand/android-chrome-192x192.png') }}" alt="Swaffy Logo" />
+            </div>
+            <div>
+              <div class="fw-bold text-white lh-sm" style="letter-spacing: 0.04em; font-size: 1rem;">SWAFFY SOLAR OS</div>
+              <div style="font-size: 0.75rem; color: #9aa6d6;">Solar Business Operating System</div>
+            </div>
+          </a>
+
+          <h1 class="sw-hero-title mb-3">
+            One Platform.<br />Complete <span class="sw-hero-accent">Solar Control.</span>
+          </h1>
+          <p class="sw-hero-subtitle mb-4">
+            From leads &amp; solar sizing to procurement, warehouse, EPC execution, GST billing and analytics.
+          </p>
+
+          <!-- 4 Solid Bottom Feature Badges -->
+          <div class="sw-feature-strip">
+            <div class="sw-feature-item">
+              <div class="sw-feature-icon"><i class="bi bi-bar-chart-fill"></i></div>
+              <div class="sw-feature-label">3D Telemetry</div>
+              <div class="sw-feature-sub">BOM &amp; Sites</div>
+            </div>
+            <div class="sw-feature-item">
+              <div class="sw-feature-icon"><i class="bi bi-box-seam-fill"></i></div>
+              <div class="sw-feature-label">Serial Core</div>
+              <div class="sw-feature-sub">100% Traceable</div>
+            </div>
+            <div class="sw-feature-item">
+              <div class="sw-feature-icon"><i class="bi bi-lightning-charge-fill"></i></div>
+              <div class="sw-feature-label">Swaffy AI</div>
+              <div class="sw-feature-sub">INR Ledger</div>
+            </div>
+            <div class="sw-feature-item">
+              <div class="sw-feature-icon"><i class="bi bi-layers-fill"></i></div>
+              <div class="sw-feature-label">Enterprise</div>
+              <div class="sw-feature-sub">End-to-End ERP</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Solid 3D Elevated Auth Card -->
+      <div class="col-12 col-sm-10 col-md-8 col-lg-6 d-flex justify-content-center">
+        <div class="sw-auth-card-wrap w-100" style="max-width: {% block max_width %}440px{% endblock %};">
+          <div class="card sw-auth-card border-0">
+            <div class="card-body p-4 p-md-4">
+              <a href="/" class="sw-card-logo-bar text-decoration-none">
+                <div class="sw-card-logo-thumb">
+                  <img src="{{ url_for('static', filename='brand/android-chrome-192x192.png') }}" alt="Swaffy Logo" />
+                </div>
+                <div class="min-w-0">
+                  <div class="fw-bold text-white lh-sm" style="letter-spacing: 0.04em; font-size: 1rem;">SWAFFY SOLAR OS</div>
+                  <div style="font-size: 0.74rem; color: #9aa6d6;">Solar Business Operating System</div>
+                </div>
+              </a>
+
+              {% with messages = get_flashed_messages(with_categories=true) %}
+                {% for cat, msg in messages %}
+                  <div class="alert alert-{{ 'danger' if cat == 'error' else cat }} py-2 small">{{ msg }}</div>
+                {% endfor %}
+              {% endwith %}
+
+              {% block auth_content %}{% endblock %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/auth3d.js') }}?v={{ asset_v|default('1') }}"></script>
+{% endblock %}

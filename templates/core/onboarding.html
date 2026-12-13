@@ -1,0 +1,205 @@
+{% extends "layouts/auth_shell.html" %}
+{% block title %}Company Setup — Swaffy Solar OS{% endblock %}
+{% block max_width %}760px{% endblock %}
+{% block auth_content %}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+  <div>
+    <h1 class="h4 fw-bold mb-1">Set up your Company Workspace</h1>
+    <p class="text-muted small mb-0">
+      Complete your initial company profile. Optional branding and tax steps can be skipped and completed later.
+      {% if available_memberships %}<a href="/workspace" class="ms-1">Back to active workspace</a>{% endif %}
+    </p>
+  </div>
+  <span class="badge text-bg-dark font-mono" id="obStepCounter">Step 1 of 3</span>
+</div>
+
+<!-- 3-Step Visual Stepper -->
+<div class="mb-3">
+  <div class="progress mb-2" style="height: 5px;">
+    <div class="progress-bar" id="obProgressBar" role="progressbar" style="width: 33%;"></div>
+  </div>
+  <div class="d-flex justify-content-between small fw-semibold" style="font-size:0.74rem;">
+    <span id="obLbl1" class="text-primary"><i class="bi bi-building me-1"></i>1. Company Identity *</span>
+    <span id="obLbl2" class="text-muted"><i class="bi bi-camera me-1"></i>2. Logo &amp; Brand (Optional)</span>
+    <span id="obLbl3" class="text-muted"><i class="bi bi-bank me-1"></i>3. Tax &amp; Bank (Optional)</span>
+  </div>
+</div>
+
+{% if error %}<div class="alert alert-danger py-2 small">{{ error }}</div>{% endif %}
+
+<form method="post" action="/onboarding" enctype="multipart/form-data" id="onboardingWizardForm">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+
+  <!-- STEP 1: MANDATORY COMPANY IDENTITY -->
+  <div id="obStep1">
+    <div class="row g-2">
+      <div class="col-md-6">
+        <label class="form-label small fw-semibold mb-1">Company Name <span class="text-danger">*</span></label>
+        <input type="text" id="obCompanyName" name="company_name" class="form-control form-control-sm" placeholder="e.g. SunCraft Solar Energy" required />
+      </div>
+      <div class="col-md-6">
+        <label class="form-label small fw-semibold mb-1">Business Segment <span class="text-danger">*</span></label>
+        <select name="business_type" class="form-select form-select-sm" required>
+          {% for val, label in business_types %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label small fw-semibold mb-1">Company Contact Email <span class="text-danger">*</span></label>
+        <input type="email" id="obContactEmail" name="contact_email" value="{{ default_email }}" class="form-control form-control-sm" required />
+      </div>
+      <div class="col-md-6">
+        <label class="form-label small fw-semibold mb-1">Company Phone <span class="text-danger">*</span></label>
+        <input type="text" id="obContactPhone" name="contact_phone" class="form-control form-control-sm" placeholder="+91 9876543210" required />
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold mb-1">Your Full Name <span class="text-danger">*</span></label>
+        <input type="text" id="obFullName" name="full_name" value="{{ default_name }}" class="form-control form-control-sm" required />
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-1">City <span class="text-muted">(Recommended)</span></label>
+        <input type="text" id="obCity" name="city" class="form-control form-control-sm" placeholder="e.g. Pune" />
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-1">State <span class="text-muted">(Recommended)</span></label>
+        <input type="text" id="obState" name="state" class="form-control form-control-sm" placeholder="e.g. Maharashtra" />
+      </div>
+      <div class="col-md-6">
+        <label class="form-label small mb-1">Workspace URL Slug <span class="text-muted">(Optional)</span></label>
+        <input type="text" name="company_slug" class="form-control form-control-sm font-mono" placeholder="auto-generated-from-name" />
+      </div>
+      <div class="col-md-6">
+        <label class="form-label small mb-1">Your Mobile <span class="text-muted">(Optional)</span></label>
+        <input type="text" name="owner_phone" value="{{ default_phone }}" class="form-control form-control-sm" />
+      </div>
+    </div>
+
+    <div class="d-flex justify-content-end mt-3 pt-2 border-top">
+      <button type="button" id="btnObStep1Next" class="btn btn-primary btn-sm px-3">
+        Next: Logo &amp; Brand <i class="bi bi-arrow-right ms-1"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- STEP 2: SKIPPABLE LOGO UPLOAD & BRAND IDENTITY -->
+  <div id="obStep2" class="d-none">
+    <div class="border rounded p-3 bg-light mb-3">
+      <div class="d-flex align-items-center gap-3 flex-wrap">
+        <div id="obAvatarCircle" class="d-flex align-items-center justify-content-center rounded-circle border shadow-sm bg-white overflow-hidden"
+             style="width:82px;height:82px;flex:0 0 82px;border-width:3px !important;border-color:#fc012e !important;">
+          <img id="obLogoPreviewImg" src="" alt="" class="w-100 h-100 d-none" style="object-fit:contain;padding:4px;" />
+          <span id="obAvatarInitials" class="fw-bold fs-4 text-dark">SC</span>
+        </div>
+        <div class="flex-grow-1 min-w-0">
+          <div class="fw-bold small mb-1">Upload Company Logo</div>
+          <div class="text-muted mb-2" style="font-size:0.74rem;">Appears on your Invoices, Solar Quotations, Sidebar, and PDFs (PNG/JPG/WEBP, max 1 MB).</div>
+          <div class="d-flex gap-2 align-items-center flex-wrap">
+            <label class="btn btn-outline-primary btn-sm mb-0">
+              <i class="bi bi-upload me-1"></i>Choose Logo Image
+              <input type="file" id="obLogoFile" name="logo_file" accept="image/png,image/jpeg,image/webp" hidden />
+            </label>
+            <button type="button" id="btnObClearLogo" class="btn btn-outline-secondary btn-sm d-none">Remove</button>
+            <span id="obLogoFileName" class="small text-muted font-mono">No file selected</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-2">
+      <div class="col-md-7">
+        <label class="form-label small mb-1">Brand Tagline <span class="text-muted">(Optional)</span></label>
+        <input type="text" id="obTagline" name="tagline" value="ENGINEERED ENERGY SYSTEMS" class="form-control form-control-sm" />
+      </div>
+      <div class="col-md-5">
+        <label class="form-label small mb-1">Primary Brand Accent Color</label>
+        <div class="d-flex align-items-center gap-2">
+          <input type="color" id="obAccentColor" name="accent_color" value="#fc012e" class="form-control form-control-color form-control-sm" />
+          <div class="d-flex gap-1">
+            <button type="button" class="btn btn-sm ob-swatch p-0" data-color="#fc012e" style="width:22px;height:22px;background:#fc012e;border-radius:4px;" title="Crimson"></button>
+            <button type="button" class="btn btn-sm ob-swatch p-0" data-color="#0f766e" style="width:22px;height:22px;background:#0f766e;border-radius:4px;" title="Emerald"></button>
+            <button type="button" class="btn btn-sm ob-swatch p-0" data-color="#2563eb" style="width:22px;height:22px;background:#2563eb;border-radius:4px;" title="Cobalt"></button>
+            <button type="button" class="btn btn-sm ob-swatch p-0" data-color="#d97706" style="width:22px;height:22px;background:#d97706;border-radius:4px;" title="Amber"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top flex-wrap gap-2">
+      <button type="button" id="btnObStep2Back" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Back
+      </button>
+      <div class="d-flex gap-2">
+        <button type="button" id="btnObStep2Skip" class="btn btn-outline-secondary btn-sm">Skip for now</button>
+        <button type="button" id="btnObStep2Next" class="btn btn-primary btn-sm px-3">
+          Next: Tax &amp; Bank <i class="bi bi-arrow-right ms-1"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 3: SKIPPABLE LEGAL, TAX & BANKING DETAILS -->
+  <div id="obStep3" class="d-none">
+    <div class="row g-2">
+      <div class="col-md-6">
+        <label class="form-label small mb-1">Legal Entity Name <span class="text-muted">(Optional)</span></label>
+        <input type="text" id="obLegalName" name="legal_name" class="form-control form-control-sm" placeholder="Defaults to Company Name" />
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small mb-1">GSTIN <span class="text-muted">(Optional)</span></label>
+        <input type="text" name="gstin" maxlength="15" class="form-control form-control-sm font-mono text-uppercase" placeholder="27AABCU9603R1ZM" />
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small mb-1">PAN <span class="text-muted">(Optional)</span></label>
+        <input type="text" name="pan" maxlength="10" class="form-control form-control-sm font-mono text-uppercase" placeholder="AABCU9603R" />
+      </div>
+      <div class="col-md-8">
+        <label class="form-label small mb-1">Registered Office Address <span class="text-muted">(Optional)</span></label>
+        <input type="text" name="registered_address" class="form-control form-control-sm" placeholder="Street, Industrial Area, Landmark" />
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small mb-1">PIN Code</label>
+        <input type="text" name="pin_code" maxlength="6" class="form-control form-control-sm font-mono" />
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small mb-1">State Code</label>
+        <select name="state_code" class="form-select form-select-sm">{% for code, label in state_codes %}<option value="{{ code }}">{{ code }}</option>{% endfor %}</select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-1">Bank Name <span class="text-muted">(Optional)</span></label>
+        <input type="text" name="bank_name" class="form-control form-control-sm" />
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-1">Account Number</label>
+        <input type="text" name="account_number" class="form-control form-control-sm font-mono" />
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-1">IFSC Code</label>
+        <input type="text" name="ifsc" maxlength="11" class="form-control form-control-sm font-mono text-uppercase" />
+      </div>
+      <div class="col-md-6">
+        <label class="form-label small mb-1">UPI VPA <span class="text-muted">(for Invoice QR)</span></label>
+        <input type="text" name="upi_vpa" class="form-control form-control-sm font-mono" placeholder="company@icici" />
+      </div>
+      <div class="col-md-6">
+        <label class="form-label small mb-1">Authorized Signatory Name</label>
+        <input type="text" id="obSigName" name="signatory_name" class="form-control form-control-sm" placeholder="Defaults to your name" />
+      </div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top flex-wrap gap-2">
+      <button type="button" id="btnObStep3Back" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Back
+      </button>
+      <div class="d-flex gap-2 flex-wrap">
+        <button type="button" id="btnObStep3Skip" class="btn btn-outline-secondary btn-sm">Skip Optional &amp; Finish</button>
+        <button type="submit" class="btn btn-primary btn-sm px-3">
+          <i class="bi bi-check2-circle me-1"></i>Complete Setup &amp; Launch
+        </button>
+      </div>
+    </div>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/onboarding.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,351 @@
+/* Swaffy Solar OS — Solid-Color 3D Horizon Portal (No Glassmorphism, Zero CDN) */
+:root {
+  --sw-bg-deep: #090d28;
+  --sw-bg-mid: #101640;
+  --sw-card-bg: #141a3e;
+  --sw-card-border: #3a468a;
+  --sw-input-bg: #1c2452;
+  --sw-input-border: #33407d;
+  --sw-accent-purple: #9b6bff;
+  --sw-accent-blue: #0095ff;
+  --sw-text-muted: #9aa6d6;
+}
+
+.sw-auth-stage {
+  position: relative;
+  min-height: 100vh;
+  width: 100%;
+  overflow-x: hidden;
+  background:
+    radial-gradient(640px 440px at 86% 24%, #2e246f 0%, #151b49 52%, transparent 78%),
+    radial-gradient(560px 420px at 36% 78%, #1e1e5a 0%, transparent 72%),
+    linear-gradient(135deg, #070b22 0%, #0b1133 55%, #111847 100%);
+  color: #f1f5ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.75rem 1.25rem;
+  perspective: 1400px;
+}
+
+#swaffy3dCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.sw-auth-shell {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 1140px;
+}
+
+/* Left Top Brand Lockup */
+.sw-top-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  text-decoration: none;
+  margin-bottom: 2.25rem;
+}
+
+.sw-top-brand-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #ffffff;
+  padding: 2px;
+  box-shadow: 0 6px 18px #05081a;
+  flex-shrink: 0;
+}
+
+.sw-top-brand-badge img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.sw-hero-title {
+  font-size: clamp(2rem, 3.3vw, 2.75rem);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.sw-hero-accent {
+  color: var(--sw-accent-purple);
+}
+
+.sw-hero-subtitle {
+  color: var(--sw-text-muted);
+  font-size: 0.94rem;
+  line-height: 1.55;
+  max-width: 460px;
+}
+
+/* Left Hero 3D Container */
+.sw-hero-3d {
+  position: relative;
+  transform-style: preserve-3d;
+}
+
+/* Bottom 4 Solid Feature Tiles */
+.sw-feature-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+  max-width: 520px;
+}
+
+.sw-feature-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.45rem;
+}
+
+.sw-feature-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 0.75rem;
+  background: #171e4b;
+  border: 1px solid #323f82;
+  color: #b4c2ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  box-shadow: 0 8px 18px #05081a;
+  transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.sw-feature-item:hover .sw-feature-icon {
+  transform: translateY(-3px);
+  background: #202a66;
+  border-color: #8b5cf6;
+  color: #ffffff;
+}
+
+.sw-feature-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.2;
+}
+
+.sw-feature-sub {
+  font-size: 0.68rem;
+  color: var(--sw-text-muted);
+  line-height: 1.2;
+}
+
+/* Right Solid 3D Elevated Card (NO Glassmorphism / NO Backdrop Blur) */
+.sw-auth-card-wrap {
+  transform-style: preserve-3d;
+  perspective: 1200px;
+}
+
+.sw-auth-card {
+  position: relative;
+  border-radius: 1.35rem;
+  background: linear-gradient(165deg, #1b2252 0%, #141a3e 48%, #101535 100%);
+  border: 1.5px solid #48549c;
+  box-shadow:
+    0 32px 70px #040717,
+    0 0 0 1px #252f66 inset;
+  color: #f1f5ff;
+  transform: rotateX(calc(var(--ry, 0) * 3.5deg)) rotateY(calc(var(--rx, 0) * -3.5deg));
+  transition: transform 0.18s ease-out, border-color 0.2s ease;
+}
+
+.sw-auth-card:hover {
+  border-color: #6b5ce7;
+}
+
+.sw-auth-card .card-body {
+  position: relative;
+  z-index: 1;
+}
+
+.sw-auth-card .text-muted {
+  color: var(--sw-text-muted) !important;
+}
+
+.sw-auth-card .form-label {
+  color: #cbd5ff;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.sw-auth-card .form-control {
+  background: var(--sw-input-bg);
+  border: 1px solid var(--sw-input-border);
+  color: #ffffff;
+  border-radius: 0.68rem;
+  padding: 0.68rem 0.9rem;
+  font-size: 0.88rem;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.sw-auth-card .form-control::placeholder {
+  color: #7d89bd;
+}
+
+.sw-auth-card .form-control:focus {
+  background: #222c63;
+  border-color: #8b5cf6;
+  box-shadow: 0 0 0 3px #2e286e;
+  color: #ffffff;
+}
+
+.sw-input-icon-wrap {
+  position: relative;
+}
+
+.sw-input-icon-wrap .sw-input-icon {
+  position: absolute;
+  left: 0.9rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #8b98cf;
+  pointer-events: none;
+  font-size: 0.95rem;
+}
+
+.sw-input-icon-wrap .form-control {
+  padding-left: 2.45rem;
+}
+
+.sw-pw-toggle {
+  position: absolute;
+  right: 0.55rem;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: #8b98cf;
+  padding: 0.25rem 0.45rem;
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+
+.sw-pw-toggle:hover {
+  color: #ffffff;
+}
+
+.sw-btn-solar {
+  background: linear-gradient(90deg, #935eff 0%, #5b7cff 52%, #1d9bf0 100%);
+  border: 0;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.92rem;
+  border-radius: 999px;
+  padding: 0.74rem 1.2rem;
+  box-shadow: 0 14px 28px #0a1238;
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.sw-btn-solar:hover,
+.sw-btn-solar:focus {
+  color: #ffffff;
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.sw-btn-outline-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #1b2250;
+  border: 1px solid #3c488a;
+  color: #d6deff !important;
+  font-weight: 600;
+  font-size: 0.82rem;
+  border-radius: 999px;
+  padding: 0.48rem 1.35rem;
+  text-decoration: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.sw-btn-outline-pill:hover {
+  background: #242e69;
+  border-color: #8b5cf6;
+  color: #ffffff !important;
+}
+
+.sw-divider-line {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--sw-text-muted);
+  font-size: 0.76rem;
+  margin: 1.15rem 0 0.75rem;
+}
+
+.sw-divider-line::before,
+.sw-divider-line::after {
+  content: "";
+  flex: 1 1 0;
+  height: 1px;
+  background: #2b356e;
+}
+
+.sw-card-logo-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-bottom: 1.35rem;
+}
+
+.sw-card-logo-thumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  padding: 3px;
+  background: #ffffff;
+  box-shadow: 0 8px 20px #060a1f;
+  flex-shrink: 0;
+}
+
+.sw-card-logo-thumb img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.sw-auth-card a {
+  color: #93a8ff;
+}
+
+.sw-auth-card a:hover {
+  color: #ffffff;
+}
+
+.sw-auth-handoff-note {
+  margin-top: 1rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.65rem;
+  background: #101536;
+  border: 1px solid #28336e;
+  font-size: 0.72rem;
+  color: var(--sw-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sw-auth-card {
+    transform: none !important;
+  }
+}

@@ -1,0 +1,43 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<ul class="nav nav-pills mb-3">
+  <li class="nav-item"><a class="nav-link {% if segment == 'residential' %}active{% endif %}" href="/settings/projects?segment=residential">Residential Milestones</a></li>
+  <li class="nav-item"><a class="nav-link {% if segment == 'commercial' %}active{% endif %}" href="/settings/projects?segment=commercial">Commercial Milestones</a></li>
+</ul>
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">{{ segment|title }} Stage Templates</div><div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+      <thead class="table-light"><tr><th>Order</th><th>Key</th><th>Title</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        {% for t in templates %}
+          <tr>
+            <td>{{ t.stage_order }}</td>
+            <td><code>{{ t.stage_key }}</code></td>
+            <td>{{ t.title }}{% if t.description %}<div class="small text-muted">{{ t.description }}</div>{% endif %}</td>
+            <td>{% if t.is_active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</td>
+            <td class="text-end">
+              {% if can_edit %}
+                <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="toggle_template" /><input type="hidden" name="segment" value="{{ segment }}" /><input type="hidden" name="template_id" value="{{ t.id }}" /><button class="btn btn-outline-secondary btn-sm py-0">{{ 'Disable' if t.is_active else 'Enable' }}</button></form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table></div></div>
+  </div>
+  {% if can_edit %}
+  <div class="col-lg-5">
+    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Add or Update Stage Milestone</div><div class="card-body">
+      <form method="post" class="row g-2">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="save_template" /><input type="hidden" name="segment" value="{{ segment }}" />
+        <div class="col-4"><label class="form-label small">Order</label><input type="number" name="stage_order" value="{{ templates|length + 1 }}" min="1" class="form-control form-control-sm" required /></div>
+        <div class="col-8"><label class="form-label small">Stage Key</label><input type="text" name="stage_key" placeholder="e.g. quality_audit" class="form-control form-control-sm" required /></div>
+        <div class="col-12"><label class="form-label small">Title</label><input type="text" name="title" placeholder="Final Quality Audit" class="form-control form-control-sm" required /></div>
+        <div class="col-12"><label class="form-label small">Description</label><input type="text" name="description" class="form-control form-control-sm" /></div>
+        <div class="col-12"><button type="submit" class="btn btn-primary btn-sm">Save Template</button></div>
+      </form>
+    </div></div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

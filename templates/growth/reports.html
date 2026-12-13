@@ -1,0 +1,65 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block topbar_actions %}
+  <a href="/api/reports/export.xlsx?period={{ period }}&from={{ start_date }}&to={{ end_date }}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Excel (.xlsx)</a>
+  <a href="/api/reports/export.pdf?period={{ period }}&from={{ start_date }}&to={{ end_date }}" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-earmark-pdf me-1"></i>Executive PDF</a>
+{% endblock %}
+{% block content %}
+<form method="get" class="card shadow-sm mb-3"><div class="card-body py-2 d-flex gap-2 flex-wrap align-items-center">
+  <select name="period" class="form-select form-select-sm" style="width:auto;">
+    <option value="monthly" {% if period == 'monthly' %}selected{% endif %}>Monthly</option>
+    <option value="quarterly" {% if period == 'quarterly' %}selected{% endif %}>Quarterly</option>
+    <option value="yearly" {% if period == 'yearly' %}selected{% endif %}>Yearly</option>
+  </select>
+  <input type="date" name="from" value="{{ start_date }}" class="form-control form-control-sm" style="width:auto;" />
+  <input type="date" name="to" value="{{ end_date }}" class="form-control form-control-sm" style="width:auto;" />
+  <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+</div></form>
+
+<div class="row g-2 mb-3">
+  <div class="col-6 col-md-3"><a href="/finance/invoices" class="card shadow-sm text-decoration-none text-dark"><div class="card-body p-3"><div class="small text-muted">Invoiced Revenue</div><div class="fs-5 fw-bold">{{ report.finance.invoiced_total_inr|inr }}</div><div class="small text-success">Collected: {{ report.finance.collected_total_inr|inr }}</div></div></a></div>
+  <div class="col-6 col-md-3"><a href="/procurement" class="card shadow-sm text-decoration-none text-dark"><div class="card-body p-3"><div class="small text-muted">Purchases / Expenses</div><div class="fs-5 fw-bold">{{ report.finance.purchases_total_inr|inr }}</div><div class="small text-muted">Exp: {{ report.finance.expenses_total_inr|inr }}</div></div></a></div>
+  <div class="col-6 col-md-3"><a href="/finance/accounting" class="card shadow-sm text-decoration-none text-dark"><div class="card-body p-3"><div class="small text-muted">Gross / Net Profit</div><div class="fs-5 fw-bold text-{{ 'success' if report.finance.net_profit_inr >= 0 else 'danger' }}">{{ report.finance.net_profit_inr|inr }}</div><div class="small text-muted">Gross: {{ report.finance.gross_profit_inr|inr }}</div></div></a></div>
+  <div class="col-6 col-md-3"><a href="/finance/accounting" class="card shadow-sm text-decoration-none text-dark"><div class="card-body p-3"><div class="small text-muted">Cash &amp; Bank</div><div class="fs-5 fw-bold">{{ report.finance.cash_bank_inr|inr }}</div><div class="small text-danger">AR {{ report.finance.receivables_inr|inr }} | AP {{ report.finance.payables_inr|inr }}</div></div></a></div>
+</div>
+
+<div class="row g-2 mb-3">
+  <div class="col-6 col-md-3"><a href="/inventory" class="card shadow-sm text-decoration-none text-dark"><div class="card-body p-3"><div class="small text-muted">Inventory Stock Value</div><div class="fs-5 fw-bold">{{ report.inventory.total_stock_value_inr|inr }}</div><div class="small text-muted">Avail {{ report.inventory.available_qty_total }} / Resv {{ report.inventory.reserved_qty_total }}</div></div></a></div>
+  <div class="col-6 col-md-3"><a href="/inventory/damage" class="card shadow-sm text-decoration-none text-dark"><div class="card-body p-3"><div class="small text-muted">Damaged / Recovery / WO</div><div class="fs-5 fw-bold">{{ report.inventory.damaged_qty_total }} units</div><div class="small text-muted">Rec {{ report.inventory.recovered_value_inr|inr }} | WO {{ report.inventory.written_off_value_inr|inr }}</div></div></a></div>
+  <div class="col-6 col-md-3"><a href="/projects" class="card shadow-sm text-decoration-none text-dark"><div class="card-body p-3"><div class="small text-muted">Projects Execution</div><div class="fs-5 fw-bold">{{ report.funnel.projects_active }} active / {{ report.funnel.projects_completed }} done</div><div class="small text-danger">{{ report.funnel.projects_delayed }} delayed/blocked</div></div></a></div>
+  <div class="col-6 col-md-3"><a href="/service" class="card shadow-sm text-decoration-none text-dark"><div class="card-body p-3"><div class="small text-muted">Service &amp; AMC</div><div class="fs-5 fw-bold">{{ report.service.open_tickets }} open tickets</div><div class="small text-muted">{{ report.service.active_warranties }} warranties • {{ report.service.active_amcs }} AMCs</div></div></a></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-6"><div class="card shadow-sm"><div class="card-header bg-white fw-semibold">{{ period|title }} Revenue, Purchases &amp; Expenses</div><div class="card-body"><canvas id="trendChart" height="160"></canvas></div></div></div>
+  <div class="col-md-6"><div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Sales Conversion Funnel</div><div class="card-body"><canvas id="funnelChart" height="160"></canvas></div></div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const funnelCtx = document.getElementById("funnelChart");
+  if (funnelCtx && window.Chart) {
+    new Chart(funnelCtx, {
+      type: "bar",
+      data: {
+        labels: ["Leads", "Surveys", "Quotations", "Accepted", "Projects", "Completed"],
+        datasets: [{ label: "Count", data: [{{ report.funnel.leads_total }}, {{ report.funnel.surveys_total }}, {{ report.funnel.quotes_total }}, {{ report.funnel.quotes_accepted }}, {{ report.funnel.projects_total }}, {{ report.funnel.projects_completed }}], backgroundColor: "#0f766e" }]
+      },
+      options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+    });
+  }
+  const trendCtx = document.getElementById("trendChart");
+  if (trendCtx && window.Chart) {
+    new Chart(trendCtx, {
+      type: "line",
+      data: {
+        labels: {{ report.trends.labels|tojson }},
+        datasets: [
+          { label: "Revenue", data: {{ report.trends.revenue|tojson }}, borderColor: "#0f766e", tension: 0.2 },
+          { label: "Purchases", data: {{ report.trends.purchases|tojson }}, borderColor: "#2563eb", tension: 0.2 },
+          { label: "Expenses", data: {{ report.trends.expenses|tojson }}, borderColor: "#dc2626", tension: 0.2 }
+        ]
+      }
+    });
+  }
+</script>
+{% endblock %}

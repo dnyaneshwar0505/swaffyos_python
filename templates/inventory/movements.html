@@ -1,0 +1,37 @@
+{% extends "layouts/workspace_shell.html" %}
+{% from "_macros.html" import render_pagination %}
+{% block content %}
+{% set inv_tab = 'movements' %}
+{% include "inventory/_subnav.html" %}
+<form method="get" class="card shadow-sm mb-3">
+  <div class="card-body py-2 px-3 row g-2 align-items-center small">
+    <div class="col-md-5"><select name="warehouse_id" class="form-select form-select-sm"><option value="">All Warehouses</option>{% for w in warehouses %}<option value="{{ w.id }}" {{ 'selected' if wh_filter == (w.id|string) else '' }}>{{ w.code }} — {{ w.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-5"><input type="text" name="movement_type" value="{{ mv_type }}" placeholder="Movement type e.g. grn_receipt, project_issue..." class="form-control form-control-sm" /></div>
+    <div class="col-md-2"><button type="submit" class="btn btn-outline-secondary btn-sm w-100">Filter</button></div>
+  </div>
+</form>
+<div class="card shadow-sm"><div class="table-responsive"><table class="table table-sm mb-0 align-middle small">
+  <thead class="table-light"><tr><th>Date</th><th>Warehouse</th><th>Product</th><th>Type</th><th class="text-end">Qty Delta</th><th class="text-end">Dmg Delta</th><th class="text-end">Cost Impact</th><th>Actor</th><th>Reason</th></tr></thead>
+  <tbody>
+    {% for m in movements %}
+      {% set mc = cost_map.get(m.id) %}
+      {% set u = users_map.get(m.actor_user_id) %}
+      <tr>
+        <td>{{ m.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+        <td>{{ m.warehouse.code }}</td>
+        <td>{{ m.company_product.name }}</td>
+        <td><span class="badge text-bg-light border">{{ m.movement_type }}</span></td>
+        <td class="text-end font-mono">{{ m.qty_delta }}</td>
+        <td class="text-end font-mono">{{ m.damaged_qty_delta }}</td>
+        <td class="text-end font-mono">{{ mc.total_cost_inr|inr if mc else '-' }}</td>
+        <td class="text-muted">{{ u.email if u else '-' }}</td>
+        <td>{{ m.reason }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="text-muted small">No movements recorded yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table></div>
+{% if pagination is defined %}{{ render_pagination(pagination, {'warehouse_id': wh_filter, 'movement_type': mv_type}) }}{% endif %}
+</div>
+{% endblock %}

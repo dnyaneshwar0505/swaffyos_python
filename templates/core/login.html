@@ -1,0 +1,45 @@
+{% extends "layouts/auth_shell.html" %}
+{% block title %}Sign in — Swaffy Solar OS{% endblock %}
+{% block auth_content %}
+<h1 class="h4 fw-bold text-white mb-1">Welcome back &#x1F44B;</h1>
+<p class="small mb-3" style="color: #9aa6d6;">Sign in to access your company's Solar OS workspace.</p>
+{% if signed_out %}<div class="alert alert-info py-2 small">You have signed out cleanly.</div>{% endif %}
+{% if error %}<div class="alert alert-danger py-2 small">{{ error }}</div>{% endif %}
+<form method="post" action="/login">
+  <input type="hidden" name="csrf_token" value="{{ anon_csrf_token }}" />
+  <input type="hidden" name="next" value="{{ next_url }}" />
+  <div class="mb-3">
+    <label class="form-label visually-hidden" for="loginEmail">Work email</label>
+    <div class="sw-input-icon-wrap">
+      <i class="bi bi-envelope sw-input-icon"></i>
+      <input type="email" id="loginEmail" name="email" class="form-control" placeholder="Work email" required autocomplete="email" autofocus />
+    </div>
+  </div>
+  <div class="mb-2">
+    <label class="form-label visually-hidden" for="loginPassword">Password</label>
+    <div class="sw-input-icon-wrap">
+      <i class="bi bi-lock sw-input-icon"></i>
+      <input type="password" id="loginPassword" name="password" class="form-control pe-5" placeholder="Password" required autocomplete="current-password" />
+      <button type="button" class="sw-pw-toggle" data-toggle-password="loginPassword" aria-label="Show password">
+        <i class="bi bi-eye"></i>
+      </button>
+    </div>
+  </div>
+  <div class="text-end mb-3">
+    <a href="/forgot-password" class="small text-decoration-none">Forgot password?</a>
+  </div>
+  <button type="submit" class="btn sw-btn-solar w-100">
+    Sign in to Workspace <i class="bi bi-arrow-right ms-1"></i>
+  </button>
+</form>
+
+<div class="sw-divider-line">New to Swaffy Solar OS?</div>
+<div class="text-center">
+  <a href="/signup" class="sw-btn-outline-pill">Create an account</a>
+</div>
+
+<div class="sw-auth-handoff-note">
+  <i class="bi bi-building-check text-info flex-shrink-0"></i>
+  <span>Your company logo &amp; branding load automatically after sign-in.</span>
+</div>
+{% endblock %}

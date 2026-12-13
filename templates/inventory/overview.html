@@ -1,0 +1,98 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+{% set inv_tab = 'overview' %}
+{% include "inventory/_subnav.html" %}
+<div class="row g-2 mb-3">
+  <div class="col-md-4"><div class="card shadow-sm"><div class="card-body p-3"><div class="small text-muted">Total Inventory Valuation</div><div class="fs-5 fw-bold">{{ total_stock_value_inr|inr }}</div></div></div></div>
+  <div class="col-md-4"><div class="card shadow-sm"><div class="card-body p-3"><div class="small text-muted">In-Transit Transfers</div><div class="fs-5 fw-bold">{{ dispatched_transfer_count }}</div></div></div></div>
+  <div class="col-md-4"><div class="card shadow-sm"><div class="card-body p-3"><div class="small text-muted">Pending Recovery Reviews</div><div class="fs-5 fw-bold">{{ pending_damage_count }}</div></div></div></div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-7">
+    <form method="get" class="card shadow-sm mb-2">
+      <div class="card-body py-2 px-3 row g-2 align-items-center small">
+        <div class="col-md-5"><input type="text" name="q" value="{{ q_filter }}" placeholder="Search product or SKU..." class="form-control form-control-sm" /></div>
+        <div class="col-md-5"><select name="warehouse_id" class="form-select form-select-sm"><option value="">All Warehouses</option>{% for w in warehouses %}<option value="{{ w.id }}" {{ 'selected' if wh_filter == (w.id|string) else '' }}>{{ w.code }} — {{ w.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-2"><button type="submit" class="btn btn-outline-secondary btn-sm w-100">Filter</button></div>
+      </div>
+    </form>
+    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Stock Balances &amp; Valuations</div><div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+      <thead class="table-light"><tr><th>Product / SKU</th><th>WH</th><th class="text-end">Avail / Resv</th><th class="text-end">Transit</th><th class="text-end">Damaged</th><th class="text-end">Reorder</th><th class="text-end">Avg Cost</th><th class="text-end">Stock Value</th></tr></thead>
+      <tbody>
+        {% for b in balances %}
+          {% set val = valuations.get((b.warehouse_id, b.company_product_id)) %}
+          <tr>
+            <td>
+              <a href="/products/{{ b.company_product_id }}" class="fw-semibold text-decoration-none">{{ b.company_product.name }}</a>
+              {% if b.company_product.is_serial_tracked %}<span class="badge text-bg-info">SN</span>{% endif %}
+              {% if b.reorder_level > 0 and b.on_hand_qty <= b.reorder_level %}<span class="badge text-bg-danger">Low Stock (≤{{ b.reorder_level }})</span>{% endif %}
+              {% if b.company_product.sku %}<div class="text-muted font-mono" style="font-size:.70rem;">SKU: {{ b.company_product.sku }}</div>{% endif %}
+            </td>
+            <td>{{ b.warehouse.code }}</td>
+            <td class="text-end">{{ b.available_qty }} <span class="text-muted small">/ {{ b.reserved_qty }}</span></td>
+            <td class="text-end">{{ b.in_transit_qty }}</td>
+            <td class="text-end">{{ b.damaged_qty }}</td>
+            <td class="text-end text-muted">{{ b.reorder_level }}</td>
+            <td class="text-end">{{ val.weighted_avg_unit_cost_inr|inr if val else '₹0.00' }}</td>
+            <td class="text-end fw-semibold">{{ val.total_stock_value_inr|inr if val else '₹0.00' }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="8" class="text-muted small">No stock balances yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div></div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Stock Operations</div><div class="card-body">
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+        <div class="mb-2">
+          <label class="form-label small">Operation</label>
+          <select id="inv-action-select" name="action" class="form-select form-select-sm">
+            {% if can_financial %}
+              <option value="grn_receipt">GRN Receipt (+)</option>
+              <option value="opening_stock">Opening Stock</option>
+              <option value="adjust_in">Stock Adjustment In (+)</option>
+              <option value="adjust_out">Stock Adjustment Out (-)</option>
+            {% endif %}
+            {% if can_financial or can_transfers %}
+              <option value="project_issue">Issue Material to Project (-)</option>
+              <option value="project_return_good">Project Return — Good (+)</option>
+              <option value="project_return_damaged">Project Return — Damaged</option>
+            {% endif %}
+            {% if can_transfers %}<option value="direct_transfer">Direct Warehouse Transfer</option>{% endif %}
+            {% if can_damage %}<option value="mark_damaged">Mark Damaged</option><option value="request_recovery">Request Damage Recovery</option>{% endif %}
+            {% if can_financial %}
+              <option value="recover_damaged">Recover Damaged</option>
+              <option value="write_off">Write Off Damaged</option>
+              <option value="supplier_return">Supplier Return — Good (-)</option>
+              <option value="supplier_return_damaged">Supplier Return — Damaged (-)</option>
+            {% endif %}
+            {% if can_reorder %}<option value="reorder_level">Set Reorder Level</option>{% endif %}
+          </select>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-6"><label class="form-label small">Warehouse</label><select id="inv-warehouse-select" name="warehouse_id" class="form-select form-select-sm">{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} — {{ w.name }}</option>{% endfor %}</select></div>
+          <div id="inv-to-wh-wrap" class="col-6" style="display:none;"><label class="form-label small">To Warehouse</label><select name="to_warehouse_id" class="form-select form-select-sm">{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} — {{ w.name }}</option>{% endfor %}</select></div>
+          <div id="inv-supplier-wrap" class="col-6" style="display:none;"><label class="form-label small">Supplier</label><select name="supplier_id" class="form-select form-select-sm"><option value="">— Optional —</option>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
+          <div id="inv-project-wrap" class="col-6" style="display:none;"><label class="form-label small">Project</label><select name="project_id" class="form-select form-select-sm">{% for pr in projects %}<option value="{{ pr.id }}">{{ pr.project_number }} — {{ pr.customer_name }}</option>{% endfor %}</select></div>
+          <div id="inv-recovery-wrap" class="col-12 row g-2 m-0 p-0" style="display:none;">
+            <div class="col-6"><label class="form-label small">Recovery Source</label><select name="recovery_source" class="form-select form-select-sm">{% for v, l in recovery_sources %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+            <div class="col-6"><label class="form-label small">Est. Loss (₹ auto if blank)</label><input type="number" step="0.01" name="estimated_loss_inr" class="form-control form-control-sm" /></div>
+          </div>
+          <div class="col-6"><label class="form-label small">Product</label><select id="inv-product-select" name="product_id" class="form-select form-select-sm">{% for p in products %}<option value="{{ p.id }}">{{ p.name }}{% if p.is_serial_tracked %} [SN]{% endif %}</option>{% endfor %}</select></div>
+          <div class="col-4"><label class="form-label small">Qty</label><input type="number" step="0.001" name="qty" value="1" class="form-control form-control-sm" /></div>
+          <div class="col-4"><label class="form-label small">Unit Cost (₹)</label><input type="number" step="0.01" name="unit_cost_inr" class="form-control form-control-sm" /></div>
+          <div class="col-4"><label class="form-label small">Reorder</label><input type="number" step="0.001" name="reorder_level" value="0" class="form-control form-control-sm" /></div>
+        </div>
+        <div id="inv-opening-eligibility" style="display:none;"></div>
+        <div id="inv-serial-text-wrap" class="mb-2"><label class="form-label small">Serial Numbers (comma/newline)</label><textarea name="serial_numbers" rows="2" class="form-control form-control-sm" placeholder="SN-001, SN-002"></textarea></div>
+        <div id="inv-serial-pick-wrap" class="mb-2" style="display:none;"><label class="form-label small">Select Serials</label><select id="inv-serial-ids" name="serial_ids" multiple size="4" class="form-select form-select-sm"></select></div>
+        <div class="mb-2"><label class="form-label small">Reason / Reference</label><input type="text" name="reason" class="form-control form-control-sm" /></div>
+        <button id="inv-submit-btn" type="submit" class="btn btn-primary btn-sm w-100">Execute Operation</button>
+      </form>
+    </div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/inventory.js') }}"></script>{% endblock %}

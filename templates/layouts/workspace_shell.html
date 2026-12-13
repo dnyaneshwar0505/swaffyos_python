@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title|default("Workspace") }} — {{ brand_name }}{% endblock %}
+{% block head_extra %}
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet"
+  href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+{% endblock %}
+{% block body %}
+{% set is_settings_active = active_nav in ('settings_hub', 'settings_calc', 'settings_quote', 'settings_letterhead',
+'settings_projects', 'settings_workspace', 'team') %}
+<div class="d-flex min-vh-100"
+  style="--swaffy-primary: {{ brand_primary_color }}; --swaffy-primary-hover: {{ brand_primary_color }};">
+  <div id="sidebar-backdrop" class="swaffy-sidebar-backdrop d-lg-none"></div>
+  <aside id="workspace-sidebar" class="swaffy-sidebar d-flex flex-column">
+    <!-- Pinned Top Brand + Collapse Toggle -->
+    <div class="swaffy-sidebar-top p-3 pb-2 border-bottom border-secondary border-opacity-25">
+      <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+        <a href="/workspace"
+          class="text-decoration-none text-white fw-bold d-flex align-items-center gap-2 text-truncate sidebar-brand-link"
+          title="{{ brand_name }}">
+          {% if brand_logo_url %}
+          <img src="{{ brand_logo_url }}" alt="{{ brand_name }}"
+            style="height:26px; width:26px; object-fit:contain; border-radius:6px; flex-shrink:0; background:#ffffff; padding:2px;" />
+          {% else %}
+          <span class="d-inline-flex align-items-center justify-content-center fw-bold text-white flex-shrink-0"
+            style="height:26px; width:26px; border-radius:6px; font-size:0.72rem; background: {{ brand_primary_color }};">{{
+            (brand_name[:2] if brand_name else 'CO')|upper }}</span>
+          {% endif %}
+          <span class="text-truncate sidebar-hide-collapsed">{{ brand_name }}</span>
+        </a>
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+          <span id="ws-live-badge" class="badge text-bg-secondary sidebar-hide-collapsed"
+            style="font-size:0.62rem;">Live</span>
+          <button id="sidebarCollapseBtn" type="button"
+            class="btn btn-sm btn-link text-secondary p-1 d-none d-lg-inline-flex align-items-center"
+            title="Collapse / Expand Sidebar">
+            <i class="bi bi-chevron-double-left" id="sidebarCollapseIcon"></i>
+          </button>
+        </div>
+      </div>
+
+      {% if available_memberships|length > 1 %}
+      <form method="post" action="/workspace/switch" class="sidebar-hide-collapsed mt-1">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+        <select name="company_id" class="form-select form-select-sm bg-dark text-white border-secondary"
+          onchange="this.form.submit()">
+          {% for m in available_memberships %}
+          <option value="{{ m.company_id }}" {% if workspace_ctx and (m.company_id|string)==workspace_ctx.company_id
+            %}selected{% endif %}>
+            {{ m.company.name }}
+          </option>
+          {% endfor %}
+        </select>
+      </form>
+      {% elif workspace_ctx %}
+      <div class="small text-secondary px-1 sidebar-hide-collapsed">
+        <div class="fw-semibold text-white text-truncate">{{ workspace_ctx.company_name }}</div>
+        <div style="font-size:0.72rem;">{{ workspace_role_label }}</div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Scrollable Smart Accordion Navigation -->
+    <nav class="swaffy-nav-scroll flex-grow-1 p-2" id="swaffyAccordionNav">
+      {% for group in workspace_nav_groups %}
+      {% set group_has_active = group["items"]|selectattr("key", "equalto", active_nav)|list|length > 0 %}
+      <div class="swaffy-acc-group mb-1" data-group-key="{{ group.key }}">
+        <button type="button"
+          class="swaffy-acc-toggle w-100 d-flex align-items-center justify-content-between {% if group_has_active %}has-active{% endif %}"
+          data-acc-toggle="{{ group.key }}" aria-expanded="{{ 'true' if group_has_active else 'false' }}"
+          title="{{ group.label }}">
+          <span class="d-flex align-items-center gap-2 text-truncate min-w-0">
+            <i class="bi {{ group.icon }} flex-shrink-0"></i>
+            <span class="sidebar-hide-collapsed text-truncate">{{ group.label }}</span>
+          </span>
+          <span class="d-flex align-items-center gap-1 sidebar-hide-collapsed">
+            <span class="swaffy-acc-count">{{ group["items"]|length }}</span>
+            <i class="bi bi-chevron-down swaffy-acc-chevron"></i>
+          </span>
+        </button>
+        <div class="swaffy-acc-panel {% if group_has_active %}is-open{% endif %}" data-acc-panel="{{ group.key }}">
+          {% for item in group["items"] %}
+          <a href="{{ item.href }}" class="nav-link {% if active_nav == item.key %}active{% endif %}"
+            title="{{ item.label }}">
+            <i class="bi {{ item.icon }} swaffy-item-icon"></i>
+            <span class="sidebar-hide-collapsed text-truncate">{{ item.label }}</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </nav>
+
+    <!-- Pinned Bottom Settings Hub + Compact Account Bar -->
+    <div class="swaffy-sidebar-footer p-2 border-top border-secondary border-opacity-25">
+      <a href="/settings" class="nav-link mb-2 {% if is_settings_active %}active{% endif %}" title="Settings Hub">
+        <i class="bi bi-sliders2 swaffy-item-icon"></i>
+        <span class="sidebar-hide-collapsed">Settings Hub</span>
+      </a>
+      <div class="d-flex align-items-center justify-content-between gap-1 px-1 pt-1">
+        <a href="/profile"
+          class="d-flex align-items-center gap-2 text-decoration-none text-light text-truncate flex-grow-1 py-1 rounded px-1 {% if active_nav == 'profile' %}bg-white bg-opacity-10{% endif %}"
+          title="My Account &amp; 2FA ({{ current_user.email if current_user else '' }})">
+          <i class="bi bi-person-circle fs-6 flex-shrink-0"></i>
+          <span class="small text-truncate sidebar-hide-collapsed">{{ current_user.email if current_user else ""
+            }}</span>
+        </a>
+        <div class="d-flex gap-1 sidebar-hide-collapsed flex-shrink-0">
+          <a href="/onboarding" class="btn btn-outline-light btn-sm py-0 px-1" title="New Workspace"><i
+              class="bi bi-plus-lg"></i></a>
+          <form method="post" action="/logout" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+            <button type="submit" class="btn btn-outline-light btn-sm py-0 px-1" title="Sign out"><i
+                class="bi bi-box-arrow-right"></i></button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="flex-grow-1 d-flex flex-column min-w-0">
+    <header
+      class="bg-white border-bottom px-4 py-2 d-flex align-items-center justify-content-between gap-2 flex-wrap d-print-none">
+      <div class="d-flex align-items-center gap-2">
+        <button id="mobile-menu-toggle" type="button" class="btn btn-outline-secondary btn-sm d-lg-none">
+          <i class="bi bi-list"></i>
+        </button>
+        <h1 class="h5 mb-0 fw-bold">{{ page_title|default("Dashboard") }}</h1>
+      </div>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <button id="globalSearchTrigger" type="button"
+          class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2" title="Quick Search (Ctrl+K)">
+          <i class="bi bi-search"></i>
+          <span class="d-none d-sm-inline text-muted">Quick jump...</span>
+          <kbd class="d-none d-md-inline bg-light text-dark border px-1" style="font-size:0.68rem;">Ctrl+K</kbd>
+        </button>
+        {% block topbar_actions %}{% endblock %}
+        <button id="themeToggleBtn" type="button" class="btn btn-outline-secondary btn-sm"
+          title="Toggle light / dark theme">
+          <i class="bi bi-moon-stars" id="themeToggleIcon"></i>
+        </button>
+      </div>
+    </header>
+
+    <main class="p-4 flex-grow-1" style="max-width: 1460px;">
+      <div class="d-print-none">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for cat, msg in messages %}
+        <div class="alert alert-{{ 'danger' if cat == 'error' else cat }} alert-dismissible fade show py-2"
+          role="alert">
+          {{ msg }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endfor %}
+        {% endwith %}
+      </div>
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<!-- Global Ctrl+K Command Palette -->
+<script id="swaffyNavIndex" type="application/json">
+[
+  {% for group in workspace_nav_groups %}
+    {% for item in group["items"] %}
+      {"type": {{ group.label|tojson }}, "title": {{ item.label|tojson }}, "href": {{ item.href|tojson }}, "icon": {{ item.icon|tojson }}},
+    {% endfor %}
+  {% endfor %}
+  {% for item in workspace_settings_items %}
+    {"type": "Settings", "title": {{ item.label|tojson }}, "href": {{ item.href|tojson }}, "icon": {{ item.icon|tojson }}},
+  {% endfor %}
+  {"type": "Settings", "title": "Settings Hub", "href": "/settings", "icon": "bi-sliders2"}
+]
+</script>
+<div class="modal fade" id="globalSearchModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header py-2 px-3 border-bottom">
+        <i class="bi bi-search text-muted me-2"></i>
+        <input type="text" id="globalSearchInput" class="form-control form-control-sm border-0 shadow-none px-0"
+          placeholder="Jump to page, lead, project, invoice, or serial #..." autocomplete="off" />
+        <button type="button" class="btn-close ms-2" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-2" style="max-height: 360px; overflow-y: auto;">
+        <div id="globalSearchResults" class="list-group list-group-flush small"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="ws-toast-container" class="toast-container position-fixed bottom-0 end-0 p-3"></div>
+<div class="modal fade" id="swaffyConfirmModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title fw-bold">Confirm Action</h6><button type="button" class="btn-close"
+          data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body small" id="swaffyConfirmMsg">Proceed with this action?</div>
+      <div class="modal-footer py-2">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-danger btn-sm" id="swaffyConfirmOk">Confirm</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

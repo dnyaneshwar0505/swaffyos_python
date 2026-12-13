@@ -1,0 +1,100 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Workspace Configuration</div><div class="card-body">
+      <form method="post" action="/workspace/settings" enctype="multipart/form-data" class="row g-2">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="update_workspace" />
+        <input type="hidden" name="clear_logo" id="wsClearLogoInput" value="0" />
+        <div class="col-md-6"><label class="form-label small">Workspace Name</label><input type="text" name="name" value="{{ company.name }}" class="form-control form-control-sm" required /></div>
+        <div class="col-md-6"><label class="form-label small">Business Type</label><select name="business_type" class="form-select form-select-sm">{% for v, l in business_types %}<option value="{{ v }}" {% if company.business_type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-6"><label class="form-label small">Contact Email</label><input type="email" name="contact_email" value="{{ company.contact_email }}" class="form-control form-control-sm" required /></div>
+        <div class="col-md-6"><label class="form-label small">Contact Phone</label><input type="text" name="contact_phone" value="{{ company.contact_phone }}" class="form-control form-control-sm" required /></div>
+        <div class="col-md-4"><label class="form-label small">City</label><input type="text" name="city" value="{{ company.city }}" class="form-control form-control-sm" /></div>
+        <div class="col-md-4"><label class="form-label small">State</label><input type="text" name="state" value="{{ company.state }}" class="form-control form-control-sm" /></div>
+        <div class="col-md-4"><label class="form-label small">Currency</label><input type="text" name="currency_code" value="{{ company_settings.currency_code }}" class="form-control form-control-sm" /></div>
+        <div class="col-md-4"><label class="form-label small">Timezone</label><input type="text" name="timezone" value="{{ company_settings.timezone }}" class="form-control form-control-sm" /></div>
+        <div class="col-md-8"><label class="form-label small">Brand Accent Color</label><input type="color" name="primary_color" value="{{ brand_primary_color }}" class="form-control form-control-color form-control-sm" style="max-width: 110px;" /></div>
+
+        <div class="col-12 mt-2">
+          <div class="border rounded p-2 bg-light">
+            <label class="form-label small fw-semibold mb-1">Company White-Label Logo</label>
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+              <img id="wsLogoPreview"
+                src="{{ company.logo_url or '' }}"
+                alt="Company Logo"
+                class="border rounded bg-white {% if not company.logo_url %}d-none{% endif %}"
+                style="height: 46px; width: 46px; object-fit: contain; padding: 3px;" />
+              <div class="d-flex gap-2 align-items-center flex-wrap flex-grow-1">
+                <label class="btn btn-outline-primary btn-sm mb-0" for="wsLogoFile">
+                  <i class="bi bi-folder2-open me-1"></i>Choose from Computer
+                  <input type="file" id="wsLogoFile" name="logo_file" accept="image/png,image/jpeg,image/webp" hidden />
+                </label>
+                <button type="button" id="wsClearLogoBtn" class="btn btn-outline-secondary btn-sm {% if not company.logo_url %}d-none{% endif %}">Remove</button>
+                <input type="text" id="wsLogoUrlInput" name="logo_url" value="{{ company.logo_url or '' }}" placeholder="Or paste image path / HTTPS URL" class="form-control form-control-sm flex-grow-1" style="min-width: 180px;" />
+              </div>
+            </div>
+            <div class="small text-muted mt-1" id="wsLogoHint">Upload PNG, JPG, or WebP directly from your local folder (or paste a URL).</div>
+          </div>
+        </div>
+
+        <div class="col-12 mt-2"><button type="submit" class="btn btn-primary btn-sm">Save Workspace Settings</button></div>
+      </form>
+    </div></div>
+  </div>
+  {% if is_owner %}
+  <div class="col-lg-5">
+    <div class="card shadow-sm border-warning"><div class="card-header bg-white fw-semibold text-warning-emphasis">Transfer Workspace Ownership</div><div class="card-body small">
+      <p class="text-muted">Transferring ownership promotes the selected active member to <strong>owner</strong> and demotes your role to <strong>company_admin</strong>.</p>
+      <form method="post" action="/workspace/settings" data-confirm="Transferring workspace ownership will demote you to Company Admin. Continue?">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="transfer_ownership" />
+        <div class="mb-2">
+          <label class="form-label small">New Owner</label>
+          <select name="target_membership_id" class="form-select form-select-sm" required>
+            <option value="">— Select active member —</option>
+            {% for m in other_active_members %}<option value="{{ m.id }}">{{ m.user.email }} ({{ m.role }})</option>{% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-warning btn-sm" {% if not other_active_members %}disabled{% endif %}>Transfer Ownership</button>
+      </form>
+    </div></div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const fileIn = document.getElementById("wsLogoFile");
+  const urlIn = document.getElementById("wsLogoUrlInput");
+  const prev = document.getElementById("wsLogoPreview");
+  const clearBtn = document.getElementById("wsClearLogoBtn");
+  const clearHidden = document.getElementById("wsClearLogoInput");
+  const hint = document.getElementById("wsLogoHint");
+  if (!fileIn) return;
+
+  fileIn.addEventListener("change", () => {
+    const f = fileIn.files && fileIn.files[0];
+    if (!f) return;
+    if (clearHidden) clearHidden.value = "0";
+    if (clearBtn) clearBtn.classList.remove("d-none");
+    if (hint) hint.textContent = "Selected: " + f.name + " — click Save Workspace Settings to upload.";
+    if (prev) {
+      prev.src = URL.createObjectURL(f);
+      prev.classList.remove("d-none");
+    }
+  });
+
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      fileIn.value = "";
+      if (urlIn) urlIn.value = "";
+      if (clearHidden) clearHidden.value = "1";
+      if (prev) { prev.src = ""; prev.classList.add("d-none"); }
+      clearBtn.classList.add("d-none");
+      if (hint) hint.textContent = "Logo cleared — click Save Workspace Settings to apply.";
+    });
+  }
+})();
+</script>
+{% endblock %}

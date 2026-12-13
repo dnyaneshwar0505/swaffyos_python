@@ -1,0 +1,16 @@
+{% extends "layouts/auth_shell.html" %}
+{% block title %}Create Account — Swaffy Solar OS{% endblock %}
+{% block auth_content %}
+<h1 class="h4 fw-bold mb-1">Create your account</h1>
+<p class="text-muted small mb-3">Start your Indian Solar EPC workspace.</p>
+{% if error %}<div class="alert alert-danger py-2">{{ error }}</div>{% endif %}
+<form method="post" action="/signup">
+  <input type="hidden" name="csrf_token" value="{{ anon_csrf_token }}" />
+  <div class="mb-3"><label class="form-label">Full name</label><input type="text" name="full_name" class="form-control" required /></div>
+  <div class="mb-3"><label class="form-label">Work email</label><input type="email" name="email" class="form-control" required /></div>
+  <div class="mb-3"><label class="form-label">Password (min 8 chars)</label><input type="password" name="password" class="form-control" minlength="8" required /></div>
+  <div class="mb-3"><label class="form-label">Confirm password</label><input type="password" name="confirm_password" class="form-control" required /></div>
+  <button type="submit" class="btn btn-primary w-100">Create account</button>
+</form>
+<p class="text-center small text-muted mt-3 mb-0">Already registered? <a href="/login">Sign in</a></p>
+{% endblock %}

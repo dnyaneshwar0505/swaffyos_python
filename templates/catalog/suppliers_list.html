@@ -1,0 +1,14 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block topbar_actions %}{% if can_manage %}<a href="/suppliers/new" class="btn btn-primary btn-sm">+ New Supplier</a>{% endif %}{% endblock %}
+{% block content %}
+<div class="card shadow-sm"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">
+  <thead class="table-light"><tr><th>Supplier</th><th>Contact</th><th>GSTIN</th><th>Location</th><th class="text-end">Open AP Due</th><th>Status</th></tr></thead>
+  <tbody>
+    {% for s in suppliers %}
+      <tr><td><a href="/suppliers/{{ s.id }}" class="fw-semibold">{{ s.name }}</a><div class="small text-muted">{{ s.contact_person }}</div></td><td>{{ s.phone }}<div class="small text-muted">{{ s.email }}</div></td><td class="font-mono small">{{ s.gstin or "-" }}</td><td>{{ s.city }}{% if s.state %}, {{ s.state }}{% endif %}</td><td class="text-end fw-semibold font-mono">{{ ap_map.get(s.id, 0)|inr }}</td><td>{% if s.is_active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</td></tr>
+    {% else %}
+      <tr><td colspan="6" class="text-muted small">No suppliers yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table></div></div>
+{% endblock %}

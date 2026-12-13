@@ -1,0 +1,186 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+{% if invite_link %}
+<div class="alert alert-info border shadow-sm mb-3">
+  <div class="fw-semibold mb-1">
+    <i class="bi bi-link-45deg me-1"></i>Team Setup Invite Link Ready{% if invite_email %} for <strong>{{ invite_email }}</strong>{% endif %}
+  </div>
+  <div class="input-group input-group-sm">
+    <input type="text" id="teamInviteUrl" class="form-control font-monospace bg-white" value="{{ invite_link }}" readonly />
+    <button type="button" class="btn btn-primary" data-copy-target="teamInviteUrl">Copy Link</button>
+  </div>
+  <div class="small text-muted mt-1">Single-use link valid for 7 days. Once the member sets their password, they enter this company workspace automatically.</div>
+</div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card shadow-sm">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Workspace Members ({{ memberships|length }})</span>
+        <span class="badge text-bg-light border">{{ memberships|selectattr('status', 'equalto', 'active')|list|length }} Active</span>
+      </div>
+      <div class="table-responsive"><table class="table table-compact mb-0 align-middle">
+        <thead class="table-light"><tr><th>Member</th><th>Role</th><th>Status</th>{% if can_manage %}<th>Actions</th>{% endif %}</tr></thead>
+        <tbody>
+          {% set assignable_keys = assignable_roles|map(attribute=0)|list %}
+          {% for m in memberships %}
+            {% set is_self = current_user and m.user_id == current_user.id %}
+            {% set is_manageable = can_manage and m.role != 'owner' and not is_self and (m.role in assignable_keys) %}
+            <tr>
+              <td>
+                <div class="fw-semibold">
+                  {{ m.user.profile.display_name if m.user.profile else m.user.email }}
+                  {% if is_self %}<span class="badge text-bg-light border ms-1">You</span>{% endif %}
+                </div>
+                <div class="small text-muted">{{ m.user.email }}{% if m.user.profile and m.user.profile.phone %} · {{ m.user.profile.phone }}{% endif %}</div>
+                <div class="d-flex gap-1 flex-wrap mt-1">
+                  {% if not m.user.password_hash %}
+                    <span class="badge text-bg-warning">Password Setup Pending</span>
+                  {% endif %}
+                  {% if hr_linked_user_ids is defined and m.user_id in hr_linked_user_ids %}
+                    <span class="badge text-bg-light border">HR Linked</span>
+                  {% endif %}
+                </div>
+              </td>
+              <td>
+                {% if is_manageable %}
+                  <form method="post" action="/workspace/team" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                    <input type="hidden" name="action" value="change_role" />
+                    <input type="hidden" name="membership_id" value="{{ m.id }}" />
+                    <select name="role" class="form-select form-select-sm" style="min-width: 148px;" onchange="this.form.submit()">
+                      {% for val, lbl in assignable_roles %}
+                        <option value="{{ val }}" {% if m.role == val %}selected{% endif %}>{{ lbl }}</option>
+                      {% endfor %}
+                    </select>
+                  </form>
+                {% else %}
+                  <span class="fw-semibold">{{ role_labels.get(m.role, m.role) if role_labels is defined else (m.role|replace('_', ' ')|title) }}</span>
+                {% endif %}
+              </td>
+              <td>
+                <span class="badge text-bg-{{ 'success' if m.status == 'active' else ('warning' if m.status == 'invited' else 'secondary') }}">{{ m.status|title }}</span>
+              </td>
+              {% if can_manage %}
+              <td>
+                {% if is_manageable %}
+                  <div class="d-flex gap-1 flex-wrap">
+                    <button type="button" class="btn btn-outline-secondary btn-sm py-0"
+                      data-team-edit
+                      data-email="{{ m.user.email }}"
+                      data-name="{{ (m.user.profile.full_name or '') if m.user.profile else '' }}"
+                      data-phone="{{ (m.user.profile.phone or '') if m.user.profile else '' }}"
+                      data-role="{{ m.role }}"
+                      data-status="{{ m.status }}"
+                      title="Edit details in side panel">Edit</button>
+                    {% if not m.user.password_hash and m.status != 'suspended' %}
+                      <form method="post" action="/workspace/team" class="d-inline">
+                        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                        <input type="hidden" name="action" value="resend_invite" />
+                        <input type="hidden" name="membership_id" value="{{ m.id }}" />
+                        <button type="submit" class="btn btn-outline-primary btn-sm py-0" title="Generate setup invite link"><i class="bi bi-link-45deg"></i> Invite Link</button>
+                      </form>
+                    {% endif %}
+                    <form method="post" action="/workspace/team" class="d-inline">
+                      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="set_status" /><input type="hidden" name="membership_id" value="{{ m.id }}" />
+                      {% if m.status == 'active' %}
+                        <input type="hidden" name="target_status" value="suspended" />
+                        <button type="submit" class="btn btn-outline-secondary btn-sm py-0">Suspend</button>
+                      {% else %}
+                        <input type="hidden" name="target_status" value="active" />
+                        <button type="submit" class="btn btn-outline-success btn-sm py-0">Activate</button>
+                      {% endif %}
+                    </form>
+                    <form method="post" action="/workspace/team" class="d-inline" data-confirm="Remove {{ m.user.email }} from this workspace?">
+                      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="remove_member" /><input type="hidden" name="membership_id" value="{{ m.id }}" />
+                      <button type="submit" class="btn btn-outline-danger btn-sm py-0">Remove</button>
+                    </form>
+                  </div>
+                {% else %}
+                  <span class="text-muted small">—</span>
+                {% endif %}
+              </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+  {% if can_manage %}
+  <div class="col-lg-5">
+    <div class="card shadow-sm" id="teamMemberCard">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold" id="teamFormTitle">Invite or Add Team Member</span>
+        <button type="button" id="tmResetBtn" class="btn btn-outline-secondary btn-sm py-0 d-none">Clear</button>
+      </div>
+      <div class="card-body">
+        {% if error %}<div class="alert alert-danger py-2 small">{{ error }}</div>{% endif %}
+        <form method="post" action="/workspace/team" id="teamMemberForm">
+          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+          <input type="hidden" name="action" value="upsert_member" />
+          <div class="mb-2"><label class="form-label small fw-semibold">Work Email</label><input type="email" name="email" id="tmEmail" class="form-control form-control-sm" placeholder="engineer@company.in" required /></div>
+          <div class="row g-2 mb-2">
+            <div class="col-6"><label class="form-label small fw-semibold">Full Name</label><input type="text" name="full_name" id="tmFullName" class="form-control form-control-sm" placeholder="Aarav Sharma" /></div>
+            <div class="col-6"><label class="form-label small fw-semibold">Phone (optional)</label><input type="text" name="phone" id="tmPhone" class="form-control form-control-sm" placeholder="9876543210" /></div>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-7"><label class="form-label small fw-semibold">Role</label><select name="role" id="tmRole" class="form-select form-select-sm">{% for val, lbl in assignable_roles %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}</select></div>
+            <div class="col-5"><label class="form-label small fw-semibold">Initial Status</label><select name="status" id="tmStatus" class="form-select form-select-sm">{% for s in statuses %}<option value="{{ s }}">{{ s|title }}</option>{% endfor %}</select></div>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Initial Password <span class="text-muted fw-normal">(optional)</span></label>
+            <input type="password" name="initial_password" minlength="8" class="form-control form-control-sm" placeholder="Leave blank to generate single-use invite link" autocomplete="new-password" />
+          </div>
+          {% if can_hr_manage is defined and can_hr_manage %}
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" name="create_hr_profile" id="chkCreateHrProfile" />
+            <label class="form-check-label small" for="chkCreateHrProfile">Also create linked HR Employee Profile</label>
+          </div>
+          {% endif %}
+          <button type="submit" id="tmSubmitBtn" class="btn btn-primary btn-sm w-100">Save Team Member</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const titleEl = document.getElementById("teamFormTitle");
+  const submitBtn = document.getElementById("tmSubmitBtn");
+  const resetBtn = document.getElementById("tmResetBtn");
+  const formEl = document.getElementById("teamMemberForm");
+  const cardEl = document.getElementById("teamMemberCard");
+
+  document.addEventListener("click", (evt) => {
+    const btn = evt.target.closest("[data-team-edit]");
+    if (!btn) return;
+    const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ""; };
+    set("tmEmail", btn.dataset.email);
+    set("tmFullName", btn.dataset.name);
+    set("tmPhone", btn.dataset.phone);
+    set("tmRole", btn.dataset.role);
+    set("tmStatus", btn.dataset.status);
+    if (titleEl) titleEl.textContent = "Edit Member: " + (btn.dataset.email || "");
+    if (submitBtn) submitBtn.textContent = "Update Team Member";
+    if (resetBtn) resetBtn.classList.remove("d-none");
+    if (cardEl) cardEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const nameEl = document.getElementById("tmFullName");
+    if (nameEl) nameEl.focus();
+  });
+
+  if (resetBtn && formEl) {
+    resetBtn.addEventListener("click", () => {
+      formEl.reset();
+      if (titleEl) titleEl.textContent = "Invite or Add Team Member";
+      if (submitBtn) submitBtn.textContent = "Save Team Member";
+      resetBtn.classList.add("d-none");
+    });
+  }
+})();
+</script>
+{% endblock %}

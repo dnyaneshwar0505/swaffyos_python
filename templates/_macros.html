@@ -1,0 +1,24 @@
+{% macro render_pagination(pg, extra_params) %}
+<div class="d-flex justify-content-between align-items-center px-3 py-2 border-top bg-light small flex-wrap gap-2">
+  <span class="text-muted">Showing {{ pg.items|length }} of {{ pg.total }} (Page {{ pg.page }} of {{ pg.pages }})</span>
+  {% if pg.pages > 1 %}
+  <nav aria-label="Pagination">
+    <ul class="pagination pagination-sm mb-0">
+      <li class="page-item {% if not pg.has_prev %}disabled{% endif %}">
+        <a class="page-link" href="{{ url_for(request.endpoint, page=pg.page - 1, **extra_params) if pg.has_prev else '#' }}">Previous</a>
+      </li>
+      {% for p in range(1, pg.pages + 1) %}
+        {% if p == 1 or p == pg.pages or (p >= pg.page - 2 and p <= pg.page + 2) %}
+          <li class="page-item {% if p == pg.page %}active{% endif %}">
+            <a class="page-link" href="{{ url_for(request.endpoint, page=p, **extra_params) }}">{{ p }}</a>
+          </li>
+        {% endif %}
+      {% endfor %}
+      <li class="page-item {% if not pg.has_next %}disabled{% endif %}">
+        <a class="page-link" href="{{ url_for(request.endpoint, page=pg.page + 1, **extra_params) if pg.has_next else '#' }}">Next</a>
+      </li>
+    </ul>
+  </nav>
+  {% endif %}
+</div>
+{% endmacro %}

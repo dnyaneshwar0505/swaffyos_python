@@ -1,0 +1,30 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+{% set inv_tab = 'damage' %}
+{% include "inventory/_subnav.html" %}
+<div class="card shadow-sm">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <span class="fw-semibold">Damage &amp; Recovery Request — {{ product.name if product else req.company_product_id }}</span>
+    <span class="badge text-bg-{{ 'warning' if req.status == 'pending' else ('success' if req.status == 'approved' else 'secondary') }}">{{ req.status }}</span>
+  </div>
+  <div class="card-body small">
+    <div class="row g-3 mb-3">
+      <div class="col-md-3"><strong>Warehouse:</strong> {{ warehouse.code if warehouse else '-' }} — {{ warehouse.name if warehouse else '' }}</div>
+      <div class="col-md-3"><strong>Quantity:</strong> {{ req.qty }}</div>
+      <div class="col-md-3"><strong>Recovery Source:</strong> {{ req.recovery_source }}</div>
+      <div class="col-md-3"><strong>Est. Loss:</strong> {{ req.estimated_loss_inr|inr }}</div>
+      <div class="col-md-3"><strong>Recovered Value:</strong> {{ req.recovered_amount_inr|inr }}</div>
+      <div class="col-md-3"><strong>Written Off:</strong> {{ req.write_off_amount_inr|inr }}</div>
+      <div class="col-md-3"><strong>Requested By:</strong> {{ requested_by.email if requested_by else '-' }}</div>
+      <div class="col-md-3"><strong>Reviewed By:</strong> {{ reviewed_by.email if reviewed_by else '-' }}</div>
+      <div class="col-md-6"><strong>Finance GL Ref:</strong> {% if journal_obj %}<a href="/finance/accounting" class="font-mono">{{ journal_obj.entry_number }}</a>{% else %}{{ req.finance_journal_id or 'Not posted yet' }}{% endif %}</div>
+    </div>
+    <p><strong>Damage Reason:</strong> {{ req.reason }}</p>
+    {% if req.review_notes %}<p><strong>Review Notes:</strong> {{ req.review_notes }}</p>{% endif %}
+    {% if serials %}
+      <div class="mb-3"><strong>Affected Serial Numbers:</strong> {% for s in serials %}<a href="/inventory/serials/{{ s.id }}" class="badge text-bg-light border text-decoration-none me-1">{{ s.serial_number }} ({{ s.status }})</a>{% endfor %}</div>
+    {% endif %}
+    <a href="/inventory/damage" class="btn btn-outline-secondary btn-sm">Back to Damage Queue</a>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block topbar_actions %}<a href="/service" class="btn btn-outline-secondary btn-sm">Back to Service</a>{% endblock %}
+{% block content %}
+<div class="card shadow-sm"><div class="card-header bg-white d-flex justify-content-between"><span class="fw-semibold">{{ ticket.ticket_number }} — {{ ticket.subject }}</span><span class="badge text-bg-light border">{{ ticket.status }}</span></div><div class="card-body">
+  <p class="small text-muted">Customer: <strong>{{ ticket.customer.customer_name }}</strong> ({{ ticket.customer.phone }}) | Priority: {{ ticket.priority }}{% if ticket.sla_due_at %} | SLA Due: {{ ticket.sla_due_at.strftime('%Y-%m-%d %H:%M') }}{% endif %}</p>
+  <p class="small">{{ ticket.description }}</p>
+  <form method="post" class="row g-2 border-top pt-3">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <div class="col-md-4"><label class="form-label small">Status</label><select name="status" class="form-select form-select-sm">{% for v, l in statuses %}<option value="{{ v }}" {% if ticket.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-md-4"><label class="form-label small">Assigned Engineer</label><select name="assigned_to_id" class="form-select form-select-sm"><option value="">— Unassigned —</option>{% for u in company_users %}<option value="{{ u.id }}" {% if ticket.assigned_to_id == u.id %}selected{% endif %}>{{ u.email }}</option>{% endfor %}</select></div>
+    <div class="col-md-4"><label class="form-label small">Customer CSAT (1-5)</label><select name="csat_rating" class="form-select form-select-sm"><option value="">— Not rated —</option>{% for r in [5, 4, 3, 2, 1] %}<option value="{{ r }}" {% if ticket.csat_rating == r %}selected{% endif %}>{{ r }} / 5</option>{% endfor %}</select></div>
+    <div class="col-md-6"><label class="form-label small">Resolution Notes</label><textarea name="resolution_notes" rows="2" class="form-control form-control-sm">{{ ticket.resolution_notes }}</textarea></div>
+    <div class="col-md-6"><label class="form-label small">Customer Feedback</label><textarea name="csat_feedback" rows="2" class="form-control form-control-sm">{{ ticket.csat_feedback }}</textarea></div>
+    {% if can_manage %}<div class="col-12"><button type="submit" class="btn btn-primary btn-sm">Update Ticket</button></div>{% endif %}
+  </form>
+</div></div>
+<div class="card shadow-sm mt-3"><div class="card-header bg-white fw-semibold">Service Visit Reports ({{ visit_reports|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 small">
+  <thead class="table-light"><tr><th>Date</th><th>Work Done</th><th>Findings</th><th>Sign-Off</th></tr></thead>
+  <tbody>
+    {% for v in visit_reports %}
+      <tr><td>{{ v.visit_date }}</td><td>{{ v.work_done }}</td><td>{{ v.findings }}</td><td>{{ v.customer_signoff_name or '-' }}</td></tr>
+    {% else %}<tr><td colspan="4" class="text-muted">No visit reports linked to this ticket yet.</td></tr>{% endfor %}
+  </tbody>
+</table></div></div>
+{% endblock %}

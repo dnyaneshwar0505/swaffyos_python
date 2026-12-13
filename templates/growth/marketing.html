@@ -1,0 +1,58 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Campaign Attribution &amp; ROI ({{ roi_rows|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+      <thead class="table-light"><tr><th>Campaign</th><th>Channel</th><th class="text-end">Spend</th><th class="text-end">Leads</th><th class="text-end">CPL</th><th class="text-end">Collected</th><th class="text-end">ROI</th>{% if can_manage %}<th></th>{% endif %}</tr></thead>
+      <tbody>
+        {% for r in roi_rows %}
+          {% set c = r.campaign %}
+          <tr>
+            <td><strong>{{ c.name }}</strong> <span class="badge text-bg-light border">{{ c.status }}</span>{% if c.utm_campaign %}<div class="small text-muted">utm: {{ c.utm_source }} / {{ c.utm_medium }} / {{ c.utm_campaign }}</div>{% endif %}</td>
+            <td class="small">{{ c.channel }}</td>
+            <td class="text-end">{{ c.spend_inr|inr }}</td>
+            <td class="text-end">{{ r.leads_count }} ({{ r.won_count }} won)</td>
+            <td class="text-end">{{ r.cpl_inr|inr }}</td>
+            <td class="text-end">{{ r.collected_inr|inr }}</td>
+            <td class="text-end">{% if r.roi_pct is not none %}{{ r.roi_pct }}%{% else %}-{% endif %}</td>
+            {% if can_manage %}
+            <td class="text-end">
+              <button class="btn btn-outline-secondary btn-sm py-0" type="button" data-bs-toggle="collapse" data-bs-target="#editCamp-{{ c.id }}">Edit</button>
+              <div class="collapse mt-1 text-start" id="editCamp-{{ c.id }}">
+                <form method="post" class="row g-1 border rounded p-2 bg-light" style="min-width:240px;">
+                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="update" /><input type="hidden" name="campaign_id" value="{{ c.id }}" />
+                  <div class="col-12"><input type="text" name="name" value="{{ c.name }}" class="form-control form-control-sm" required /></div>
+                  <div class="col-6"><select name="status" class="form-select form-select-sm">{% for v, l in statuses %}<option value="{{ v }}" {{ 'selected' if c.status == v else '' }}>{{ l }}</option>{% endfor %}</select></div>
+                  <div class="col-6"><input type="number" step="0.01" name="spend_inr" value="{{ c.spend_inr }}" placeholder="Spend" class="form-control form-control-sm" /></div>
+                  <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Update</button></div>
+                </form>
+              </div>
+            </td>
+            {% endif %}
+          </tr>
+        {% else %}
+          <tr><td colspan="{{ 8 if can_manage else 7 }}" class="text-muted small">No campaigns created yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div></div>
+  </div>
+  {% if can_manage %}
+  <div class="col-lg-4">
+    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Launch Campaign</div><div class="card-body">
+      <form method="post" class="row g-2">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create" />
+        <div class="col-12"><label class="form-label small">Campaign Name</label><input type="text" name="name" class="form-control form-control-sm" required /></div>
+        <div class="col-6"><label class="form-label small">Channel</label><select name="channel" class="form-select form-select-sm">{% for v, l in channels %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-6"><label class="form-label small">Status</label><select name="status" class="form-select form-select-sm">{% for v, l in statuses %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-6"><label class="form-label small">Budget (₹)</label><input type="number" step="0.01" name="budget_inr" value="0" class="form-control form-control-sm" /></div>
+        <div class="col-6"><label class="form-label small">Actual Spend (₹)</label><input type="number" step="0.01" name="spend_inr" value="0" class="form-control form-control-sm" /></div>
+        <div class="col-4"><label class="form-label small">UTM Source</label><input type="text" name="utm_source" class="form-control form-control-sm" /></div>
+        <div class="col-4"><label class="form-label small">UTM Medium</label><input type="text" name="utm_medium" class="form-control form-control-sm" /></div>
+        <div class="col-4"><label class="form-label small">UTM Campaign</label><input type="text" name="utm_campaign" class="form-control form-control-sm" /></div>
+        <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100 mt-1">Create Campaign</button></div>
+      </form>
+    </div></div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

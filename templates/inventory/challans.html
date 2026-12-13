@@ -1,0 +1,65 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+{% set inv_tab = 'challans' %}
+{% include "inventory/_subnav.html" %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Delivery Challans ({{ challans|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 small align-middle">
+      <thead class="table-light"><tr><th>Challan # / Type</th><th>From / Recipient &amp; Items</th><th>Vehicle / Driver</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        {% for dc in challans %}
+          <tr>
+            <td class="fw-semibold font-mono">{{ dc.challan_number }}<div class="text-muted">{{ dc.dispatch_date }} • {{ dc.challan_type }}</div></td>
+            <td>
+              <div>{{ dc.warehouse.code if dc.warehouse else '-' }} → {{ dc.recipient_name or '-' }}{% if dc.project %} <span class="badge text-bg-light border">{{ dc.project.project_number }}</span>{% endif %}</div>
+              <div class="text-muted" style="font-size:.72rem;">{% for ln in dc.lines %}{{ ln.product.name if ln.product else ln.company_product_id }} ({{ ln.qty }}){% if not loop.last %}, {% endif %}{% endfor %}</div>
+            </td>
+            <td>{{ dc.vehicle_number or '-' }}<div class="text-muted">{{ dc.transporter_name }} {{ dc.driver_phone }}</div></td>
+            <td><span class="badge text-bg-{{ 'success' if dc.delivery_status == 'delivered' else 'warning' }}">{{ dc.delivery_status }}</span>{% if dc.received_by_name %}<div class="text-muted" style="font-size:.70rem;">Rcvd: {{ dc.received_by_name }}</div>{% endif %}</td>
+            <td class="text-end">
+              <a href="/api/inventory/challans/{{ dc.id }}/pdf" target="_blank" class="btn btn-outline-secondary btn-sm py-0">PDF</a>
+              {% if can_manage and dc.delivery_status != 'delivered' %}
+                <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="mark_delivered" /><input type="hidden" name="challan_id" value="{{ dc.id }}" /><button class="btn btn-outline-success btn-sm py-0">Delivered</button></form>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}<tr><td colspan="5" class="text-muted">No delivery challans yet.</td></tr>{% endfor %}
+      </tbody>
+    </table></div></div>
+  </div>
+  {% if can_manage %}
+  <div class="col-lg-5">
+    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center"><span>Generate Delivery Challan</span><button type="button" id="btnAddDcLine" class="btn btn-outline-primary btn-sm py-0">+ Line</button></div><div class="card-body">
+      <form method="post" class="row g-2">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_challan" />
+        <div class="col-6"><label class="form-label small">Type</label><select name="challan_type" class="form-select form-select-sm">{% for v, l in challan_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-6"><label class="form-label small">From WH</label><select name="warehouse_id" class="form-select form-select-sm" required>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }}</option>{% endfor %}</select></div>
+        <div class="col-12" id="dcLinesWrap">
+          <div class="row g-1 mb-1">
+            <div class="col-8"><label class="form-label small mb-0">Product</label><select name="company_product_id" class="form-select form-select-sm" required>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
+            <div class="col-4"><label class="form-label small mb-0">Qty</label><input type="number" step="0.001" name="qty" value="1" class="form-control form-control-sm" required /></div>
+          </div>
+        </div>
+        <div class="col-12"><input type="text" name="serials" placeholder="Serial numbers comma-separated (optional)" class="form-control form-control-sm" /></div>
+        <div class="col-6"><label class="form-label small">Project</label><select name="project_id" class="form-select form-select-sm"><option value="">— Optional —</option>{% for pr in projects %}<option value="{{ pr.id }}">{{ pr.project_number }}</option>{% endfor %}</select></div>
+        <div class="col-6"><label class="form-label small">Recipient</label><input type="text" name="recipient_name" class="form-control form-control-sm" /></div>
+        <div class="col-4"><label class="form-label small">Vehicle #</label><input type="text" name="vehicle_number" class="form-control form-control-sm" /></div>
+        <div class="col-4"><label class="form-label small">Transporter</label><input type="text" name="transporter_name" class="form-control form-control-sm" /></div>
+        <div class="col-4"><label class="form-label small">Driver Phone</label><input type="text" name="driver_phone" class="form-control form-control-sm" /></div>
+        <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="deduct_stock" id="dcDeductStock" /><label class="form-check-label small" for="dcDeductStock">Deduct physical stock on dispatch (unchecked = gate-pass for pre-issued BOM)</label></div></div>
+        <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Create Challan</button></div>
+      </form>
+    </div></div>
+  </div>
+  {% endif %}
+</div>
+<script>
+document.getElementById("btnAddDcLine")?.addEventListener("click", () => {
+  const w = document.getElementById("dcLinesWrap");
+  if (!w || !w.firstElementChild) return;
+  const c = w.firstElementChild.cloneNode(true);
+  c.querySelectorAll("label").forEach((l) => l.remove());
+  w.appendChild(c);
+});
+</script>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "layouts/workspace_shell.html" %}
+{% from "_macros.html" import render_pagination %}
+{% block content %}
+<div class="card shadow-sm"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">
+  <thead class="table-light"><tr><th>Project</th><th>Customer</th><th>Capacity</th><th class="text-end">Contract Value</th><th>Status</th><th>PM</th></tr></thead>
+  <tbody>
+    {% for p in projects %}
+      <tr><td><a href="/projects/{{ p.id }}" class="fw-semibold">{{ p.project_number }}</a><div class="small text-muted">{{ p.project_name }}</div></td><td>{{ p.customer_name }}</td><td>{{ p.system_capacity_kw }} kW</td><td class="text-end">{{ p.contract_value_inr|inr }}</td><td><span class="badge text-bg-light border">{{ p.status }}</span></td><td>{{ p.assigned_pm.email if p.assigned_pm else "-" }}</td></tr>
+    {% else %}
+      <tr><td colspan="6" class="text-muted small">No projects yet. Accept a quotation and convert it.</td></tr>
+    {% endfor %}
+  </tbody>
+</table></div>
+{% if pagination is defined %}{{ render_pagination(pagination, {'status': status_filter}) }}{% endif %}
+</div>
+{% endblock %}

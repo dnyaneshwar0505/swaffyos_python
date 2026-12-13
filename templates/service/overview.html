@@ -1,0 +1,149 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Service Tickets ({{ tickets|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+      <thead class="table-light"><tr><th>Ticket</th><th>Customer</th><th>Priority / SLA</th><th>Status / CSAT</th></tr></thead>
+      <tbody>
+        {% for t in tickets %}
+          <tr>
+            <td><a href="/service/tickets/{{ t.id }}" class="fw-semibold">{{ t.ticket_number }}</a> — {{ t.subject }}</td>
+            <td class="small">{{ t.customer.customer_name }}</td>
+            <td class="small"><span class="badge text-bg-light border">{{ t.priority }}</span>{% if t.sla_due_at %}<div class="text-muted">SLA: {{ t.sla_due_at.strftime('%m-%d %H:%M') }}</div>{% endif %}</td>
+            <td><span class="badge text-bg-{{ 'success' if t.status in ('resolved', 'closed') else 'warning' }}">{{ t.status }}</span>{% if t.csat_rating %}<div class="small text-warning">★ {{ t.csat_rating }}/5</div>{% endif %}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4" class="text-muted small">No support tickets yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div></div>
+
+    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Warranty Claims &amp; Replacements ({{ claims|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 small align-middle">
+      <thead class="table-light"><tr><th>Claim #</th><th>Warranty / Customer</th><th>Status</th><th>Replacement</th></tr></thead>
+      <tbody>
+        {% for cl in claims %}
+          <tr>
+            <td class="fw-semibold">{{ cl.claim_number }}</td>
+            <td>{{ cl.warranty.product_name }} — {{ cl.customer.customer_name }}<div class="text-muted">{{ cl.fault_description }}</div></td>
+            <td><span class="badge text-bg-{{ 'success' if cl.status in ('replacement_issued', 'resolved') else 'warning' }}">{{ cl.status }}</span></td>
+            <td>
+              {% if cl.replacement_serial_number %}<code>{{ cl.replacement_serial_number }}</code>
+              {% elif can_manage and cl.status in ('submitted', 'approved') %}
+                <div class="d-flex gap-1 flex-wrap align-items-center">
+                  {% if cl.status == 'submitted' %}
+                    <form method="post" class="d-inline-flex gap-1">
+                      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="review_claim" /><input type="hidden" name="claim_id" value="{{ cl.id }}" />
+                      <button name="decision" value="approved" class="btn btn-outline-success btn-sm py-0">Approve</button>
+                      <button name="decision" value="rejected" class="btn btn-outline-danger btn-sm py-0">Reject</button>
+                    </form>
+                  {% endif %}
+                  <form method="post" class="d-inline-flex gap-1 flex-wrap">
+                    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="issue_claim_replacement" /><input type="hidden" name="claim_id" value="{{ cl.id }}" />
+                    <select name="warehouse_id" class="form-select form-select-sm" style="width:auto;">{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }}</option>{% endfor %}</select>
+                    <select name="company_product_id" class="form-select form-select-sm" style="width:auto;">{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
+                    <button class="btn btn-outline-primary btn-sm py-0">Issue Repl.</button>
+                  </form>
+                </div>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}<tr><td colspan="4" class="text-muted">No warranty claims yet.</td></tr>{% endfor %}
+      </tbody>
+    </table></div></div>
+
+    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">AMC Schedules &amp; Visit Reports ({{ amc_schedules|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+      <thead class="table-light"><tr><th>Contract</th><th>Customer</th><th>Next Visit</th><th></th></tr></thead>
+      <tbody>
+        {% for a in amc_schedules %}
+          <tr>
+            <td><strong>{{ a.title }}</strong> ({{ a.frequency }})<div class="small text-muted">Value: ₹{{ a.contract_value_inr }} | Last: {{ a.last_service_date or '-' }}</div></td>
+            <td class="small">{{ a.customer.customer_name }}</td>
+            <td>{{ a.next_service_date }}</td>
+            <td class="text-end">{% if can_manage %}<form method="post"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="complete_amc" /><input type="hidden" name="schedule_id" value="{{ a.id }}" /><button class="btn btn-outline-success btn-sm py-0">Complete Visit</button></form>{% endif %}</td>
+          </tr>
+        {% else %}<tr><td colspan="4" class="text-muted small">No AMC schedules yet.</td></tr>{% endfor %}
+      </tbody>
+    </table></div></div>
+
+    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Equipment Warranties ({{ warranties|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 small">
+      <thead class="table-light"><tr><th>Equipment</th><th>Customer</th><th>Serial</th><th>Expires</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for w in warranties %}
+          <tr><td>{{ w.product_name }} ({{ w.warranty_months }} mo)</td><td class="small">{{ w.customer.customer_name }}</td><td><code>{{ w.serial_number or '-' }}</code></td><td>{{ w.expires_on }}</td><td><span class="badge text-bg-light border">{{ w.status }}</span></td></tr>
+        {% else %}<tr><td colspan="5" class="text-muted small">No warranties registered yet.</td></tr>{% endfor %}
+      </tbody>
+    </table></div></div>
+
+    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Technician Service Visit Reports ({{ visit_reports|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 small">
+      <thead class="table-light"><tr><th>Date</th><th>Ticket / AMC</th><th>Work Done &amp; Findings</th><th>Customer Sign-Off</th></tr></thead>
+      <tbody>
+        {% for v in visit_reports %}
+          <tr>
+            <td class="text-nowrap">{{ v.visit_date }}</td>
+            <td>{% if v.ticket %}<a href="/service/tickets/{{ v.ticket.id }}">{{ v.ticket.ticket_number }}</a>{% elif v.amc_schedule %}{{ v.amc_schedule.title }}{% else %}-{% endif %}</td>
+            <td><div>{{ v.work_done }}</div>{% if v.findings %}<div class="text-muted">{{ v.findings }}</div>{% endif %}</td>
+            <td>{{ v.customer_signoff_name or '-' }}</td>
+          </tr>
+        {% else %}<tr><td colspan="4" class="text-muted">No service visit reports logged yet.</td></tr>{% endfor %}
+      </tbody>
+    </table></div></div>
+  </div>
+  {% if can_manage %}
+  <div class="col-lg-5">
+    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Raise Service Ticket</div><div class="card-body">
+      <form method="post" class="row g-2">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_ticket" />
+        <div class="col-12"><label class="form-label small">Customer</label><select name="customer_id" class="form-select form-select-sm" required>{% for c in customers %}<option value="{{ c.id }}">{{ c.customer_code }} — {{ c.customer_name }}</option>{% endfor %}</select></div>
+        <div class="col-6"><label class="form-label small">Priority</label><select name="priority" class="form-select form-select-sm">{% for v, l in priorities %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-6"><label class="form-label small">Assign Engineer</label><select name="assigned_to_id" class="form-select form-select-sm"><option value="">— Unassigned —</option>{% for u in company_users %}<option value="{{ u.id }}">{{ u.email }}</option>{% endfor %}</select></div>
+        <div class="col-12"><label class="form-label small">Subject</label><input type="text" name="subject" class="form-control form-control-sm" required /></div>
+        <div class="col-12"><label class="form-label small">Description</label><textarea name="description" rows="2" class="form-control form-control-sm"></textarea></div>
+        <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Create Ticket</button></div>
+      </form>
+    </div></div>
+
+    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Register Warranty / Submit Claim</div><div class="card-body">
+      <form method="post" class="row g-2 mb-3">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_warranty" />
+        <div class="col-12"><select name="customer_id" class="form-select form-select-sm" required>{% for c in customers %}<option value="{{ c.id }}">{{ c.customer_code }} — {{ c.customer_name }}</option>{% endfor %}</select></div>
+        <div class="col-7"><input type="text" name="product_name" placeholder="Product / Inverter" class="form-control form-control-sm" required /></div>
+        <div class="col-5"><input type="text" name="serial_number" placeholder="Serial #" class="form-control form-control-sm" /></div>
+        <div class="col-6"><input type="number" name="warranty_months" value="60" placeholder="Months" class="form-control form-control-sm" /></div>
+        <div class="col-6"><input type="date" name="starts_on" class="form-control form-control-sm" /></div>
+        <div class="col-12"><button type="submit" class="btn btn-outline-secondary btn-sm w-100">Add Warranty</button></div>
+      </form>
+      {% if warranties %}
+      <form method="post" class="row g-2 border-top pt-2">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_claim" />
+        <div class="col-7"><select name="warranty_id" class="form-select form-select-sm">{% for w in warranties %}<option value="{{ w.id }}">{{ w.product_name }} ({{ w.serial_number or 'No SN' }})</option>{% endfor %}</select></div>
+        <div class="col-5"><select name="claim_type" class="form-select form-select-sm">{% for v, l in claim_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-12"><input type="text" name="fault_description" placeholder="Fault description" class="form-control form-control-sm" required /></div>
+        <div class="col-12"><button type="submit" class="btn btn-outline-danger btn-sm w-100">Submit Warranty Claim</button></div>
+      </form>
+      {% endif %}
+    </div></div>
+
+    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Schedule AMC &amp; Visit Reports</div><div class="card-body">
+      <form method="post" class="row g-2 mb-3">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_amc" />
+        <div class="col-12"><select name="customer_id" class="form-select form-select-sm" required>{% for c in customers %}<option value="{{ c.id }}">{{ c.customer_code }} — {{ c.customer_name }}</option>{% endfor %}</select></div>
+        <div class="col-12"><input type="text" name="title" placeholder="Annual Module Cleaning &amp; Health Check" class="form-control form-control-sm" required /></div>
+        <div class="col-4"><select name="frequency" class="form-select form-select-sm">{% for v, l in amc_frequencies %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-4"><input type="date" name="next_service_date" class="form-control form-control-sm" /></div>
+        <div class="col-4"><input type="number" step="0.01" name="contract_value_inr" placeholder="Fee ₹" class="form-control form-control-sm" /></div>
+        <div class="col-12"><button type="submit" class="btn btn-outline-secondary btn-sm w-100">Create AMC</button></div>
+      </form>
+      {% if tickets %}
+      <form method="post" class="row g-2 border-top pt-2">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="log_visit_report" />
+        <div class="col-7"><select name="ticket_id" class="form-select form-select-sm">{% for t in tickets %}<option value="{{ t.id }}">{{ t.ticket_number }} — {{ t.subject[:22] }}</option>{% endfor %}</select></div>
+        <div class="col-5"><input type="text" name="customer_signoff_name" placeholder="Signoff Name" class="form-control form-control-sm" /></div>
+        <div class="col-12"><input type="text" name="work_done" placeholder="Technician work done summary" class="form-control form-control-sm" required /></div>
+        <div class="col-12"><button type="submit" class="btn btn-outline-primary btn-sm w-100">Log Visit Report</button></div>
+      </form>
+      {% endif %}
+    </div></div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="card shadow-sm"><div class="card-header bg-white d-flex justify-content-between"><span class="fw-semibold">{{ product.name }}</span><span class="badge text-bg-light border">{{ product.category }}</span></div><div class="card-body">
+  {% if can_view_cost and cost_record %}<div class="alert alert-info py-2"><strong>Restricted Purchase Cost:</strong> ₹{{ cost_record.purchase_cost_inr or "-" }} {% if cost_record.internal_pricing_notes %}— {{ cost_record.internal_pricing_notes }}{% endif %}</div>{% endif %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <div class="row g-3">
+      <div class="col-md-4"><label class="form-label small">Name</label><input type="text" name="name" value="{{ product.name }}" class="form-control form-control-sm" required /></div>
+      <div class="col-md-3"><label class="form-label small">Brand</label><input type="text" name="brand" value="{{ product.brand }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-3"><label class="form-label small">Model Number</label><input type="text" name="model_number" value="{{ product.model_number }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-2"><label class="form-label small">SKU</label><input type="text" name="sku" value="{{ product.sku }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-3"><label class="form-label small">Category</label><select name="category" class="form-select form-select-sm">{% for v, l in categories %}<option value="{{ v }}" {% if product.category == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+      <div class="col-md-3"><label class="form-label small">Product Type</label><select name="product_type" class="form-select form-select-sm">{% for v, l in product_types %}<option value="{{ v }}" {% if product.product_type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+      <div class="col-md-3"><label class="form-label small">Segment</label><select name="segment_compatibility" class="form-select form-select-sm">{% for v, l in segments %}<option value="{{ v }}" {% if product.segment_compatibility == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+      <div class="col-md-3"><label class="form-label small">Unit</label><select name="unit_of_measure" class="form-select form-select-sm">{% for v, l in units %}<option value="{{ v }}" {% if product.unit_of_measure == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+      <div class="col-md-4"><label class="form-label small">Preferred Supplier</label><select name="preferred_supplier_id" class="form-select form-select-sm"><option value="">— None —</option>{% for s in suppliers %}<option value="{{ s.id }}" {% if product.preferred_supplier_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></div>
+      <div class="col-md-2"><label class="form-label small">Selling Price (₹)</label><input type="number" step="0.01" name="base_selling_price_inr" value="{{ product.base_selling_price_inr }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-2"><label class="form-label small">GST %</label><input type="number" step="0.01" name="gst_rate_pct" value="{{ product.gst_rate_pct }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-2"><label class="form-label small">HSN</label><input type="text" name="hsn_code" value="{{ product.hsn_code }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-1 pt-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_serial_tracked" {% if product.is_serial_tracked %}checked{% endif %} id="snE" /><label class="form-check-label small" for="snE">Serial</label></div></div>
+      <div class="col-md-1 pt-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" {% if product.is_active %}checked{% endif %} id="actE" /><label class="form-check-label small" for="actE">Active</label></div></div>
+      <div class="col-12"><label class="form-label small">Description</label><textarea name="description" rows="2" class="form-control form-control-sm">{{ product.description }}</textarea></div>
+      <div class="col-12"><hr class="my-1" /><div class="fw-semibold small text-muted mb-1">Solar Technical Specs</div></div>
+      <div class="col-md-2"><label class="form-label small">Panel Wp</label><input type="number" step="0.1" name="spec_ratedWattageW" value="{{ specs.get('ratedWattageW', '') }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-2"><label class="form-label small">Efficiency %</label><input type="number" step="0.1" name="spec_efficiencyPct" value="{{ specs.get('efficiencyPct', '') }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-2"><label class="form-label small">Cell Tech</label><input type="text" name="spec_cellTechnology" value="{{ specs.get('cellTechnology', '') }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-2"><label class="form-label small">Inverter kW</label><input type="number" step="0.1" name="spec_ratedCapacityKw" value="{{ specs.get('ratedCapacityKw', '') }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-2"><label class="form-label small">MPPT Count</label><input type="number" step="1" name="spec_mpptCount" value="{{ specs.get('mpptCount', '') }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-2"><label class="form-label small">Phase</label><input type="text" name="spec_phase" value="{{ specs.get('phase', '') }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-3"><label class="form-label small">Battery Cap (kWh)</label><input type="number" step="0.01" name="spec_capacityValue" value="{{ specs.get('capacityValue', '') }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-3"><label class="form-label small">Usable Cap (kWh)</label><input type="number" step="0.01" name="spec_usableCapacityKwh" value="{{ specs.get('usableCapacityKwh', '') }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-3"><label class="form-label small">Warranty (Years)</label><input type="number" step="1" name="spec_warrantyYears" value="{{ specs.get('warrantyYears', '') }}" class="form-control form-control-sm" /></div>
+      {% if can_manage_pricing %}
+      <div class="col-12"><hr class="my-1" /></div>
+      <div class="col-md-4"><label class="form-label small">Purchase Cost (₹)</label><input type="number" step="0.01" name="purchase_cost_inr" value="{{ cost_record.purchase_cost_inr if cost_record and cost_record.purchase_cost_inr else '' }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-8"><label class="form-label small">Internal Notes</label><input type="text" name="internal_pricing_notes" value="{{ cost_record.internal_pricing_notes if cost_record else '' }}" class="form-control form-control-sm" /></div>
+      {% endif %}
+    </div>
+    {% if can_manage %}<button type="submit" class="btn btn-primary btn-sm mt-3">Update Product</button>{% endif %}
+  </form>
+</div></div>
+{% endblock %}

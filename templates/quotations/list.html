@@ -1,0 +1,161 @@
+{% extends "layouts/workspace_shell.html" %}
+{% from "_macros.html" import render_pagination %}
+{% block topbar_actions %}
+  <a href="/settings/letterhead" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-file-earmark-richtext me-1"></i>Letterhead Settings
+  </a>
+{% endblock %}
+
+{% block content %}
+<!-- Top Hub Navigation Bar + Actions -->
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div class="nav nav-pills nav-fill gap-1 bg-white border rounded p-1">
+    <a href="/quotations" class="nav-link {% if not status_filter %}active{% endif %} py-1 px-3 small">All Quotations</a>
+    <a href="/quotations?status=pending_group" class="nav-link {% if status_filter == 'pending_group' %}active{% endif %} py-1 px-3 small">Draft &amp; Review</a>
+    <a href="/quotations?status=active_group" class="nav-link {% if status_filter == 'active_group' %}active{% endif %} py-1 px-3 small">Approved &amp; Sent</a>
+    <a href="/quotations?status=won_group" class="nav-link {% if status_filter == 'won_group' %}active{% endif %} py-1 px-3 small">Accepted &amp; Won</a>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="/quotations?status={{ status_filter }}&segment={{ segment_filter }}&search={{ search_filter }}&export=csv" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-filetype-csv me-1"></i>Export CSV
+    </a>
+    {% if can_draft %}
+      <a href="/quotations/new" class="btn btn-primary btn-sm">
+        <i class="bi bi-plus-lg me-1"></i>Create Quotation
+      </a>
+    {% endif %}
+  </div>
+</div>
+
+<!-- 4-Column Compact KPI Metric Deck -->
+<div class="row g-2 mb-3">
+  <div class="col-6 col-xl-3">
+    <div class="card shadow-sm"><div class="card-body py-2 px-3">
+      <div class="small text-muted text-uppercase" style="font-size:0.68rem;">Total Quoted (This Month)</div>
+      <div class="d-flex align-items-baseline justify-content-between mt-1">
+        <div class="h6 mb-0 fw-bold font-mono">{{ kpis.month_quoted|inr }}</div>
+        <span class="badge text-bg-light border font-mono">{{ kpis.month_count }} quotes</span>
+      </div>
+    </div></div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="card shadow-sm"><div class="card-body py-2 px-3">
+      <div class="small text-muted text-uppercase" style="font-size:0.68rem;">Draft &amp; Pending Review</div>
+      <div class="d-flex align-items-baseline justify-content-between mt-1">
+        <div class="h6 mb-0 fw-bold text-secondary font-mono">{{ kpis.pending_total|inr }}</div>
+        <span class="small text-muted" style="font-size:0.70rem;">{{ kpis.pending_count }} quotes</span>
+      </div>
+    </div></div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="card shadow-sm"><div class="card-body py-2 px-3">
+      <div class="small text-muted text-uppercase" style="font-size:0.68rem;">Approved &amp; Sent Pipeline</div>
+      <div class="d-flex align-items-baseline justify-content-between mt-1">
+        <div class="h6 mb-0 fw-bold text-primary font-mono">{{ kpis.pipeline_total|inr }}</div>
+        <span class="small text-muted" style="font-size:0.70rem;">{{ kpis.pipeline_count }} active</span>
+      </div>
+    </div></div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="card shadow-sm"><div class="card-body py-2 px-3">
+      <div class="small text-muted text-uppercase" style="font-size:0.68rem;">Accepted &amp; Won</div>
+      <div class="d-flex align-items-baseline justify-content-between mt-1">
+        <div class="h6 mb-0 fw-bold text-success font-mono">{{ kpis.accepted_total|inr }}</div>
+        <span class="small text-muted" style="font-size:0.70rem;">{{ kpis.accepted_count }} won</span>
+      </div>
+    </div></div>
+  </div>
+</div>
+
+<!-- Single-Row Compact Filter Toolbar -->
+<div class="card shadow-sm mb-3">
+  <div class="card-body py-2 px-3">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-4">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text"><i class="bi bi-search"></i></span>
+          <input type="text" name="search" value="{{ search_filter }}" class="form-control form-control-sm" placeholder="Quotation #, Customer, Phone, Title..." />
+        </div>
+      </div>
+      <div class="col-md-2">
+        <select name="segment" class="form-select form-select-sm">
+          <option value="">All Segments</option>
+          <option value="residential" {% if segment_filter == 'residential' %}selected{% endif %}>Residential</option>
+          <option value="commercial" {% if segment_filter == 'commercial' %}selected{% endif %}>Commercial</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All Statuses</option>
+          {% for v, l in statuses %}<option value="{{ v }}" {% if status_filter == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-outline-primary btn-sm flex-fill">Apply Filters</button>
+        <a href="/quotations" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Compact Quotation Ledger Table -->
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover table-compact mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>#</th>
+          <th>Quotation #</th>
+          <th>Customer / Entity</th>
+          <th>Proposal &amp; Scope</th>
+          <th>Segment</th>
+          <th>Valid Until</th>
+          <th class="text-end">Taxable + GST</th>
+          <th class="text-end">Grand Total</th>
+          <th class="text-end">Net Payable</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for q in quotations %}
+          <tr>
+            <td class="text-muted font-mono">{{ loop.index }}</td>
+            <td>
+              <a href="/quotations/{{ q.id }}" class="fw-semibold font-mono text-decoration-none">{{ q.quotation_number }} R{{ q.revision_number }}</a>
+            </td>
+            <td>
+              <div class="fw-semibold">{{ q.customer_name }}</div>
+              <div class="text-muted font-mono" style="font-size:0.70rem;">{{ q.customer_phone }}{% if q.customer_gstin %} | {{ q.customer_gstin }}{% endif %}</div>
+            </td>
+            <td class="text-truncate" style="max-width:210px;">
+              <div>{{ q.title }}</div>
+              <div class="text-muted font-mono" style="font-size:0.70rem;">{{ q.system_capacity_kw }} kW</div>
+            </td>
+            <td><span class="badge text-bg-light border text-uppercase" style="font-size:0.64rem;">{{ q.segment }}</span></td>
+            <td class="font-mono" style="font-size:0.74rem;">{{ q.valid_until or '-' }}</td>
+            <td class="text-end font-mono">{{ q.taxable_amount_inr|inr(false) }} + {{ q.total_tax_inr|inr(false) }}</td>
+            <td class="text-end font-mono fw-semibold">{{ q.grand_total_inr|inr }}</td>
+            <td class="text-end font-mono fw-bold">{{ q.net_customer_payable_inr|inr }}</td>
+            <td>
+              {% set sc = 'success' if q.status in ('accepted', 'converted') else ('primary' if q.status in ('approved', 'sent') else ('danger' if q.status == 'rejected' else 'secondary')) %}
+              <span class="badge text-bg-{{ sc }} text-uppercase" style="font-size:0.64rem;">{{ q.status|replace('_', ' ') }}</span>
+            </td>
+            <td class="text-end text-nowrap">
+              <div class="btn-group btn-group-sm">
+                <a href="/quotations/{{ q.id }}" class="btn btn-outline-primary btn-sm py-0 px-1" title="Open in Quotation Studio"><i class="bi bi-pencil-square"></i></a>
+                {% if q.status in ('approved', 'sent', 'accepted', 'converted') %}
+                  <a href="/api/quotations/{{ q.id }}/pdf" target="_blank" class="btn btn-outline-dark btn-sm py-0 px-1" title="Download Official PDF"><i class="bi bi-file-earmark-pdf"></i></a>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="11" class="text-center text-muted py-4 small">No quotations found matching your filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pagination is defined %}{{ render_pagination(pagination, {'status': status_filter, 'segment': segment_filter, 'search': search_filter}) }}{% endif %}
+</div>
+{% endblock %}

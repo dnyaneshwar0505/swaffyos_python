@@ -1,0 +1,201 @@
+{% extends "layouts/workspace_shell.html" %}
+{% set lh = letterhead_config or {} %}
+{% set accent = lh.get('accent_color') or '#fc012e' %}
+{% set navy = lh.get('secondary_color') or '#1b2432' %}
+
+{% block topbar_actions %}
+  <a href="/settings/letterhead" class="btn btn-outline-secondary btn-sm d-print-none">
+    <i class="bi bi-file-earmark-richtext me-1"></i>Letterhead Settings
+  </a>
+{% endblock %}
+
+{% block content %}
+<script type="application/json" id="newQuoteStudioBootstrap">
+{{ {
+  "letterheadConfig": lh,
+  "presets": presets_data,
+  "leads": leads_data
+}|tojson }}
+</script>
+
+{% if error %}<div class="alert alert-danger py-2 d-print-none">{{ error }}</div>{% endif %}
+
+<form method="post" enctype="multipart/form-data" id="newQuoteStudioForm">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+  <input type="hidden" name="submission_token" value="{{ submission_token }}" />
+  <input type="hidden" name="line_items_json" id="newQuoteLineItemsJson" value="[]" />
+  <input type="hidden" name="branding_edited" id="newQuoteBrandingEdited" value="0" />
+
+  <!-- Sticky Quotation Studio Top Action Bar -->
+  <div class="card shadow-sm mb-3 sticky-top d-print-none" style="top: 0.5rem; z-index: 1020;">
+    <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <a href="/quotations" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-arrow-left me-1"></i>Back to Quotations
+        </a>
+        <span class="badge text-bg-dark">Studio</span>
+        <span class="badge text-bg-light border font-mono text-dark">NEW-QT-AUTO</span>
+        <span class="badge text-bg-secondary">DRAFT</span>
+      </div>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <button type="button" id="btnNqDownloadPdf" class="btn btn-outline-dark btn-sm">
+          <i class="bi bi-file-earmark-pdf me-1"></i>Download Vector PDF
+        </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.print()">
+          <i class="bi bi-printer me-1"></i>Print
+        </button>
+        <a href="/quotations" class="btn btn-outline-secondary btn-sm">Cancel</a>
+        <button type="submit" class="btn btn-primary btn-sm">
+          <i class="bi bi-check2-circle me-1"></i>Create Draft Quotation
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Side-by-Side WYSIWYG Studio Grid -->
+  <div class="row g-3 align-items-start">
+    <!-- LEFT COLUMN: Editor Cards -->
+    <div class="col-xl-7 col-lg-7 studio-form-pane d-print-none">
+      <!-- Card 0: Company Profile & Branding Preset -->
+      <div class="card shadow-sm mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span class="fw-semibold small text-uppercase">0. Company Profile &amp; Branding Preset</span>
+          <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-bs-toggle="collapse" data-bs-target="#collapseNewQuoteBrand">
+            <i class="bi bi-sliders me-1"></i>Customize Stationery
+          </button>
+        </div>
+        <div class="card-body py-2 px-3">
+          <div class="row g-2 align-items-center">
+            <div class="col-md-6">
+              <label class="form-label small mb-1">Active Issuer Preset</label>
+              <select id="nqPresetSelect" class="form-select form-select-sm"></select>
+            </div>
+            <div class="col-md-6">
+              <div class="d-flex align-items-center gap-2 border rounded p-2 bg-light text-dark">
+                <img id="nqThumbLogo" src="{{ lh.get('logo_url') or '' }}" alt="" style="width:34px;height:34px;object-fit:contain;border-radius:4px;background:#fff;border:1px solid #cbd5e1;" class="{% if not lh.get('logo_url') %}d-none{% endif %}" />
+                <div class="min-w-0 flex-grow-1">
+                  <div class="fw-bold small text-truncate" id="nqThumbBrand">{{ lh.get('legal_name') or brand_name }}</div>
+                  <div class="font-mono text-muted" style="font-size:0.68rem;" id="nqThumbGstin">GSTIN: {{ lh.get('gstin') or '-' }}</div>
+                </div>
+                <span class="badge font-mono" id="nqThumbAccent" style="background:{{ accent }};color:#fff;font-size:0.62rem;">{{ accent }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="collapseNewQuoteBrand" class="collapse mt-2 pt-2 border-top row g-2">
+            <div class="col-md-5"><label class="form-label small mb-1">Upload Logo (PNG/JPG)</label><input id="nqLogoFile" type="file" name="logo_file" accept="image/png,image/jpeg" class="form-control form-control-sm" /></div>
+            <div class="col-md-5"><label class="form-label small mb-1">Or Logo URL</label><input id="nqLogoUrl" type="text" name="logo_url" value="{{ lh.get('logo_url') or '' }}" class="form-control form-control-sm" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Accent</label><input id="nqAccentColor" type="color" name="primary_color" value="{{ accent }}" class="form-control form-control-color form-control-sm w-100" /></div>
+            <div class="col-md-6"><label class="form-label small mb-1">Legal Name</label><input id="nqLegalName" type="text" name="legal_name" value="{{ lh.get('legal_name') or brand_name }}" class="form-control form-control-sm" /></div>
+            <div class="col-md-6"><label class="form-label small mb-1">GSTIN</label><input id="nqGstin" type="text" name="gstin" value="{{ lh.get('gstin') or '' }}" maxlength="15" class="form-control form-control-sm font-mono text-uppercase" /></div>
+            <div class="col-md-6"><label class="form-label small mb-1">Phone</label><input id="nqPhone" type="text" name="contact_phone" value="{{ lh.get('phone') or '' }}" class="form-control form-control-sm" /></div>
+            <div class="col-md-6"><label class="form-label small mb-1">Email</label><input id="nqEmail" type="email" name="contact_email" value="{{ lh.get('email') or '' }}" class="form-control form-control-sm" /></div>
+            <div class="col-12"><label class="form-label small mb-1">Registered Address</label><input id="nqAddress" type="text" name="registered_address" value="{{ lh.get('address') or '' }}" class="form-control form-control-sm" /></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 1: Client / Customer & Linked CRM Records -->
+      <div class="card shadow-sm mb-3">
+        <div class="card-header fw-semibold small text-uppercase">1. Client / Customer Details</div>
+        <div class="card-body py-2 px-3 row g-2">
+          <div class="col-md-4"><label class="form-label small mb-1">Link Lead</label><select id="nqLeadSelect" name="lead_id" class="form-select form-select-sm"><option value="">-- None --</option>{% for l in leads %}<option value="{{ l.id }}" {% if prefill.lead_id == (l.id|string) %}selected{% endif %}>{{ l.customer_name }}</option>{% endfor %}</select></div>
+          <div class="col-md-4"><label class="form-label small mb-1">Link Site Survey</label><select name="survey_id" class="form-select form-select-sm"><option value="">-- None --</option>{% for s in surveys %}<option value="{{ s.id }}" {% if prefill.survey_id == (s.id|string) %}selected{% endif %}>Survey {{ s.status }} ({{ s.recommended_capacity_kw or '-' }} kW)</option>{% endfor %}</select></div>
+          <div class="col-md-4"><label class="form-label small mb-1">Link Assessment</label><select name="calculation_id" class="form-select form-select-sm"><option value="">-- None --</option>{% for c in calculations %}<option value="{{ c.id }}" {% if prefill.calculation_id == (c.id|string) %}selected{% endif %}>{{ c.title or (c.recommended_system_kw|string + ' kW') }}</option>{% endfor %}</select></div>
+
+          <div class="col-md-4"><label class="form-label small mb-1">Customer Name *</label><input id="nqCustName" type="text" name="customer_name" value="{{ prefill.customer_name|default('') }}" class="form-control form-control-sm" placeholder="e.g. Meera Joshi" required /></div>
+          <div class="col-md-4"><label class="form-label small mb-1">Customer Phone</label><input id="nqCustPhone" type="text" name="customer_phone" value="{{ prefill.customer_phone|default('') }}" class="form-control form-control-sm" placeholder="98XXXXXXXX" /></div>
+          <div class="col-md-4"><label class="form-label small mb-1">Customer Email</label><input id="nqCustEmail" type="email" name="customer_email" value="{{ prefill.customer_email|default('') }}" class="form-control form-control-sm" /></div>
+
+          <div class="col-md-4"><label class="form-label small mb-1">Customer GSTIN</label><input id="nqCustGstin" type="text" name="customer_gstin" value="{{ prefill.customer_gstin|default('') }}" maxlength="15" class="form-control form-control-sm font-mono text-uppercase" /></div>
+          <div class="col-md-8"><label class="form-label small mb-1">Customer Address</label><input id="nqCustAddr" type="text" name="customer_address" value="{{ prefill.customer_address|default('') }}" class="form-control form-control-sm" /></div>
+        </div>
+      </div>
+
+      <!-- Card 2: Proposal & Tax Settings -->
+      <div class="card shadow-sm mb-3">
+        <div class="card-header fw-semibold small text-uppercase">2. Proposal Scope &amp; Dates</div>
+        <div class="card-body py-2 px-3 row g-2">
+          <div class="col-md-6"><label class="form-label small mb-1">Quotation Title *</label><input id="nqTitle" type="text" name="title" value="{{ prefill.title|default('Solar Rooftop Proposal') }}" class="form-control form-control-sm" required /></div>
+          <div class="col-md-3"><label class="form-label small mb-1">Segment</label><select id="nqSegment" name="segment" class="form-select form-select-sm"><option value="residential" {% if prefill.segment != 'commercial' %}selected{% endif %}>Residential</option><option value="commercial" {% if prefill.segment == 'commercial' %}selected{% endif %}>Commercial</option></select></div>
+          <div class="col-md-3"><label class="form-label small mb-1">Tax Mode</label><select id="nqTaxMode" name="tax_mode" class="form-select form-select-sm">{% for v, l in tax_modes %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+
+          <div class="col-md-3"><label class="form-label small mb-1">Capacity (kW)</label><input id="nqCap" type="number" step="0.01" name="system_capacity_kw" value="{{ prefill.system_capacity_kw|default('3.00') }}" class="form-control form-control-sm font-mono" /></div>
+          <div class="col-md-3"><label class="form-label small mb-1">Discount (INR)</label><input id="nqDiscount" type="number" step="0.01" name="discount_inr" value="0.00" class="form-control form-control-sm font-mono" /></div>
+          <div class="col-md-3"><label class="form-label small mb-1">Subsidy (INR)</label><input id="nqSubsidy" type="number" step="0.01" name="subsidy_inr" value="{{ prefill.subsidy_inr|default('0.00') }}" class="form-control form-control-sm font-mono" /></div>
+          <div class="col-md-3"><label class="form-label small mb-1">Valid Until</label><input id="nqValidUntil" type="date" name="valid_until" class="form-control form-control-sm" /></div>
+        </div>
+      </div>
+
+      <!-- Card 3: Live Line Items Editor -->
+      <div class="card shadow-sm mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <span class="fw-semibold small text-uppercase">3. Equipment &amp; BOQ Line Items</span>
+          <div class="d-flex gap-2 align-items-center">
+            <select id="nqCatalogQuickPick" class="form-select form-select-sm" style="max-width:220px;">
+              <option value="">-- Quick Add From Catalog --</option>
+              {% for p in products %}
+                <option value="{{ p.id }}" data-name="{{ p.name }}" data-hsn="{{ p.hsn_code }}" data-unit="{{ p.unit_of_measure }}" data-price="{{ p.base_selling_price_inr }}" data-gst="{{ p.gst_rate_pct }}">{{ p.name }} ({{ p.base_selling_price_inr|inr }})</option>
+              {% endfor %}
+            </select>
+            <button type="button" id="btnNqAddItem" class="btn btn-outline-primary btn-sm py-0 px-2">+ Add Item</button>
+          </div>
+        </div>
+        <div class="card-body p-2">
+          <table class="table table-compact mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Equipment / Description</th>
+                <th style="width:70px;" class="text-end">Qty</th>
+                <th style="width:110px;" class="text-end">Rate</th>
+                <th style="width:72px;" class="text-end">GST %</th>
+                <th style="width:110px;" class="text-end">Total</th>
+                <th style="width:32px;"></th>
+              </tr>
+            </thead>
+            <tbody id="nqItemsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Card 4: Notes & Terms -->
+      <div class="card shadow-sm mb-3">
+        <div class="card-header fw-semibold small text-uppercase">4. Customer Notes &amp; Commercial Terms</div>
+        <div class="card-body py-2 px-3 row g-2">
+          <div class="col-md-6"><label class="form-label small mb-1">Customer Notes</label><textarea id="nqNotes" name="customer_notes" rows="2" class="form-control form-control-sm" placeholder="Optional installation scope notes"></textarea></div>
+          <div class="col-md-6"><label class="form-label small mb-1">Terms &amp; Conditions</label><textarea id="nqTerms" name="terms_and_conditions" rows="2" class="form-control form-control-sm" placeholder="Warranty, validity, payment terms"></textarea></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT COLUMN: Sticky Scaled Live A4 Vector Preview -->
+    <div class="col-xl-5 col-lg-5">
+      <div class="studio-preview-pane">
+        <div class="studio-zoom-bar d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2 d-print-none">
+          <span class="badge text-bg-dark"><i class="bi bi-eye me-1"></i>Live Preview</span>
+          <div class="d-flex align-items-center gap-2">
+            <div class="form-check form-switch mb-0">
+              <input class="form-check-input" type="checkbox" id="nqPreprintedToggle" />
+              <label class="form-check-label small fw-semibold text-dark" for="nqPreprintedToggle">Pre-Printed</label>
+            </div>
+            <div class="btn-group btn-group-sm" id="nqZoomGroup">
+              <button type="button" class="btn btn-light border" data-zoom="0.60">60%</button>
+              <button type="button" class="btn btn-dark border active" data-zoom="0.70">70%</button>
+              <button type="button" class="btn btn-light border" data-zoom="0.85">85%</button>
+              <button type="button" class="btn btn-light border" data-zoom="1">100%</button>
+            </div>
+          </div>
+        </div>
+        <div class="a4-paper-viewport">
+          <div id="newQuoteLivePreview" class="a4-paper-sheet" style="transform: scale(0.70);"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/letterhead_renderer.js') }}"></script>
+<script src="{{ url_for('static', filename='js/quotations.js') }}"></script>
+{% endblock %}

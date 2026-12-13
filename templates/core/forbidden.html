@@ -1,0 +1,10 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="card shadow-sm border-danger">
+  <div class="card-body">
+    <h2 class="h5 text-danger fw-bold">403 — Access Denied</h2>
+    <p>{{ message|default("You do not have permission to access this resource.") }}</p>
+    <a href="/workspace" class="btn btn-outline-secondary">Return to Dashboard</a>
+  </div>
+</div>
+{% endblock %}

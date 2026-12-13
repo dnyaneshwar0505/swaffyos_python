@@ -1,0 +1,20 @@
+[Unit]
+Description=Swaffy Solar OS (Flask + SocketIO + Gevent)
+Requires=postgresql.service
+After=network.target postgresql.service
+
+[Service]
+User=swaffyos
+Group=www-data
+WorkingDirectory=/opt/swaffyos
+Environment="FLASK_ENV=production"
+Environment="FLASK_APP=app:app"
+EnvironmentFile=/etc/swaffyos/swaffyos.env
+RuntimeDirectory=swaffyos
+RuntimeDirectoryMode=0755
+ExecStart=/opt/swaffyos/.venv/bin/gunicorn app:app -c /opt/swaffyos/deploy/gunicorn.conf.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

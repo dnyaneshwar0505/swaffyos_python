@@ -1,0 +1,29 @@
+{% extends "layouts/workspace_shell.html" %}
+{% from "_macros.html" import render_pagination %}
+{% block topbar_actions %}{% if can_manage %}<a href="/customers/new" class="btn btn-primary btn-sm">+ New Customer</a>{% endif %}{% endblock %}
+{% block content %}
+<div class="card shadow-sm mb-3"><div class="card-body">
+  <form method="get" class="row g-2 align-items-end">
+    <div class="col-md-10"><input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Search customer code, name, or phone..." /></div>
+    <div class="col-md-2"><button type="submit" class="btn btn-outline-secondary btn-sm w-100">Search</button></div>
+  </form>
+</div></div>
+<div class="card shadow-sm"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">
+  <thead class="table-light"><tr><th>Code</th><th>Customer</th><th>Segment</th><th>Location</th><th>Status</th></tr></thead>
+  <tbody>
+    {% for c in customers %}
+      <tr>
+        <td><code>{{ c.customer_code }}</code></td>
+        <td><a href="/customers/{{ c.id }}" class="fw-semibold">{{ c.customer_name }}</a><div class="small text-muted">{{ c.phone }}</div></td>
+        <td>{{ c.segment|title }} ({{ c.customer_type }})</td>
+        <td>{{ c.city }}{% if c.state %}, {{ c.state }}{% endif %}</td>
+        <td>{% if c.is_active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="text-muted small">No customers yet. Customers are auto-created when an accepted quotation converts into a project.</td></tr>
+    {% endfor %}
+  </tbody>
+</table></div>
+{% if pagination is defined %}{{ render_pagination(pagination, {'q': query}) }}{% endif %}
+</div>
+{% endblock %}

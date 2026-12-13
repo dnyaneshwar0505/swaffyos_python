@@ -1,0 +1,87 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Sales Orders ({{ orders|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 small align-middle">
+      <thead class="table-light"><tr><th>SO #</th><th>Customer &amp; Items</th><th>Date / ETA</th><th class="text-end">Total</th><th>Status &amp; Action</th></tr></thead>
+      <tbody>
+        {% for o in orders %}
+          <tr>
+            <td class="fw-semibold font-mono">{{ o.so_number }}</td>
+            <td>{{ o.customer.customer_name if o.customer else '-' }}{% if o.lines %}<div class="text-muted" style="font-size:.70rem;">{{ o.lines|length }} items</div>{% endif %}</td>
+            <td>{{ o.order_date }}{% if o.expected_delivery_date %}<div class="text-muted">ETA {{ o.expected_delivery_date }}</div>{% endif %}</td>
+            <td class="text-end">{{ o.total_amount_inr|inr }}</td>
+            <td class="text-nowrap">
+              {% if can_manage %}
+                <form method="post" class="d-inline-flex gap-1 align-items-center">
+                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="update_so_status" /><input type="hidden" name="so_id" value="{{ o.id }}" />
+                  <select name="status" class="form-select form-select-sm py-0" style="width:auto;" onchange="this.form.submit()">
+                    {% for v, l in so_statuses %}<option value="{{ v }}" {{ 'selected' if o.status == v else '' }}>{{ l }}</option>{% endfor %}
+                  </select>
+                </form>
+                <form method="post" class="d-inline">
+                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="invoice_so" /><input type="hidden" name="so_id" value="{{ o.id }}" />
+                  <button class="btn btn-outline-primary btn-sm py-0">Bill</button>
+                </form>
+              {% else %}
+                <span class="badge text-bg-light border">{{ o.status }}</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}<tr><td colspan="5" class="text-muted">No sales orders yet.</td></tr>{% endfor %}
+      </tbody>
+    </table></div></div>
+
+    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Sales Returns ({{ returns|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 small">
+      <thead class="table-light"><tr><th>SR #</th><th>Customer</th><th>Product</th><th class="text-end">Qty</th><th class="text-end">Credit</th></tr></thead>
+      <tbody>{% for r in returns %}<tr><td class="fw-semibold">{{ r.sr_number }}</td><td>{{ r.customer.customer_name if r.customer else '-' }}</td><td>{{ r.product.name if r.product else '-' }}</td><td class="text-end">{{ r.qty }}</td><td class="text-end">{{ r.refund_amount_inr|inr }}</td></tr>{% else %}<tr><td colspan="5" class="text-muted">No sales returns yet.</td></tr>{% endfor %}</tbody>
+    </table></div></div>
+
+    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">WhatsApp / Email / Call Communication History ({{ comms|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 small">
+      <thead class="table-light"><tr><th>Channel</th><th>Recipient</th><th>Message</th><th>Date</th></tr></thead>
+      <tbody>{% for c in comms %}<tr><td><span class="badge text-bg-light border">{{ c.channel }}</span></td><td>{{ c.recipient }}</td><td>{{ c.message_body }}</td><td>{{ c.created_at.strftime('%Y-%m-%d %H:%M') }}</td></tr>{% else %}<tr><td colspan="4" class="text-muted">No communications logged yet.</td></tr>{% endfor %}</tbody>
+    </table></div></div>
+  </div>
+
+  {% if can_manage %}
+  <div class="col-lg-5">
+    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Create Sales Order</div><div class="card-body">
+      <form method="post" class="row g-2">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_so" />
+        <div class="col-12"><select name="customer_id" class="form-select form-select-sm"><option value="">— Select Customer —</option>{% for c in customers %}<option value="{{ c.id }}">{{ c.customer_name }}</option>{% endfor %}</select></div>
+        <div class="col-6"><select name="quotation_id" class="form-select form-select-sm"><option value="">— Quote Optional —</option>{% for q in quotations %}<option value="{{ q.id }}">{{ q.quotation_number }} (₹{{ q.grand_total_inr }})</option>{% endfor %}</select></div>
+        <div class="col-6"><input type="number" step="0.01" name="total_amount_inr" placeholder="Amount ₹" class="form-control form-control-sm" /></div>
+        <div class="col-12"><input type="text" name="notes" placeholder="Order notes" class="form-control form-control-sm" /></div>
+        <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Create Sales Order</button></div>
+      </form>
+    </div></div>
+
+    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Record Sales Return</div><div class="card-body">
+      <form method="post" class="row g-2">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_sr" />
+        <div class="col-6"><select name="customer_id" class="form-select form-select-sm"><option value="">— Customer —</option>{% for c in customers %}<option value="{{ c.id }}">{{ c.customer_name }}</option>{% endfor %}</select></div>
+        <div class="col-6"><select name="invoice_id" class="form-select form-select-sm"><option value="">— Invoice (auto Credit Note) —</option>{% for i in invoices %}<option value="{{ i.id }}">{{ i.invoice_number }} (Due ₹{{ i.balance_due_inr }})</option>{% endfor %}</select></div>
+        <div class="col-6"><select name="warehouse_id" class="form-select form-select-sm"><option value="">— Return WH —</option>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }}</option>{% endfor %}</select></div>
+        <div class="col-6"><select name="company_product_id" class="form-select form-select-sm"><option value="">— Product —</option>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
+        <div class="col-4"><input type="number" step="0.001" name="qty" value="1" class="form-control form-control-sm" /></div>
+        <div class="col-4"><input type="number" step="0.01" name="refund_amount_inr" placeholder="Credit ₹" class="form-control form-control-sm" /></div>
+        <div class="col-4 d-flex align-items-center"><div class="form-check"><input class="form-check-input" type="checkbox" name="restock_to_damaged" id="srRestockDmg" /><label class="form-check-label small" for="srRestockDmg">Damaged</label></div></div>
+        <div class="col-12"><input type="text" name="reason" placeholder="Return reason" class="form-control form-control-sm" required /></div>
+        <div class="col-12"><button type="submit" class="btn btn-outline-danger btn-sm w-100">Record Sales Return</button></div>
+      </form>
+    </div></div>
+
+    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Log WhatsApp / Email</div><div class="card-body">
+      <form method="post" class="row g-2">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="log_comm" />
+        <div class="col-5"><select name="channel" class="form-select form-select-sm">{% for v, l in comm_channels %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-7"><input type="text" name="recipient" placeholder="Phone / Email" class="form-control form-control-sm" required /></div>
+        <div class="col-12"><select name="customer_id" class="form-select form-select-sm"><option value="">— Customer Optional —</option>{% for c in customers %}<option value="{{ c.id }}">{{ c.customer_name }}</option>{% endfor %}</select></div>
+        <div class="col-12"><textarea name="message_body" rows="2" placeholder="Message summary" class="form-control form-control-sm" required></textarea></div>
+        <div class="col-12"><button type="submit" class="btn btn-outline-primary btn-sm w-100">Log Message</button></div>
+      </form>
+    </div></div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

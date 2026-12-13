@@ -1,0 +1,31 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="card shadow-sm"><div class="card-body">
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <div class="row g-4">
+      {% if workspace_ctx.business_type in ('residential', 'both') %}
+      <div class="col-md-6">
+        <h2 class="h6 fw-bold mb-3">Residential Benchmarks</h2>
+        <div class="mb-2"><label class="form-label small text-muted mb-0">Energy Tariff (₹/kWh)</label><input type="number" step="0.1" name="res_tariff" value="{{ res_defaults.energyTariffPerKwh }}" class="form-control form-control-sm" /></div>
+        <div class="mb-2"><label class="form-label small text-muted mb-0">Generation Factor (kWh/kW/month)</label><input type="number" name="res_gen" value="{{ res_defaults.generationFactorKwhPerKwMonth }}" class="form-control form-control-sm" /></div>
+        <div class="mb-2"><label class="form-label small text-muted mb-0">Benchmark Cost (₹/kW)</label><input type="number" step="500" name="res_cost" value="{{ res_defaults.costPerKwInr }}" class="form-control form-control-sm" /></div>
+        <div class="mb-2"><label class="form-label small text-muted mb-0">Roof Area (sq.ft./kW)</label><input type="number" name="res_area" value="{{ res_defaults.roofAreaPerKwSqft }}" class="form-control form-control-sm" /></div>
+        <div class="mb-2"><label class="form-label small text-muted mb-0">Panel Wattage (Wp)</label><input type="number" name="res_watt" value="{{ res_defaults.panelWattageW }}" class="form-control form-control-sm" /></div>
+      </div>
+      {% endif %}
+      {% if workspace_ctx.business_type in ('commercial', 'both') %}
+      <div class="col-md-6">
+        <h2 class="h6 fw-bold mb-3">Commercial &amp; Industrial Benchmarks</h2>
+        <div class="mb-2"><label class="form-label small text-muted mb-0">Energy Tariff (₹/kWh)</label><input type="number" step="0.1" name="com_tariff" value="{{ com_defaults.energyTariffPerKwh }}" class="form-control form-control-sm" /></div>
+        <div class="mb-2"><label class="form-label small text-muted mb-0">Generation Factor (kWh/kW/month)</label><input type="number" name="com_gen" value="{{ com_defaults.generationFactorKwhPerKwMonth }}" class="form-control form-control-sm" /></div>
+        <div class="mb-2"><label class="form-label small text-muted mb-0">Benchmark Cost (₹/kW)</label><input type="number" step="500" name="com_cost" value="{{ com_defaults.costPerKwInr }}" class="form-control form-control-sm" /></div>
+        <div class="mb-2"><label class="form-label small text-muted mb-0">Roof Area (sq.ft./kW)</label><input type="number" name="com_area" value="{{ com_defaults.roofAreaPerKwSqft }}" class="form-control form-control-sm" /></div>
+        <div class="mb-2"><label class="form-label small text-muted mb-0">Default Self-Consumption (%)</label><input type="number" name="com_self_cons" value="{{ com_defaults.defaultSelfConsumptionPct }}" class="form-control form-control-sm" /></div>
+      </div>
+      {% endif %}
+    </div>
+    {% if can_edit %}<button type="submit" class="btn btn-primary btn-sm mt-3">Save Calculator Defaults</button>{% endif %}
+  </form>
+</div></div>
+{% endblock %}

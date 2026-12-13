@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}Swaffy Solar OS{% endblock %}</title>
+  <link rel="icon" href="{{ brand_logo_url if (workspace_ctx and brand_logo_url) else '/favicon.ico' }}" />
+  {% if not workspace_ctx or not brand_logo_url %}
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='brand/favicon-32x32.png') }}" />
+  <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='brand/favicon-16x16.png') }}" />
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='brand/apple-touch-icon.png') }}" />
+  {% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons/bootstrap-icons.min.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v={{ asset_v|default('1') }}" />
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+  {% block body %}{% endblock %}
+  <script src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='vendor/socket.io/socket.io.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/ui.js') }}?v={{ asset_v|default('1') }}"></script>
+  <script src="{{ url_for('static', filename='js/realtime.js') }}?v={{ asset_v|default('1') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

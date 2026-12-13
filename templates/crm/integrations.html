@@ -1,0 +1,274 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block topbar_actions %}<a href="/leads" class="btn btn-outline-secondary btn-sm">Back to Leads</a>{% endblock %}
+{% block content %}
+<ul class="nav nav-pills mb-3 gap-2">
+  {% for p_key, p_lbl in providers %}
+    {% set c = configs_by_provider.get(p_key) %}
+    <li class="nav-item">
+      <a class="nav-link d-flex align-items-center gap-2 {% if active_provider == p_key %}active{% else %}bg-white border text-dark{% endif %}" href="/leads/integrations?provider={{ p_key }}">
+        <span>{{ p_lbl }}</span>
+        <span class="rounded-circle d-inline-block" style="width:8px; height:8px; background:{{ '#10b981' if c and c.is_enabled else '#94a3b8' }};"></span>
+        {% if c and c.is_locked %}<i class="bi bi-lock-fill small"></i>{% endif %}
+      </a>
+    </li>
+  {% endfor %}
+</ul>
+
+{% if revealed %}
+  <div class="alert alert-info border shadow-sm py-2 px-3 mb-3">
+    <div class="d-flex justify-content-between align-items-center mb-1">
+      <span class="fw-semibold small"><i class="bi bi-shield-check me-1"></i>Decrypted Credentials ({{ active_guide.title }})</span>
+      <a href="/leads/integrations?provider={{ active_provider }}" class="btn btn-outline-secondary btn-sm py-0">Hide</a>
+    </div>
+    {% if revealed.get('api_key') %}
+      <div class="small mb-1">{{ active_guide.key_label }}: <code id="rev-api-key" class="user-select-all fw-bold">{{ revealed.get('api_key') }}</code> <button type="button" class="btn btn-outline-dark btn-sm py-0 px-2 ms-1" data-copy-target="rev-api-key">Copy</button></div>
+    {% endif %}
+    {% if revealed.get('verify_token') %}
+      <div class="small mb-1">Verify Token: <code id="rev-vfy-key" class="user-select-all fw-bold">{{ revealed.get('verify_token') }}</code> <button type="button" class="btn btn-outline-dark btn-sm py-0 px-2 ms-1" data-copy-target="rev-vfy-key">Copy</button></div>
+    {% endif %}
+    {% if revealed.get('signing_secret') %}
+      <div class="small mb-1">App / Signing Secret: <code id="rev-sig-key" class="user-select-all fw-bold">{{ revealed.get('signing_secret') }}</code> <button type="button" class="btn btn-outline-dark btn-sm py-0 px-2 ms-1" data-copy-target="rev-sig-key">Copy</button></div>
+    {% endif %}
+    {% if revealed.get('meta_page_token') %}
+      <div class="small">Meta Page Access Token: <code id="rev-page-tok" class="user-select-all fw-bold">{{ revealed.get('meta_page_token') }}</code> <button type="button" class="btn btn-outline-dark btn-sm py-0 px-2 ms-1" data-copy-target="rev-page-tok">Copy</button></div>
+    {% endif %}
+  </div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card shadow-sm mb-3">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold"><i class="bi {{ active_guide.icon }} me-2"></i>{{ active_guide.title }}</span>
+        <div class="d-flex gap-2 align-items-center">
+          <span class="small text-muted">{{ active_cfg.total_leads_received }} leads</span>
+          {% if active_cfg.is_locked %}
+            <span class="badge text-bg-dark"><i class="bi bi-lock-fill me-1"></i>Locked</span>
+          {% endif %}
+        </div>
+      </div>
+      <div class="card-body">
+        {% set dis = 'disabled' if (active_cfg.is_locked or not can_manage) else '' %}
+        {% if active_cfg.is_locked %}
+          <div class="alert alert-secondary py-2 small mb-3">
+            <i class="bi bi-shield-lock me-1"></i>Settings locked. Unlock below to edit credentials or routing.
+          </div>
+        {% endif %}
+
+        <div class="mb-3">
+          <label class="form-label small text-muted mb-1">{{ 'Webhook Callback URL' if active_provider == 'meta_lead_ads' else 'Webhook URL' }}</label>
+          <div class="input-group input-group-sm">
+            <input id="integ-webhook-url" type="text" readonly value="{{ webhook_url }}" class="form-control font-monospace bg-light" />
+            <button type="button" class="btn btn-outline-secondary" data-copy-target="integ-webhook-url">Copy</button>
+          </div>
+        </div>
+
+        <form method="post" class="row g-3">
+          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+          <input type="hidden" name="provider" value="{{ active_provider }}" />
+          <input type="hidden" name="action" value="save_config" />
+          <input type="hidden" name="display_name" value="{{ active_cfg.display_name }}" />
+
+          <div class="col-12 d-flex align-items-center justify-content-between border rounded px-3 py-2 bg-light">
+            <span class="small fw-semibold">Accept Incoming Leads</span>
+            <div class="form-check form-switch mb-0">
+              <input class="form-check-input" type="checkbox" role="switch" name="is_enabled" id="integEnabled" {% if active_cfg.is_enabled %}checked{% endif %} {{ dis }} />
+              <label class="form-check-label small" for="integEnabled">{{ 'Active' if active_cfg.is_enabled else 'Paused' }}</label>
+            </div>
+          </div>
+
+          {% if active_provider == 'meta_lead_ads' %}
+            <div class="col-md-6">
+              <label class="form-label small text-muted mb-1">Meta App ID</label>
+              <input type="text" name="meta_app_id" value="{{ active_cfg.meta_app_id }}" placeholder="e.g. 123456789012345" class="form-control form-control-sm" {{ dis }} />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small text-muted mb-1">Facebook Page ID</label>
+              <input type="text" name="meta_page_id" value="{{ active_cfg.meta_page_id }}" placeholder="e.g. 109876543210987" class="form-control form-control-sm" {{ dis }} />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small text-muted mb-1">Meta App Secret {% if active_cfg.has_signing_secret %}<span class="text-success">(Encrypted)</span>{% endif %}</label>
+              <input type="password" name="signing_secret" autocomplete="new-password" placeholder="Enter App Secret to update" class="form-control form-control-sm" {{ dis }} />
+              <input type="hidden" name="require_hmac" value="on" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small text-muted mb-1">Page Access Token {% if active_cfg.has_meta_page_token %}<span class="text-success">(Encrypted)</span>{% endif %}</label>
+              <input type="password" name="meta_page_token" autocomplete="new-password" placeholder="Enter Page Access Token" class="form-control form-control-sm" {{ dis }} />
+            </div>
+          {% elif active_provider == 'google_ads' %}
+            <div class="col-12">
+              <label class="form-label small text-muted mb-1">Google Ads Campaign ID Filter (Optional)</label>
+              <input type="text" name="provider_account_id" value="{{ active_cfg.provider_account_id }}" placeholder="All campaigns if blank" class="form-control form-control-sm" {{ dis }} />
+            </div>
+          {% elif active_provider == 'justdial' %}
+            <div class="col-12">
+              <label class="form-label small text-muted mb-1">Justdial Listing / Account ID (Optional)</label>
+              <input type="text" name="provider_account_id" value="{{ active_cfg.provider_account_id }}" placeholder="Optional listing reference" class="form-control form-control-sm" {{ dis }} />
+            </div>
+          {% else %}
+            <div class="col-12">
+              <label class="form-label small text-muted mb-1">Website / Form Name (Optional)</label>
+              <input type="text" name="provider_account_id" value="{{ active_cfg.provider_account_id }}" placeholder="e.g. Main Landing Page" class="form-control form-control-sm" {{ dis }} />
+            </div>
+          {% endif %}
+
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Auto-Assign Owner</label>
+            <select name="default_assigned_to_id" class="form-select form-select-sm" {{ dis }}>
+              <option value="">— Unassigned —</option>
+              {% for u in company_users %}
+                <option value="{{ u.id }}" {% if active_cfg.default_assigned_to_id == u.id %}selected{% endif %}>{{ u.email }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Default Campaign</label>
+            <select name="default_campaign_id" class="form-select form-select-sm" {{ dis }}>
+              <option value="">— None —</option>
+              {% for camp in campaigns %}
+                <option value="{{ camp.id }}" {% if active_cfg.default_campaign_id == camp.id %}selected{% endif %}>{{ camp.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          {% if active_guide.uses_ip_allowlist or (active_guide.uses_signing_secret and active_provider != 'meta_lead_ads') %}
+            <div class="col-12">
+              <a class="small text-decoration-none" data-bs-toggle="collapse" href="#advSecBox">Advanced Security (Optional)</a>
+              <div class="collapse mt-2 row g-2" id="advSecBox">
+                {% if active_guide.uses_ip_allowlist %}
+                  <div class="col-12">
+                    <label class="form-label small text-muted mb-1">Allowed Server IPs (CIDR)</label>
+                    <input type="text" name="ip_allowlist" value="{{ active_cfg.ip_allowlist }}" placeholder="e.g. 203.0.113.0/24" class="form-control form-control-sm" {{ dis }} />
+                  </div>
+                {% endif %}
+                {% if active_guide.uses_signing_secret and active_provider != 'meta_lead_ads' %}
+                  <div class="col-md-8">
+                    <label class="form-label small text-muted mb-1">HMAC Secret {% if active_cfg.has_signing_secret %}<span class="text-success">(Encrypted)</span>{% endif %}</label>
+                    <input type="password" name="signing_secret" autocomplete="new-password" class="form-control form-control-sm" {{ dis }} />
+                  </div>
+                  <div class="col-md-4 pt-4">
+                    <div class="form-check">
+                      <input class="form-check-input" type="checkbox" name="require_hmac" id="reqHmac" {% if active_cfg.require_hmac %}checked{% endif %} {{ dis }} />
+                      <label class="form-check-label small" for="reqHmac">Enforce HMAC</label>
+                    </div>
+                  </div>
+                {% endif %}
+              </div>
+            </div>
+          {% endif %}
+
+          {% if can_manage and not active_cfg.is_locked %}
+            <div class="col-12">
+              <button type="submit" class="btn btn-primary btn-sm">Save Configuration</button>
+            </div>
+          {% endif %}
+        </form>
+      </div>
+
+      <div class="card-footer bg-white d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+        <div class="small text-muted">
+          {% if active_guide.uses_api_key %}
+            {{ active_guide.key_label }}: <code>{{ active_cfg.api_key_hint or 'Not generated' }}</code>
+          {% endif %}
+          {% if active_guide.uses_verify_token %}
+            Verify Token: <code>{{ active_cfg.verify_token_hint or 'Not generated' }}</code>
+          {% endif %}
+        </div>
+        <div class="d-flex gap-2 align-items-center flex-wrap">
+          {% if can_manage and (active_cfg.api_key_enc or active_cfg.verify_token_enc or active_cfg.has_signing_secret or active_cfg.has_meta_page_token) %}
+            <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#revealSecretsModal"><i class="bi bi-eye me-1"></i>View Secrets</button>
+          {% endif %}
+          {% if can_manage and not active_cfg.is_locked %}
+            <form method="post" data-confirm="Generate new encrypted key for {{ active_guide.title }}?">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="provider" value="{{ active_provider }}" />
+              <input type="hidden" name="action" value="rotate_secrets" />
+              <button type="submit" class="btn btn-outline-secondary btn-sm">{{ 'Generate Key' if not (active_cfg.api_key_enc or active_cfg.verify_token_enc) else 'Rotate Key' }}</button>
+            </form>
+          {% endif %}
+          {% if can_lock %}
+            {% if not active_cfg.is_locked %}
+              <form method="post" data-confirm="Lock {{ active_guide.title }} settings against changes?">
+                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                <input type="hidden" name="provider" value="{{ active_provider }}" />
+                <input type="hidden" name="action" value="lock" />
+                <button type="submit" class="btn btn-outline-dark btn-sm"><i class="bi bi-lock me-1"></i>Lock</button>
+              </form>
+            {% else %}
+              <form method="post" data-confirm="Unlock {{ active_guide.title }} for editing?">
+                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                <input type="hidden" name="provider" value="{{ active_provider }}" />
+                <input type="hidden" name="action" value="unlock" />
+                <button type="submit" class="btn btn-dark btn-sm"><i class="bi bi-unlock me-1"></i>Unlock</button>
+              </form>
+            {% endif %}
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="card shadow-sm">
+      <div class="card-header bg-white fw-semibold small">Recent Events ({{ events|length }})</div>
+      <div class="table-responsive"><table class="table table-sm mb-0 align-middle small">
+        <thead class="table-light"><tr><th>Time</th><th>Status</th><th>Detail</th></tr></thead>
+        <tbody>
+          {% for ev in events[:10] %}
+            <tr>
+              <td class="text-nowrap text-muted">{{ ev.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+              <td><span class="badge text-bg-{{ 'success' if ev.status == 'accepted' else ('danger' if ev.status == 'rejected' else ('warning' if ev.status == 'duplicate' else 'dark')) }}">{{ ev.status }}</span></td>
+              <td>{% if ev.lead_id %}<a href="/leads/{{ ev.lead_id }}">View Lead</a> {% endif %}{{ ev.error_message }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="3" class="text-muted">No activity yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card shadow-sm">
+      <div class="card-header bg-white fw-semibold"><i class="bi bi-journal-check me-2"></i>3-Step Setup Guide</div>
+      <div class="card-body small">
+        <ol class="ps-3 mb-3">
+          {% for step in active_guide.steps %}
+            <li class="mb-2">{{ step }}</li>
+          {% endfor %}
+        </ol>
+        <div class="text-muted mb-3">{{ active_guide.auth_method }}</div>
+
+        <a class="text-decoration-none small fw-semibold" data-bs-toggle="collapse" href="#devPayloadBox">Developer Test Payload</a>
+        <div class="collapse mt-2" id="devPayloadBox">
+          <pre class="bg-light border p-2 rounded small mb-0" style="white-space:pre-wrap; word-break:break-word;">{{ active_guide.sample_payload }}</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if can_manage %}
+<div class="modal fade" id="revealSecretsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+        <input type="hidden" name="provider" value="{{ active_provider }}" />
+        <input type="hidden" name="action" value="reveal_secrets" />
+        <div class="modal-header py-2">
+          <h6 class="modal-title fw-bold">Verify Password</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted mb-2">Enter your account password to decrypt stored credentials.</p>
+          <input type="password" name="confirm_password" class="form-control form-control-sm" placeholder="Account password" required autocomplete="current-password" />
+        </div>
+        <div class="modal-footer py-2">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Decrypt &amp; View</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

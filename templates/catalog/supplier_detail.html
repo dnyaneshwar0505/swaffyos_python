@@ -1,0 +1,55 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block topbar_actions %}<a href="/suppliers" class="btn btn-outline-secondary btn-sm">Back to Suppliers</a>{% endblock %}
+{% block content %}
+<div class="card shadow-sm"><div class="card-header bg-white d-flex justify-content-between"><span class="fw-semibold">{{ supplier.name }}</span>{% if supplier.is_active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</div><div class="card-body">
+  {% if error %}<div class="alert alert-danger py-2">{{ error }}</div>{% endif %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <div class="row g-3">
+      <div class="col-md-4"><label class="form-label small">Supplier Name</label><input type="text" name="name" value="{{ supplier.name }}" class="form-control form-control-sm" required /></div>
+      <div class="col-md-4"><label class="form-label small">Contact Person</label><input type="text" name="contact_person" value="{{ supplier.contact_person }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-4"><label class="form-label small">Phone</label><input type="text" name="phone" value="{{ supplier.phone }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-4"><label class="form-label small">Email</label><input type="email" name="email" value="{{ supplier.email }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-4"><label class="form-label small">GSTIN</label><input type="text" name="gstin" value="{{ supplier.gstin }}" maxlength="15" class="form-control form-control-sm" /></div>
+      <div class="col-md-2"><label class="form-label small">City</label><input type="text" name="city" value="{{ supplier.city }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-2"><label class="form-label small">State</label><input type="text" name="state" value="{{ supplier.state }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-9"><label class="form-label small">Address</label><input type="text" name="address" value="{{ supplier.address }}" class="form-control form-control-sm" /></div>
+      <div class="col-md-3 pt-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" {% if supplier.is_active %}checked{% endif %} id="supAct" /><label class="form-check-label small" for="supAct">Active</label></div></div>
+      <div class="col-12"><label class="form-label small">Notes</label><textarea name="notes" rows="2" class="form-control form-control-sm">{{ supplier.notes }}</textarea></div>
+    </div>
+    {% if can_manage %}<button type="submit" class="btn btn-primary btn-sm mt-3">Update Supplier</button>{% endif %}
+  </form>
+</div></div>
+
+<div class="row g-3 mt-1">
+  <div class="col-lg-6">
+    <div class="card shadow-sm">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Supplier Bills &amp; Payables (POs: {{ po_count }})</span>
+        <span class="badge text-bg-{{ 'danger' if open_ap_inr > 0 else 'success' }}">Open AP: {{ open_ap_inr|inr }}</span>
+      </div>
+      <div class="table-responsive"><table class="table table-sm mb-0 small">
+        <thead class="table-light"><tr><th>Bill #</th><th>Date</th><th>Due Date</th><th class="text-end">Total</th><th class="text-end">Balance Due</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for b in sup_bills %}
+            <tr><td class="font-mono fw-semibold">{{ b.bill_number }}</td><td>{{ b.bill_date }}</td><td>{{ b.due_date or '-' }}</td><td class="text-end">{{ b.total_amount_inr|inr }}</td><td class="text-end fw-bold">{{ b.balance_due_inr|inr }}</td><td><span class="badge text-bg-light border">{{ b.status }}</span></td></tr>
+          {% else %}<tr><td colspan="6" class="text-muted">No supplier bills yet.</td></tr>{% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card shadow-sm">
+      <div class="card-header bg-white fw-semibold">Purchase Price History</div>
+      <div class="table-responsive"><table class="table table-sm mb-0 small">
+        <thead class="table-light"><tr><th>Product</th><th class="text-end">Unit Price</th><th class="text-end">GST %</th><th>Date</th></tr></thead>
+        <tbody>
+          {% for ph in price_history %}
+            <tr><td>{{ ph.product.name if ph.product else '-' }}</td><td class="text-end">{{ ph.unit_price_inr|inr }}</td><td class="text-end">{{ ph.gst_rate_pct }}%</td><td>{{ ph.recorded_at.strftime('%Y-%m-%d') }}</td></tr>
+          {% else %}<tr><td colspan="4" class="text-muted">No price history yet.</td></tr>{% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

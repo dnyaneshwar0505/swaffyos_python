@@ -1,0 +1,37 @@
+{% extends "layouts/workspace_shell.html" %}
+{% from "_macros.html" import render_pagination %}
+{% block topbar_actions %}
+  <div class="d-flex gap-2">
+    <a href="/leads/integrations" class="btn btn-outline-secondary btn-sm"><i class="bi bi-plug me-1"></i>Integrations</a>
+    {% if can_create %}<a href="/leads/new" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>New Lead</a>{% endif %}
+  </div>
+{% endblock %}
+{% block content %}
+<div class="card shadow-sm mb-3"><div class="card-body">
+  <form method="get" class="row g-2 align-items-end">
+    <div class="col-md-4"><label class="form-label small">Search</label><input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Name, phone, city..." /></div>
+    <div class="col-md-3"><label class="form-label small">Status</label><select name="status" class="form-select form-select-sm"><option value="">All</option>{% for v, l in statuses %}<option value="{{ v }}" {% if status_filter == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label class="form-label small">Segment</label><select name="segment" class="form-select form-select-sm"><option value="">All</option><option value="residential" {% if segment_filter == 'residential' %}selected{% endif %}>Residential</option><option value="commercial" {% if segment_filter == 'commercial' %}selected{% endif %}>Commercial</option></select></div>
+    <div class="col-md-2"><button type="submit" class="btn btn-outline-secondary btn-sm w-100">Filter</button></div>
+  </form>
+</div></div>
+<div class="card shadow-sm"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">
+  <thead class="table-light"><tr><th>Customer</th><th>Location</th><th>Segment</th><th class="text-end">Monthly Bill</th><th>Status</th><th>Assigned To</th></tr></thead>
+  <tbody>
+    {% for lead in leads %}
+      <tr>
+        <td><a href="/leads/{{ lead.id }}" class="fw-semibold">{{ lead.customer_name }}</a><div class="small text-muted">{{ lead.phone }}</div></td>
+        <td>{{ lead.city }}{% if lead.state %}, {{ lead.state }}{% endif %}</td>
+        <td>{{ lead.requirement_type|title }}</td>
+        <td class="text-end">{% if lead.monthly_bill_inr %}{{ lead.monthly_bill_inr|inr }}{% else %}-{% endif %}</td>
+        <td><span class="badge text-bg-light border">{{ lead.status }}</span></td>
+        <td>{{ lead.assigned_to.email if lead.assigned_to else "-" }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="text-muted small">No leads match your filter.</td></tr>
+    {% endfor %}
+  </tbody>
+</table></div>
+{% if pagination is defined %}{{ render_pagination(pagination, {'q': query, 'status': status_filter, 'segment': segment_filter}) }}{% endif %}
+</div>
+{% endblock %}

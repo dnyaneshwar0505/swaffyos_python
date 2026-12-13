@@ -1,0 +1,154 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card shadow-sm mb-3">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold"><i class="bi bi-stars text-primary me-1"></i>Swaffy AI Business Copilot</span>
+        <span class="badge text-bg-light border">Strictly Grounded in Authorized Data</span>
+      </div>
+      <div class="card-body" id="copilotChatThread" style="max-height: 440px; overflow-y: auto;">
+        {% if active_conv and active_conv.messages %}
+          {% for msg in active_conv.messages %}
+            <div class="mb-3 p-3 rounded {% if msg.role == 'user' %}bg-primary-subtle ms-4{% else %}bg-light border me-4{% endif %}">
+              <div class="small fw-semibold mb-1">{{ 'You' if msg.role == 'user' else 'Swaffy AI Copilot' }}</div>
+              <div class="small" style="white-space: pre-wrap;">{{ msg.content }}</div>
+              {% if msg.citations_json %}
+                <div class="mt-2 d-flex gap-1 flex-wrap">
+                  {% for c in msg.citations_json %}
+                    <a href="{{ c.href }}" class="badge text-bg-light border text-decoration-none"><i class="bi bi-box-arrow-up-right me-1"></i>{{ c.label }}</a>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </div>
+          {% endfor %}
+        {% else %}
+          <div class="text-muted small py-3">
+            Ask any operational, inventory, project, financial, or forecasting question about your authorized company data.
+          </div>
+        {% endif %}
+      </div>
+      <div class="card-footer bg-white">
+        <form method="post" id="copilotAskForm" class="d-flex gap-2 mb-2">
+          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+          <input type="hidden" name="conversation_id" id="copilotConvId" value="{{ active_conv.id if active_conv else '' }}" />
+          <input type="text" name="question" id="copilotQuestionInput" class="form-control form-control-sm" placeholder="e.g. Which warehouse has the highest stock value? What is our 30-day cash flow forecast?" required />
+          <button type="submit" id="copilotAskBtn" class="btn btn-primary btn-sm px-3">Ask</button>
+        </form>
+        <div class="d-flex gap-1 flex-wrap">
+          {% for prompt in [
+            'Which warehouse has the highest inventory value?',
+            'Which products should we reorder?',
+            'Which projects are over budget or delayed?',
+            'Which invoices are overdue?',
+            'What do we owe suppliers?',
+            'Which products have the highest damage rate?',
+            '30-day cash flow forecast'
+          ] %}
+            <button type="button" class="btn btn-outline-secondary btn-sm py-0" style="font-size:0.75rem;" onclick="document.getElementById('copilotQuestionInput').value='{{ prompt }}'">{{ prompt }}</button>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card shadow-sm mb-3">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Conversations</span>
+        <a href="/copilot" class="btn btn-outline-primary btn-sm py-0">+ New</a>
+      </div>
+      <div class="list-group list-group-flush small">
+        {% for c in conversations %}
+          <a href="/copilot?c={{ c.id }}" class="list-group-item list-group-item-action {% if active_conv and active_conv.id == c.id %}active{% endif %}">
+            <div class="text-truncate fw-semibold">{{ c.title }}</div>
+            <div class="opacity-75">{{ c.updated_at.strftime('%Y-%m-%d %H:%M') if c.updated_at else '' }}</div>
+          </a>
+        {% else %}
+          <div class="list-group-item text-muted">No saved threads yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="card shadow-sm">
+      <div class="card-header bg-white fw-semibold">Authorized Data Scope</div>
+      <div class="card-body small">
+        <div class="d-flex justify-content-between py-1 border-bottom"><span>Inventory &amp; Reorder</span><span class="badge text-bg-{{ 'success' if insights.permissions.get('inventory') else 'secondary' }}">{{ 'Allowed' if insights.permissions.get('inventory') else 'Restricted' }}</span></div>
+        <div class="d-flex justify-content-between py-1 border-bottom"><span>Projects &amp; Budgets</span><span class="badge text-bg-{{ 'success' if insights.permissions.get('projects') else 'secondary' }}">{{ 'Allowed' if insights.permissions.get('projects') else 'Restricted' }}</span></div>
+        <div class="d-flex justify-content-between py-1 border-bottom"><span>Finance &amp; Cash-Flow</span><span class="badge text-bg-{{ 'success' if insights.permissions.get('finance') else 'secondary' }}">{{ 'Allowed' if insights.permissions.get('finance') else 'Restricted' }}</span></div>
+        <div class="d-flex justify-content-between py-1 border-bottom"><span>HR &amp; Payroll</span><span class="badge text-bg-{{ 'success' if insights.permissions.get('hr') else 'secondary' }}">{{ 'Allowed' if insights.permissions.get('hr') else 'Restricted' }}</span></div>
+        <div class="d-flex justify-content-between py-1"><span>After-Sales Service</span><span class="badge text-bg-{{ 'success' if insights.permissions.get('service') else 'secondary' }}">{{ 'Allowed' if insights.permissions.get('service') else 'Restricted' }}</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const form = document.getElementById("copilotAskForm");
+  const thread = document.getElementById("copilotChatThread");
+  const input = document.getElementById("copilotQuestionInput");
+  const convInput = document.getElementById("copilotConvId");
+  const btn = document.getElementById("copilotAskBtn");
+  if (!form || !thread || !input) return;
+
+  function appendMsg(role, content, citations) {
+    const empty = thread.querySelector(".text-muted.py-3");
+    if (empty) empty.remove();
+    const wrap = document.createElement("div");
+    wrap.className = `mb-3 p-3 rounded ${role === "user" ? "bg-primary-subtle ms-4" : "bg-light border me-4"}`;
+    const head = document.createElement("div");
+    head.className = "small fw-semibold mb-1";
+    head.textContent = role === "user" ? "You" : "Swaffy AI Copilot";
+    const body = document.createElement("div");
+    body.className = "small";
+    body.style.whiteSpace = "pre-wrap";
+    body.textContent = content;
+    wrap.append(head, body);
+    if (Array.isArray(citations) && citations.length) {
+      const cites = document.createElement("div");
+      cites.className = "mt-2 d-flex gap-1 flex-wrap";
+      for (const c of citations) {
+        const a = document.createElement("a");
+        a.href = c.href;
+        a.className = "badge text-bg-light border text-decoration-none";
+        a.innerHTML = '<i class="bi bi-box-arrow-up-right me-1"></i>';
+        a.append(document.createTextNode(c.label));
+        cites.appendChild(a);
+      }
+      wrap.appendChild(cites);
+    }
+    thread.appendChild(wrap);
+    thread.scrollTop = thread.scrollHeight;
+  }
+
+  form.addEventListener("submit", async (e) => {
+    const q = input.value.trim();
+    if (!q) return;
+    e.preventDefault();
+    if (btn) btn.disabled = true;
+    appendMsg("user", q, []);
+    input.value = "";
+    try {
+      const headers = { "Content-Type": "application/json" };
+      if (window.SwaffyUI && typeof window.SwaffyUI.getCsrfToken === "function") {
+        headers["X-CSRF-TOKEN"] = window.SwaffyUI.getCsrfToken();
+      }
+      const res = await fetch("/api/copilot/ask", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ question: q, conversation_id: convInput ? convInput.value || null : null }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Copilot request failed");
+      if (convInput && data.conversation_id) convInput.value = data.conversation_id;
+      appendMsg("assistant", data.reply, data.citations || []);
+    } catch (err) {
+      appendMsg("assistant", err.message || "Error contacting Copilot.", []);
+    } finally {
+      if (btn) btn.disabled = false;
+      input.focus();
+    }
+  });
+})();
+</script>
+{% endblock %}

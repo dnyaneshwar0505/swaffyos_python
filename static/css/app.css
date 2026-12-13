@@ -1,0 +1,413 @@
+/* White-Label SaaS Theme, Compact Tables & Vector A4 Studio */
+:root {
+  --swaffy-sidebar-bg: #1b2432;
+  --swaffy-primary: #fc012e;
+  --swaffy-primary-hover: #d80126;
+  --swaffy-navy: #1b2432;
+  --swaffy-bg: #f8fafc;
+  --swaffy-surface: #ffffff;
+  --swaffy-text: #1e293b;
+  --swaffy-border: #e2e8f0;
+  --studio-desk: #cbd5e1;
+}
+
+html[data-theme="dark"] {
+  --swaffy-bg: #0f172a;
+  --swaffy-surface: #1e293b;
+  --swaffy-text: #f1f5f9;
+  --swaffy-border: #334155;
+  --studio-desk: #0b1120;
+}
+
+body {
+  background-color: var(--swaffy-bg);
+  color: var(--swaffy-text);
+  font-family: "Geist", "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  font-size: 0.875rem;
+}
+
+.font-mono,
+code {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.card {
+  background-color: var(--swaffy-surface);
+  color: var(--swaffy-text);
+  border-color: var(--swaffy-border);
+  border-radius: 0.65rem;
+}
+
+.card-header {
+  background-color: var(--swaffy-surface);
+  border-bottom-color: var(--swaffy-border);
+  padding: 0.65rem 0.9rem;
+}
+
+html[data-theme="dark"] header.bg-white,
+html[data-theme="dark"] .card-header.bg-white,
+html[data-theme="dark"] .card-footer.bg-white,
+html[data-theme="dark"] .modal-content {
+  background-color: var(--swaffy-surface) !important;
+  color: var(--swaffy-text) !important;
+  border-color: var(--swaffy-border) !important;
+}
+
+html[data-theme="dark"] .list-group-item {
+  background-color: var(--swaffy-surface);
+  color: var(--swaffy-text);
+  border-color: var(--swaffy-border);
+}
+
+html[data-theme="dark"] .table {
+  --bs-table-bg: var(--swaffy-surface);
+  --bs-table-color: var(--swaffy-text);
+  --bs-table-border-color: var(--swaffy-border);
+}
+
+html[data-theme="dark"] .table-light {
+  --bs-table-bg: #0f172a;
+  --bs-table-color: #cbd5e1;
+}
+
+html[data-theme="dark"] .form-control,
+html[data-theme="dark"] .form-select {
+  background-color: #0f172a;
+  color: #f8fafc;
+  border-color: #334155;
+}
+
+/* Compact Table Spec */
+.table-compact th {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+  padding: 0.42rem 0.55rem;
+  white-space: nowrap;
+}
+
+.table-compact td {
+  padding: 0.38rem 0.55rem;
+  font-size: 0.81rem;
+  vertical-align: middle;
+}
+
+.swaffy-sidebar {
+  width: 248px;
+  height: 100vh;
+  position: sticky;
+  top: 0;
+  background: var(--swaffy-sidebar-bg);
+  color: #e2e8f0;
+  flex-shrink: 0;
+  transition: width 0.18s ease, left 0.2s ease;
+  z-index: 1020;
+}
+
+.swaffy-sidebar.collapsed {
+  width: 64px;
+}
+
+.swaffy-sidebar.collapsed .sidebar-hide-collapsed {
+  display: none !important;
+}
+
+.swaffy-sidebar.collapsed .swaffy-sidebar-top,
+.swaffy-sidebar.collapsed .swaffy-sidebar-footer {
+  padding-left: 0.5rem !important;
+  padding-right: 0.5rem !important;
+}
+
+.swaffy-sidebar.collapsed .swaffy-acc-toggle,
+.swaffy-sidebar.collapsed .nav-link {
+  justify-content: center !important;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.swaffy-nav-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+}
+
+.swaffy-acc-toggle {
+  background: transparent;
+  border: 0;
+  color: #94a3b8;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0.48rem 0.6rem;
+  border-radius: 0.45rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.swaffy-acc-toggle:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+}
+
+.swaffy-acc-toggle.has-active {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.swaffy-acc-count {
+  font-size: 0.64rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.09);
+  color: #cbd5e1;
+  padding: 0.08rem 0.38rem;
+  border-radius: 999px;
+}
+
+.swaffy-acc-chevron {
+  font-size: 0.65rem;
+  transition: transform 0.18s ease;
+}
+
+.swaffy-acc-toggle[aria-expanded="true"] .swaffy-acc-chevron {
+  transform: rotate(180deg);
+}
+
+.swaffy-acc-panel {
+  display: none;
+  padding: 0.2rem 0 0.25rem 0.65rem;
+  margin-left: 0.55rem;
+  border-left: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.swaffy-acc-panel.is-open {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.swaffy-sidebar.collapsed .swaffy-acc-panel {
+  margin-left: 0;
+  padding-left: 0;
+  border-left: 0;
+}
+
+.swaffy-sidebar .nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: #cbd5e1;
+  border-radius: 0.45rem;
+  padding: 0.38rem 0.6rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.swaffy-item-icon {
+  font-size: 0.92rem;
+  flex-shrink: 0;
+}
+
+.swaffy-sidebar .nav-link:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.swaffy-sidebar .nav-link.active,
+.nav-pills .nav-link.active {
+  background-color: var(--swaffy-primary);
+  color: #ffffff;
+}
+
+.settings-hub-card {
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.settings-hub-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--swaffy-primary) !important;
+}
+
+html[data-theme="dark"] .settings-hub-card {
+  color: var(--swaffy-text) !important;
+}
+
+.swaffy-sidebar-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  z-index: 1040;
+}
+
+.swaffy-sidebar-backdrop.open {
+  display: block;
+}
+
+.btn-primary {
+  background-color: var(--swaffy-primary);
+  border-color: var(--swaffy-primary);
+}
+
+.btn-primary:hover,
+.btn-primary:focus {
+  background-color: var(--swaffy-primary-hover);
+  border-color: var(--swaffy-primary-hover);
+  filter: brightness(0.92);
+}
+
+.brand-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--swaffy-primary);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* Studio Split Pane & Scaled A4 Letterhead Paper */
+.studio-form-pane {
+  max-height: calc(100vh - 175px);
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.studio-preview-pane {
+  position: sticky;
+  top: 1rem;
+  background: var(--studio-desk);
+  border-radius: 0.65rem;
+  padding: 0.75rem;
+  border: 1px solid var(--swaffy-border);
+  max-height: calc(100vh - 120px);
+  overflow: auto;
+}
+
+.a4-paper-viewport {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  overflow: auto;
+  padding: 0.5rem 0 1rem;
+}
+
+.a4-paper-sheet {
+  width: 794px;
+  min-height: 1123px;
+  background: #ffffff !important;
+  color: #1e293b !important;
+  position: relative;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.22);
+  border: 1px solid #cbd5e1;
+  transform-origin: top center;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: "Geist", "Plus Jakarta Sans", "Inter", sans-serif;
+}
+
+.a4-paper-sheet.a4-landscape {
+  width: 1123px;
+  min-height: 794px;
+}
+
+.lh-watermark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 0;
+  object-fit: contain;
+}
+
+.lh-content-layer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+}
+
+@media (max-width: 991.98px) {
+  .swaffy-sidebar {
+    position: fixed;
+    left: -260px;
+    top: 0;
+    bottom: 0;
+    height: 100vh;
+    z-index: 1045;
+    transition: left 0.2s ease;
+  }
+
+  .swaffy-sidebar.open {
+    left: 0;
+  }
+
+  .swaffy-sidebar.collapsed {
+    width: 248px;
+  }
+
+  .swaffy-sidebar.collapsed .sidebar-hide-collapsed {
+    display: initial !important;
+  }
+
+  .studio-form-pane {
+    max-height: none;
+  }
+}
+
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@media print {
+
+  .swaffy-sidebar,
+  header,
+  header.d-flex,
+  .d-print-none,
+  .studio-form-pane,
+  .studio-zoom-bar {
+    display: none !important;
+  }
+
+  html,
+  body,
+  main,
+  .min-vh-100 {
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    display: block !important;
+  }
+
+  .studio-preview-pane,
+  .a4-paper-viewport {
+    position: static !important;
+    display: block !important;
+    background: #ffffff !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .a4-paper-sheet {
+    transform: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    width: 210mm !important;
+    min-height: 297mm !important;
+    margin: 0 auto !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}

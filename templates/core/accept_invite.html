@@ -1,0 +1,45 @@
+{% extends "layouts/auth_shell.html" %}
+{% block title %}Accept Workspace Invite — Swaffy Solar OS{% endblock %}
+{% block auth_content %}
+<h1 class="h4 fw-bold text-white mb-1">Accept Team Invitation</h1>
+<p class="small mb-3" style="color: #9aa6d6;">Set your password to activate access for <strong class="text-white">{{ email }}</strong>.</p>
+{% if invite_summary %}
+<div class="p-2 px-3 rounded-3 mb-3 small" style="background: #1c2452; border: 1px solid #33407d;">
+  {% for item in invite_summary %}
+    <div><i class="bi bi-building-check text-info me-1"></i><strong>{{ item.company }}</strong> · {{ item.role }}</div>
+  {% endfor %}
+</div>
+{% endif %}
+{% if error %}<div class="alert alert-danger py-2 small">{{ error }}</div>{% endif %}
+<form method="post" action="/accept-invite/{{ token }}">
+  <input type="hidden" name="csrf_token" value="{{ anon_csrf_token }}" />
+  <div class="mb-3">
+    <label class="form-label" for="invFullName">Full name</label>
+    <div class="sw-input-icon-wrap">
+      <i class="bi bi-person sw-input-icon"></i>
+      <input type="text" id="invFullName" name="full_name" value="{{ full_name }}" class="form-control" required />
+    </div>
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="invPassword">Password (min 8 chars)</label>
+    <div class="sw-input-icon-wrap">
+      <i class="bi bi-lock sw-input-icon"></i>
+      <input type="password" id="invPassword" name="password" class="form-control pe-5" minlength="8" placeholder="Create strong password" required />
+      <button type="button" class="sw-pw-toggle" data-toggle-password="invPassword" aria-label="Show password">
+        <i class="bi bi-eye"></i>
+      </button>
+    </div>
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="invConfirmPassword">Confirm password</label>
+    <div class="sw-input-icon-wrap">
+      <i class="bi bi-shield-check sw-input-icon"></i>
+      <input type="password" id="invConfirmPassword" name="confirm_password" class="form-control pe-5" minlength="8" placeholder="Re-enter password" required />
+      <button type="button" class="sw-pw-toggle" data-toggle-password="invConfirmPassword" aria-label="Show password">
+        <i class="bi bi-eye"></i>
+      </button>
+    </div>
+  </div>
+  <button type="submit" class="btn sw-btn-solar w-100">Activate Account &amp; Sign In <i class="bi bi-arrow-right ms-1"></i></button>
+</form>
+{% endblock %}

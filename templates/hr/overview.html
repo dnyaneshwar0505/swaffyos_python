@@ -1,0 +1,196 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<ul class="nav nav-tabs mb-3" role="tablist">
+  <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabEmp" type="button">Employees ({{ employees|length }})</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabAtt" type="button">Attendance &amp; Leaves</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabPayroll" type="button">Payroll &amp; Payslips</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabOrg" type="button">Depts, Docs &amp; Productivity</button></li>
+</ul>
+
+<div class="tab-content">
+  <div class="tab-pane fade show active" id="tabEmp">
+    <div class="row g-3">
+      <div class="col-lg-7">
+        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Employee Directory</div><div class="table-responsive"><table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Code</th><th>Name</th><th>Dept / Role</th><th class="text-end">Gross Salary</th><th>Status</th>{% if can_manage %}<th></th>{% endif %}</tr></thead>
+          <tbody>
+            {% for e in employees %}
+              <tr>
+                <td class="fw-semibold">{{ e.employee_code }}</td>
+                <td>{{ e.full_name }}<div class="text-muted">{{ e.phone }} {{ e.email }}</div></td>
+                <td>{{ e.department.name if e.department else '-' }} / {{ e.designation.name if e.designation else e.employment_type }}</td>
+                <td class="text-end">{{ (e.base_salary_inr + e.hra_inr + e.allowances_inr)|inr }}</td>
+                <td><span class="badge text-bg-{{ 'success' if e.status == 'active' else 'secondary' }}">{{ e.status }}</span></td>
+                {% if can_manage %}
+                <td class="text-end">
+                  <form method="post" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="toggle_employee_status" /><input type="hidden" name="employee_id" value="{{ e.id }}" />
+                    <button class="btn btn-outline-{{ 'secondary' if e.status == 'active' else 'success' }} btn-sm py-0">{{ 'Deactivate' if e.status == 'active' else 'Activate' }}</button>
+                  </form>
+                </td>
+                {% endif %}
+              </tr>
+            {% else %}<tr><td colspan="6" class="text-muted">No employees added yet.</td></tr>{% endfor %}
+          </tbody>
+        </table></div></div>
+      </div>
+      {% if can_manage %}
+      <div class="col-lg-5">
+        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Add Employee Profile</div><div class="card-body">
+          <form method="post" class="row g-2">
+            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_employee" />
+            <div class="col-6"><label class="form-label small">Full Name</label><input type="text" name="full_name" class="form-control form-control-sm" required /></div>
+            <div class="col-6"><label class="form-label small">Phone</label><input type="text" name="phone" class="form-control form-control-sm" /></div>
+            <div class="col-6"><label class="form-label small">Department</label><select name="department_id" class="form-select form-select-sm"><option value="">— None —</option>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></div>
+            <div class="col-6"><label class="form-label small">Designation</label><select name="designation_id" class="form-select form-select-sm"><option value="">— None —</option>{% for dg in designations %}<option value="{{ dg.id }}">{{ dg.name }}</option>{% endfor %}</select></div>
+            <div class="col-6"><label class="form-label small">Linked User</label><select name="user_id" class="form-select form-select-sm"><option value="">— Optional —</option>{% for u in company_users %}<option value="{{ u.id }}">{{ u.email }}</option>{% endfor %}</select></div>
+            <div class="col-6"><label class="form-label small">Type</label><select name="employment_type" class="form-select form-select-sm">{% for v, l in employment_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+            <div class="col-4"><label class="form-label small">Base ₹</label><input type="number" step="0.01" name="base_salary_inr" value="25000" class="form-control form-control-sm" /></div>
+            <div class="col-4"><label class="form-label small">HRA ₹</label><input type="number" step="0.01" name="hra_inr" value="5000" class="form-control form-control-sm" /></div>
+            <div class="col-4"><label class="form-label small">PF Ded ₹</label><input type="number" step="0.01" name="pf_deduction_inr" value="1800" class="form-control form-control-sm" /></div>
+            <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Add Employee</button></div>
+          </form>
+        </div></div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="tab-pane fade" id="tabAtt">
+    <div class="row g-3">
+      <div class="col-lg-7">
+        <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Recent Attendance</div><div class="table-responsive"><table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Date</th><th>Employee</th><th>Status</th><th>Notes</th></tr></thead>
+          <tbody>{% for a in attendance %}<tr><td>{{ a.work_date }}</td><td>{{ a.employee.full_name }}</td><td><span class="badge text-bg-light border">{{ a.status }}</span></td><td>{{ a.notes }}</td></tr>{% else %}<tr><td colspan="4" class="text-muted">No attendance records yet.</td></tr>{% endfor %}</tbody>
+        </table></div></div>
+        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Leave Requests</div><div class="table-responsive"><table class="table table-sm mb-0 small align-middle">
+          <thead class="table-light"><tr><th>Employee</th><th>Dates</th><th>Type</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {% for l in leaves %}
+              <tr><td>{{ l.employee.full_name }}</td><td>{{ l.start_date }} → {{ l.end_date }} ({{ l.days_count }}d)</td><td>{{ l.leave_type }}</td><td><span class="badge text-bg-{{ 'success' if l.status == 'approved' else ('warning' if l.status == 'pending' else 'secondary') }}">{{ l.status }}</span></td>
+              <td>
+                {% if can_manage and l.status == 'pending' %}
+                  <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="review_leave" /><input type="hidden" name="leave_id" value="{{ l.id }}" /><button name="decision" value="approved" class="btn btn-success btn-sm py-0">Approve</button> <button name="decision" value="rejected" class="btn btn-outline-danger btn-sm py-0">Reject</button></form>
+                {% endif %}
+                {% if can_manage and l.status in ('pending', 'approved') %}
+                  <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="review_leave" /><input type="hidden" name="leave_id" value="{{ l.id }}" /><button name="decision" value="cancelled" class="btn btn-outline-secondary btn-sm py-0">Cancel</button></form>
+                {% endif %}
+              </td></tr>
+            {% else %}<tr><td colspan="5" class="text-muted">No leave requests.</td></tr>{% endfor %}
+          </tbody>
+        </table></div></div>
+      </div>
+      <div class="col-lg-5">
+        {% if can_manage %}
+        <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Mark Attendance</div><div class="card-body">
+          <form method="post" class="row g-2">
+            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="mark_attendance" />
+            <div class="col-7"><select name="employee_id" class="form-select form-select-sm" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.full_name }}</option>{% endfor %}</select></div>
+            <div class="col-5"><input type="date" name="work_date" value="{{ today_str }}" class="form-control form-control-sm" /></div>
+            <div class="col-6"><select name="status" class="form-select form-select-sm">{% for v, l in attendance_statuses %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+            <div class="col-6"><select name="project_id" class="form-select form-select-sm"><option value="">— Site Optional —</option>{% for pr in projects %}<option value="{{ pr.id }}">{{ pr.project_number }}</option>{% endfor %}</select></div>
+            <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Save Attendance</button></div>
+          </form>
+        </div></div>
+        {% endif %}
+        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Apply Leave</div><div class="card-body">
+          <form method="post" class="row g-2">
+            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="submit_leave" />
+            <div class="col-7"><select name="employee_id" class="form-select form-select-sm" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.full_name }}</option>{% endfor %}</select></div>
+            <div class="col-5"><select name="leave_type" class="form-select form-select-sm">{% for v, l in leave_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+            <div class="col-6"><input type="date" name="start_date" value="{{ today_str }}" class="form-control form-control-sm" required /></div>
+            <div class="col-6"><input type="date" name="end_date" value="{{ today_str }}" class="form-control form-control-sm" required /></div>
+            <div class="col-12"><input type="text" name="reason" placeholder="Leave reason" class="form-control form-control-sm" /></div>
+            <div class="col-12"><button type="submit" class="btn btn-outline-primary btn-sm w-100">Submit Leave Request</button></div>
+          </form>
+        </div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-pane fade" id="tabPayroll">
+    <div class="row g-3">
+      <div class="col-lg-8">
+        {% for run in payroll_runs %}
+          <div class="card shadow-sm mb-3">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+              <span><strong>Payroll {{ run.pay_month }}</strong> <span class="badge text-bg-{{ 'success' if run.status == 'paid' else 'warning' }} ms-1">{{ run.status }}</span></span>
+              <div class="d-flex gap-2 align-items-center small">
+                <span>Net: <strong>{{ run.total_net_inr|inr }}</strong></span>
+                {% if can_payroll and run.status != 'paid' %}
+                  <form method="post" class="d-flex gap-1 align-items-center">
+                    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="pay_payroll" /><input type="hidden" name="payroll_run_id" value="{{ run.id }}" />
+                    {% if bank_accounts %}
+                      <select name="bank_account_id" class="form-select form-select-sm py-0" style="width:auto;">
+                        {% for ba in bank_accounts %}<option value="{{ ba.id }}">{{ ba.account_name }}</option>{% endfor %}
+                      </select>
+                    {% endif %}
+                    <button class="btn btn-success btn-sm py-0">Mark Paid &amp; Post GL</button>
+                  </form>
+                {% endif %}
+              </div>
+            </div>
+            <div class="table-responsive"><table class="table table-sm mb-0 small">
+              <thead class="table-light"><tr><th>Employee</th><th class="text-end">Days</th><th class="text-end">Gross</th><th class="text-end">Ded</th><th class="text-end">Net Pay</th><th></th></tr></thead>
+              <tbody>{% for s in run.slips %}<tr><td>{{ s.employee.full_name }}</td><td class="text-end">{{ s.payable_days }}</td><td class="text-end">{{ s.gross_inr|inr }}</td><td class="text-end">{{ s.deductions_inr|inr }}</td><td class="text-end fw-bold">{{ s.net_pay_inr|inr }}</td><td class="text-end"><a href="/api/hr/payslip/{{ s.id }}/pdf" target="_blank" class="btn btn-outline-secondary btn-sm py-0">Payslip</a></td></tr>{% endfor %}</tbody>
+            </table></div>
+          </div>
+        {% else %}<div class="alert alert-light border small">No payroll runs processed yet.</div>{% endfor %}
+      </div>
+      {% if can_payroll %}
+      <div class="col-lg-4">
+        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Run Monthly Payroll</div><div class="card-body">
+          <form method="post" class="row g-2">
+            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="run_payroll" />
+            <div class="col-12"><label class="form-label small">Pay Month (YYYY-MM)</label><input type="month" name="pay_month" value="{{ current_month }}" class="form-control form-control-sm" required /></div>
+            <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Process Payroll</button></div>
+          </form>
+        </div></div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="tab-pane fade" id="tabOrg">
+    <div class="row g-3">
+      <div class="col-lg-7">
+        <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Employee Operational Productivity</div><div class="table-responsive"><table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Employee</th><th class="text-end">Surveys</th><th class="text-end">Quotes Won</th><th class="text-end">Stages Done</th><th class="text-end">Tickets</th></tr></thead>
+          <tbody>{% for p in productivity_rows %}<tr><td>{{ p.employee.full_name }}</td><td class="text-end">{{ p.surveys_completed }}</td><td class="text-end">{{ p.quotes_won }}</td><td class="text-end">{{ p.stages_completed }}</td><td class="text-end">{{ p.tickets_resolved }}</td></tr>{% endfor %}</tbody>
+        </table></div></div>
+        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Employee Documents ({{ documents|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Employee</th><th>Type</th><th>Title</th><th></th></tr></thead>
+          <tbody>{% for d in documents %}<tr><td>{{ d.employee.full_name }}</td><td>{{ d.doc_type }}</td><td>{{ d.title }}</td><td><a href="{{ d.file_url }}" target="_blank">Open</a></td></tr>{% else %}<tr><td colspan="4" class="text-muted">No employee documents uploaded.</td></tr>{% endfor %}</tbody>
+        </table></div></div>
+      </div>
+      {% if can_manage %}
+      <div class="col-lg-5">
+        <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Add Department / Designation</div><div class="card-body">
+          <form method="post" class="row g-2 mb-3">
+            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_department" />
+            <div class="col-7"><input type="text" name="name" placeholder="Department Name" class="form-control form-control-sm" required /></div>
+            <div class="col-5"><button type="submit" class="btn btn-outline-primary btn-sm w-100">Add Dept</button></div>
+          </form>
+          <form method="post" class="row g-2">
+            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_designation" />
+            <div class="col-7"><input type="text" name="name" placeholder="Designation Title" class="form-control form-control-sm" required /></div>
+            <div class="col-5"><button type="submit" class="btn btn-outline-primary btn-sm w-100">Add Role</button></div>
+          </form>
+        </div></div>
+        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Upload Employee Document</div><div class="card-body">
+          <form method="post" enctype="multipart/form-data" class="row g-2">
+            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="upload_document" />
+            <div class="col-6"><select name="employee_id" class="form-select form-select-sm" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.full_name }}</option>{% endfor %}</select></div>
+            <div class="col-6"><input type="text" name="doc_type" value="kyc_id" placeholder="Doc Type" class="form-control form-control-sm" /></div>
+            <div class="col-12"><input type="text" name="title" placeholder="Document Title" class="form-control form-control-sm" required /></div>
+            <div class="col-12"><input type="file" name="doc_file" class="form-control form-control-sm" /></div>
+            <div class="col-12"><input type="url" name="file_url" placeholder="Or paste document URL" class="form-control form-control-sm" /></div>
+            <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Upload Document</button></div>
+          </form>
+        </div></div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

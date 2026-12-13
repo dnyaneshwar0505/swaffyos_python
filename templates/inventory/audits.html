@@ -1,0 +1,53 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+{% set inv_tab = 'audits' %}
+{% include "inventory/_subnav.html" %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    {% for a in audits %}
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+          <span><strong>{{ a.audit_number }}</strong> — {{ a.warehouse.code }} ({{ a.audit_date }})</span>
+          <span class="badge text-bg-{{ 'success' if a.status == 'reconciled' else 'warning' }}">{{ a.status }}</span>
+        </div>
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="reconcile_audit" /><input type="hidden" name="audit_id" value="{{ a.id }}" />
+          <div class="table-responsive"><table class="table table-sm mb-0 small align-middle">
+            <thead class="table-light"><tr><th>Product</th><th class="text-end">System Qty</th><th class="text-end">Counted Qty</th><th class="text-end">Variance</th></tr></thead>
+            <tbody>
+              {% for ln in a.lines %}
+                <tr>
+                  <td>{{ ln.product.name if ln.product else ln.company_product_id }}</td>
+                  <td class="text-end">{{ ln.system_qty }}</td>
+                  <td class="text-end" style="width:130px;">
+                    {% if a.status == 'in_progress' and can_audit %}
+                      <input type="number" step="0.001" name="count_{{ ln.id }}" value="{{ ln.counted_qty }}" class="form-control form-control-sm text-end" />
+                    {% else %}{{ ln.counted_qty }}{% endif %}
+                  </td>
+                  <td class="text-end fw-semibold {{ 'text-danger' if ln.variance_qty < 0 else ('text-success' if ln.variance_qty > 0 else 'text-muted') }}">{{ ln.variance_qty }}</td>
+                </tr>
+              {% else %}<tr><td colspan="4" class="text-muted">No stock lines in this warehouse.</td></tr>{% endfor %}
+            </tbody>
+          </table></div>
+          {% if a.status == 'in_progress' and can_audit and a.lines %}
+            <div class="card-footer bg-white text-end"><button type="submit" class="btn btn-success btn-sm">Reconcile &amp; Post Adjustments</button></div>
+          {% endif %}
+        </form>
+      </div>
+    {% else %}<div class="alert alert-light border small">No physical stock audits started yet.</div>{% endfor %}
+  </div>
+  {% if can_audit %}
+  <div class="col-lg-4">
+    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Start Warehouse Stock Audit</div><div class="card-body">
+      <form method="post" class="row g-2">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_audit" />
+        <div class="col-12"><label class="form-label small">Warehouse</label><select name="warehouse_id" class="form-select form-select-sm" required>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} — {{ w.name }}</option>{% endfor %}</select></div>
+        <div class="col-12"><label class="form-label small">Audit Date</label><input type="date" name="audit_date" class="form-control form-control-sm" /></div>
+        <div class="col-12"><label class="form-label small">Notes</label><input type="text" name="notes" placeholder="Cycle count notes" class="form-control form-control-sm" /></div>
+        <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Create Audit Sheet</button></div>
+      </form>
+    </div></div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

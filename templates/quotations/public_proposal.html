@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Solar Proposal {{ quotation.quotation_number }}{% endblock %}
+{% block body %}
+<div class="container py-4" style="max-width: 900px;">
+  <div class="card shadow-sm mb-3"><div class="card-body">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+      <div>
+        <div class="small text-muted">{{ snapshot.company.legalName|default("Solar Proposal") }}</div>
+        <h1 class="h4 fw-bold mb-1">{{ quotation.title }}</h1>
+        <div class="small text-muted">{{ quotation.quotation_number }} R{{ quotation.revision_number }} • {{ quotation.system_capacity_kw }} kW ({{ quotation.segment|title }})</div>
+      </div>
+      {% if has_pdf %}<a href="/api/public/proposals/{{ token }}/pdf" target="_blank" class="btn btn-primary btn-sm">Download Official PDF</a>{% endif %}
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-md-4"><div class="border rounded p-3 bg-light"><div class="small text-muted">Grand Total</div><div class="fs-5 fw-bold">₹{{ quotation.grand_total_inr }}</div></div></div>
+      <div class="col-md-4"><div class="border rounded p-3 bg-light"><div class="small text-muted">Indicative Subsidy</div><div class="fs-5 fw-bold">₹{{ quotation.subsidy_inr }}</div></div></div>
+      <div class="col-md-4"><div class="border rounded p-3 bg-success-subtle"><div class="small text-muted">Net Customer Payable</div><div class="fs-5 fw-bold">₹{{ quotation.net_customer_payable_inr }}</div></div></div>
+    </div>
+    <div class="table-responsive"><table class="table table-sm align-middle">
+      <thead class="table-light"><tr><th>Item</th><th class="text-end">Qty</th><th class="text-end">Rate</th><th class="text-end">GST</th><th class="text-end">Total</th></tr></thead>
+      <tbody>
+        {% for item in snapshot.lineItems %}
+          <tr><td>{{ item.item_name }}</td><td class="text-end">{{ item.quantity }}</td><td class="text-end">₹{{ item.unit_price_inr }}</td><td class="text-end">{{ item.gst_rate_pct }}%</td><td class="text-end">₹{{ item.line_total_inr }}</td></tr>
+        {% endfor %}
+        {% for c in snapshot.customCharges or [] %}
+          <tr><td>{{ c.label }} <span class="text-muted small">({{ c.category|replace('_', ' ')|title }})</span></td><td class="text-end">1</td><td class="text-end">₹{{ c.amount_inr }}</td><td class="text-end">{{ c.gst_rate_pct }}%</td><td class="text-end">₹{{ c.total_amount_inr }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    {% if snapshot.milestones %}
+      <div class="border rounded p-2 bg-light small mb-2">
+        <div class="fw-semibold mb-1">Payment Milestones</div>
+        {% for m in snapshot.milestones %}<div class="d-flex justify-content-between"><span>{{ m.label }} ({{ m.percentage }}%)</span><strong>₹{{ m.amount_inr }}</strong></div>{% endfor %}
+      </div>
+    {% endif %}
+    {% if quotation.customer_notes %}<div class="small mb-1"><strong>Scope Notes:</strong> {{ quotation.customer_notes }}</div>{% endif %}
+    {% if quotation.terms_and_conditions %}<div class="small text-muted"><strong>Terms &amp; Conditions:</strong> {{ quotation.terms_and_conditions }}</div>{% endif %}
+  </div></div>
+
+  <div class="card shadow-sm"><div class="card-body">
+    <h2 class="h6 fw-bold mb-3">Respond to Proposal</h2>
+    <div id="public-response-status"></div>
+    <form id="public-proposal-response-form" data-token="{{ token }}">
+      <div class="row g-2 mb-2">
+        <div class="col-md-6"><label class="form-label small">Decision</label><select name="responseType" class="form-select form-select-sm"><option value="accepted">Accept Proposal</option><option value="change_requested">Request Changes</option><option value="rejected">Decline Proposal</option></select></div>
+        <div class="col-md-6"><label class="form-label small">Your Full Name</label><input type="text" name="responderName" class="form-control form-control-sm" required /></div>
+      </div>
+      <div class="mb-2"><label class="form-label small">Comments</label><textarea name="responderComment" rows="2" class="form-control form-control-sm"></textarea></div>
+      <button type="submit" class="btn btn-primary btn-sm">Submit Response</button>
+    </form>
+  </div></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/quotations.js') }}"></script>{% endblock %}

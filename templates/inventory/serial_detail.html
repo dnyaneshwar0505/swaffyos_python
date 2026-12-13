@@ -1,0 +1,48 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+{% set inv_tab = 'overview' %}
+{% include "inventory/_subnav.html" %}
+<div class="card shadow-sm mb-3">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <span class="fw-semibold font-mono">Serial #{{ serial.serial_number }}</span>
+    <span class="badge text-bg-primary">{{ serial.status }}</span>
+  </div>
+  <div class="card-body small row g-3">
+    <div class="col-md-4"><strong>Product:</strong> {% if product %}<a href="/products/{{ product.id }}">{{ product.name }}</a>{% else %}-{% endif %}</div>
+    <div class="col-md-4"><strong>Current Warehouse:</strong> {{ warehouse.code if warehouse else '-' }} — {{ warehouse.name if warehouse else '' }}</div>
+    <div class="col-md-4"><strong>Unit Cost:</strong> {{ serial.unit_cost_inr|inr if serial.unit_cost_inr else 'N/A' }}</div>
+  </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+  <div class="card-header bg-white fw-semibold">Stock Movement History ({{ movements|length }})</div>
+  <div class="table-responsive"><table class="table table-sm mb-0 small align-middle">
+    <thead class="table-light"><tr><th>Date</th><th>Warehouse</th><th>Movement Type</th><th class="text-end">Delta</th><th>Reason</th></tr></thead>
+    <tbody>
+      {% for m in movements %}
+        <tr><td>{{ m.created_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ m.warehouse.code if m.warehouse else '-' }}</td><td><span class="badge text-bg-light border">{{ m.movement_type }}</span></td><td class="text-end">{{ m.qty_delta }}</td><td>{{ m.reason }}</td></tr>
+      {% else %}<tr><td colspan="5" class="text-muted">No movements recorded for this serial.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+{% if damage_requests %}
+<div class="card shadow-sm mb-3">
+  <div class="card-header bg-white fw-semibold">Damage &amp; Recovery Requests</div>
+  <div class="table-responsive"><table class="table table-sm mb-0 small">
+    <thead class="table-light"><tr><th>Request</th><th>Status</th><th>Source</th><th>Reason</th></tr></thead>
+    <tbody>{% for r in damage_requests %}<tr><td><a href="/inventory/damage/{{ r.id }}">{{ r.id|string|truncate(8, True, '') }}</a></td><td>{{ r.status }}</td><td>{{ r.recovery_source }}</td><td>{{ r.reason }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+
+{% if warranties %}
+<div class="card shadow-sm">
+  <div class="card-header bg-white fw-semibold">Registered Warranties</div>
+  <div class="table-responsive"><table class="table table-sm mb-0 small">
+    <thead class="table-light"><tr><th>Product</th><th>Start</th><th>End</th><th>Status</th></tr></thead>
+    <tbody>{% for w in warranties %}<tr><td>{{ w.product_name }}</td><td>{{ w.start_date }}</td><td>{{ w.end_date }}</td><td>{{ w.status }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+{% endblock %}

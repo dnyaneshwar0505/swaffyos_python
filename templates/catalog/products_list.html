@@ -1,0 +1,35 @@
+{% extends "layouts/workspace_shell.html" %}
+{% from "_macros.html" import render_pagination %}
+{% block topbar_actions %}{% if can_manage %}<div class="d-flex gap-2"><a href="/products/shared" class="btn btn-outline-secondary btn-sm">Shared Catalog</a><a href="/products/new" class="btn btn-primary btn-sm">+ New Product</a></div>{% endif %}{% endblock %}
+{% block content %}
+<div class="card shadow-sm mb-3"><div class="card-body">
+  <form method="get" class="row g-2 align-items-end">
+    <div class="col-md-4"><input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Search name, brand, SKU..." /></div>
+    <div class="col-md-3"><select name="category" class="form-select form-select-sm"><option value="">All categories</option>{% for v, l in categories %}<option value="{{ v }}" {% if category_filter == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><select name="status" class="form-select form-select-sm"><option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active Only</option><option value="archived" {% if status_filter == 'archived' %}selected{% endif %}>Archived</option><option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Statuses</option></select></div>
+    <div class="col-md-2"><button type="submit" class="btn btn-outline-secondary btn-sm w-100">Filter</button></div>
+  </form>
+</div></div>
+<div class="card shadow-sm"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">
+  <thead class="table-light"><tr><th>Product</th><th>SKU / HSN</th><th>Category</th><th>Serial Tracked</th><th class="text-end">Available Stock</th><th class="text-end">Selling Price</th><th class="text-end">GST %</th><th>Status</th></tr></thead>
+  <tbody>
+    {% for p in products %}
+      {% set st = stock_map.get(p.id, {}) %}
+      <tr>
+        <td><a href="/products/{{ p.id }}" class="fw-semibold">{{ p.name }}</a><div class="small text-muted">{{ p.brand }} {{ p.model_number }}</div></td>
+        <td class="small font-mono">{{ p.sku or '-' }}<div class="text-muted">{{ p.hsn_code or '-' }}</div></td>
+        <td>{{ category_labels.get(p.category, p.category) }}</td>
+        <td>{% if p.is_serial_tracked %}<span class="badge text-bg-info">Yes</span>{% else %}No{% endif %}</td>
+        <td class="text-end font-mono">{{ st.get('available', 0) }} <span class="text-muted small">{{ p.unit_of_measure }}</span></td>
+        <td class="text-end">{{ p.base_selling_price_inr|inr }}</td>
+        <td class="text-end">{{ p.gst_rate_pct }}%</td>
+        <td><span class="badge text-bg-{{ 'success' if p.is_active else 'secondary' }}">{{ 'Active' if p.is_active else 'Archived' }}</span></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="text-muted small">No products yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table></div>
+{% if pagination is defined %}{{ render_pagination(pagination, {'q': query, 'category': category_filter, 'status': status_filter}) }}{% endif %}
+</div>
+{% endblock %}
