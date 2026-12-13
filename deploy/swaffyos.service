@@ -1,0 +1,18 @@
+[Unit]
+Description=Swaffy Solar OS Gunicorn Service
+Requires=postgresql.service
+After=network.target postgresql.service
+
+[Service]
+User=swaffyos
+Group=www-data
+WorkingDirectory=/opt/swaffyos/swaffyos_py
+EnvironmentFile=/etc/swaffyos/swaffyos.env
+RuntimeDirectory=swaffyos
+RuntimeDirectoryMode=0755
+ExecStart=/opt/swaffyos/swaffyos_py/.venv/bin/gunicorn config.wsgi:application -c /opt/swaffyos/swaffyos_py/deploy/gunicorn.conf.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

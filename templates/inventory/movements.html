@@ -1,0 +1,29 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="subnav">
+  <a href="/inventory/">Stock &amp; Operations</a>
+  <a href="/inventory/movements/" class="active">Movements Ledger</a>
+  <a href="/inventory/warehouses/">Warehouses</a>
+</div>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Date</th><th>Warehouse</th><th>Product</th><th>Type</th><th class="num">Qty Delta</th><th>Reason</th></tr></thead>
+      <tbody>
+        {% for m in movements %}
+          <tr>
+            <td>{{ m.created_at|date:"Y-m-d H:i" }}</td>
+            <td>{{ m.warehouse.code }}</td>
+            <td>{{ m.company_product.name }}</td>
+            <td><span class="badge">{{ m.get_movement_type_display }}</span></td>
+            <td class="num">{{ m.qty_delta }}</td>
+            <td>{{ m.reason }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="help-text">No movements recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

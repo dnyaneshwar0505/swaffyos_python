@@ -1,0 +1,16 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="card">
+  <form method="post">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert alert-error">{{ form.non_field_errors|join:", " }}</div>{% endif %}
+    <div class="form-grid">
+      {% for field in form %}
+        <div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>
+      {% endfor %}
+    </div>
+    <button type="submit" class="btn btn-primary">Create Draft Quotation</button>
+    <a href="/quotations/" class="btn btn-secondary">Cancel</a>
+  </form>
+</div>
+{% endblock %}

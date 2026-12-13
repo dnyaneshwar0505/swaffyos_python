@@ -1,0 +1,157 @@
+{% extends "layouts/workspace_shell.html" %}
+{% load static %}
+{% block topbar_actions %}
+  <span class="badge badge-blue">{{ quotation.get_status_display }}</span>
+  {% if can_convert %}
+    <form method="post" action="/projects/convert/{{ quotation.id }}/" style="display:inline;">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-primary btn-sm">Convert to Project</button>
+    </form>
+  {% endif %}
+{% endblock %}
+{% block content %}
+{% if new_share_url %}
+  <div class="alert alert-success">
+    <strong>Customer Proposal Link:</strong>
+    <a href="{{ new_share_url }}" target="_blank" rel="noopener noreferrer">{{ new_share_url }}</a>
+  </div>
+{% endif %}
+
+<div class="kpi-grid">
+  <div class="kpi-card"><div class="kpi-label">Subtotal</div><div class="kpi-value">₹{{ quotation.subtotal_inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Total GST</div><div class="kpi-value">₹{{ quotation.total_tax_inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Grand Total</div><div class="kpi-value">₹{{ quotation.grand_total_inr }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Net Payable</div><div class="kpi-value">₹{{ quotation.net_customer_payable_inr }}</div></div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Workflow &amp; Official PDF</h2>
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+      {% if quotation.status == 'draft' and can_draft %}
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="in_review" /><button class="btn btn-secondary btn-sm">Submit for Review</button></form>
+      {% endif %}
+      {% if quotation.status == 'in_review' and can_approve %}
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="approved" /><button class="btn btn-primary btn-sm">Approve Quotation</button></form>
+      {% endif %}
+      {% if quotation.status == 'approved' and can_send %}
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="sent" /><button class="btn btn-primary btn-sm">Mark Sent</button></form>
+      {% endif %}
+      {% if quotation.status in 'approved,sent,accepted,converted' and can_send %}
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="generate_pdf" /><button class="btn btn-secondary btn-sm">Generate Official PDF</button></form>
+        <a href="/api/quotations/{{ quotation.id }}/pdf/" target="_blank" class="btn btn-secondary btn-sm">View PDF</a>
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="create_share_link" /><button class="btn btn-secondary btn-sm">Create Share Link</button></form>
+      {% endif %}
+    </div>
+  </div>
+  <p class="help-text">Customer: <strong>{{ quotation.customer_name }}</strong> ({{ quotation.customer_phone }}) | Capacity: {{ quotation.system_capacity_kw }} kW</p>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header"><h2 class="card-title">Equipment Line Items</h2></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Total</th><th></th></tr></thead>
+        <tbody>
+          {% for item in line_items %}
+            <tr>
+              <td>{{ item.item_name }}<br/><span class="help-text">HSN: {{ item.hsn_code|default:"-" }} | GST {{ item.gst_rate_pct }}%</span></td>
+              <td class="num">{{ item.quantity }}</td>
+              <td class="num">₹{{ item.unit_price_inr }}</td>
+              <td class="num">₹{{ item.line_total_inr }}</td>
+              <td>
+                {% if can_draft and quotation.status in 'draft,in_review' %}
+                  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="remove_line_item" /><input type="hidden" name="item_id" value="{{ item.id }}" /><button class="btn btn-danger btn-sm">×</button></form>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="help-text">No line items added yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if can_draft and quotation.status in 'draft,in_review' %}
+      <form method="post" style="margin-top:1rem;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_line_item" />
+        <div class="form-grid">
+          <div class="field">
+            <label>Catalog Product (optional)</label>
+            <select id="quote-product-select" name="company_product">
+              <option value="">— Custom Item —</option>
+              {% for p in products %}
+                <option value="{{ p.id }}" data-name="{{ p.name }}" data-hsn="{{ p.hsn_code }}" data-unit="{{ p.unit_of_measure }}" data-price="{{ p.base_selling_price_inr }}" data-gst="{{ p.gst_rate_pct }}">{{ p.name }} (₹{{ p.base_selling_price_inr }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field"><label>Item Name</label><input id="quote-item-name" type="text" name="item_name" required /></div>
+          <div class="field"><label>HSN</label><input id="quote-item-hsn" type="text" name="hsn_code" /></div>
+          <div class="field"><label>Unit</label><input id="quote-item-unit" type="text" name="unit_of_measure" value="piece" /></div>
+          <div class="field"><label>Quantity</label><input type="number" step="0.001" name="quantity" value="1" required /></div>
+          <div class="field"><label>Unit Price (₹)</label><input id="quote-item-price" type="number" step="0.01" name="unit_price_inr" value="0" required /></div>
+          <div class="field"><label>GST %</label><input id="quote-item-gst" type="number" step="0.01" name="gst_rate_pct" value="12" required /></div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">+ Add Line Item</button>
+      </form>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h2 class="card-title">Installation &amp; Additional Charges</h2></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Charge</th><th class="num">Amount</th><th class="num">Total</th><th></th></tr></thead>
+        <tbody>
+          {% for c in custom_charges %}
+            <tr>
+              <td>{{ c.label }}<br/><span class="help-text">{{ c.get_category_display }} | GST {{ c.gst_rate_pct }}%</span></td>
+              <td class="num">₹{{ c.amount_inr }}</td>
+              <td class="num">₹{{ c.total_amount_inr }}</td>
+              <td>
+                {% if can_draft and quotation.status in 'draft,in_review' %}
+                  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="remove_charge" /><input type="hidden" name="charge_id" value="{{ c.id }}" /><button class="btn btn-danger btn-sm">×</button></form>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="help-text">No custom charges.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if can_draft and quotation.status in 'draft,in_review' %}
+      <form method="post" style="margin-top:1rem;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_charge" />
+        <div class="form-grid">
+          {% for field in charge_form %}
+            <div class="field"><label>{{ field.label }}</label>{{ field }}</div>
+          {% endfor %}
+        </div>
+        <button type="submit" class="btn btn-secondary btn-sm">+ Add Charge</button>
+      </form>
+    {% endif %}
+
+    {% if share_links or responses %}
+      <hr style="border:none; border-top:1px solid var(--border); margin:1rem 0;" />
+      <h3 class="card-title">Share Links &amp; Customer Responses</h3>
+      {% for l in share_links %}
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.84rem; margin-top:0.35rem;">
+          <span>Hint: <code>{{ l.token_hint }}...</code> (expires {{ l.expires_at|date:"Y-m-d" }}) {% if l.revoked_at %}<span class="badge badge-red">Revoked</span>{% endif %}</span>
+          {% if not l.revoked_at and can_send %}
+            <form method="post">{% csrf_token %}<input type="hidden" name="action" value="revoke_share_link" /><input type="hidden" name="link_id" value="{{ l.id }}" /><button class="btn btn-secondary btn-sm">Revoke</button></form>
+          {% endif %}
+        </div>
+      {% endfor %}
+      {% for r in responses %}
+        <div class="alert alert-info" style="margin-top:0.5rem;">
+          <strong>{{ r.responder_name }}</strong> ({{ r.response_type }}): {{ r.responder_comment }}
+        </div>
+      {% endfor %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/quotations.js' %}"></script>{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block topbar_actions %}
+  <a href="/surveys/?lead_id={{ lead.id }}" class="btn btn-secondary btn-sm">+ Schedule Survey</a>
+  <a href="/calculator/?lead_id={{ lead.id }}" class="btn btn-secondary btn-sm">Open Calculator</a>
+  <a href="/quotations/new/?lead_id={{ lead.id }}" class="btn btn-primary btn-sm">+ Draft Quotation</a>
+{% endblock %}
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Lead Details</h2>
+      <span class="badge">{{ lead.get_status_display }}</span>
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="update_lead" />
+      <div class="form-grid">
+        {% for field in form %}
+          <div class="field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {{ field.errors }}
+          </div>
+        {% endfor %}
+      </div>
+      {% if editable %}
+        <button type="submit" class="btn btn-primary">Update Lead</button>
+      {% endif %}
+    </form>
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Add Note &amp; Activity Timeline</h2></div>
+      {% if editable %}
+        <form method="post" style="margin-bottom:1rem;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_note" />
+          <div class="field">
+            <textarea name="note" rows="2" placeholder="Log call follow-up, DISCOM note, or customer requirement..."></textarea>
+          </div>
+          <button type="submit" class="btn btn-secondary btn-sm">Add Note</button>
+        </form>
+      {% endif %}
+      <ul style="list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:0.65rem;">
+        {% for act in activities %}
+          <li style="border-left:3px solid var(--primary); padding-left:0.75rem; font-size:0.86rem;">
+            <strong>{{ act.activity_type }}</strong> — {{ act.summary }}
+            <div class="help-text">{{ act.created_at }} {% if act.actor_user %}by {{ act.actor_user.email }}{% endif %}</div>
+          </li>
+        {% empty %}
+          <li class="help-text">No activity recorded yet.</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Linked Surveys &amp; Quotations</h2></div>
+      <p class="help-text">Surveys: {{ surveys|length }} | Calculations: {{ calculations|length }} | Quotations: {{ quotations|length }}</p>
+      {% for q in quotations %}
+        <div style="margin-bottom:0.4rem;">
+          <a href="/quotations/{{ q.id }}/">{{ q.quotation_number }} R{{ q.revision_number }}</a> — ₹{{ q.net_customer_payable_inr }} ({{ q.status }})
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

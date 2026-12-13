@@ -1,0 +1,27 @@
+{% extends "layouts/auth_shell.html" %}
+{% block title %}Sign in — Swaffy Solar OS{% endblock %}
+{% block auth_content %}
+<h1 style="margin:0 0 0.35rem; font-size:1.35rem;">Sign in to your workspace</h1>
+<p style="margin:0 0 1.25rem; color:var(--text-muted); font-size:0.9rem;">Enter your work email and password.</p>
+{% if signed_out %}
+  <div class="alert alert-info">You have signed out cleanly.</div>
+{% endif %}
+<form method="post" action="/login/">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ next_url }}" />
+  {% if form.non_field_errors %}
+    <div class="alert alert-error">{{ form.non_field_errors|join:", " }}</div>
+  {% endif %}
+  {% for field in form %}
+    <div class="field">
+      <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {{ field }}
+      {{ field.errors }}
+    </div>
+  {% endfor %}
+  <button type="submit" class="btn btn-primary" style="width:100%;">Sign in</button>
+</form>
+<p style="margin:1rem 0 0; text-align:center; font-size:0.88rem; color:var(--text-muted);">
+  New company? <a href="/signup/">Create an account</a>
+</p>
+{% endblock %}

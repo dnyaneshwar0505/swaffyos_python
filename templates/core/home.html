@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Swaffy Solar OS — Solar Business Operating System{% endblock %}
+{% block body %}
+<div class="auth-page">
+  <div class="auth-card wide">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1.5rem;">
+      <div class="brand" style="color:var(--text); font-size:1.3rem;">
+        <span class="brand-dot"></span> SWAFFY SOLAR OS
+      </div>
+      <div style="display:flex; gap:0.5rem;">
+        <a href="/login/" class="btn btn-secondary">Sign in</a>
+        <a href="/signup/" class="btn btn-primary">Create Account</a>
+      </div>
+    </div>
+    <h1 style="margin:0 0 0.5rem; font-size:1.75rem;">From marketing spend to money collected.</h1>
+    <p style="color:var(--text-muted); margin-bottom:1.25rem;">
+      Multi-tenant Solar EPC Operating System built for Indian residential &amp; commercial/industrial solar companies.
+    </p>
+    <div class="grid-3">
+      <div class="kpi-card">
+        <div class="kpi-label">CRM &amp; Surveys</div>
+        <p style="margin:0.4rem 0 0; font-size:0.88rem; color:var(--text-muted);">Leads, roof measurements, DISCOM details, and solar sizing.</p>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Quotations &amp; PDFs</div>
+        <p style="margin:0.4rem 0 0; font-size:0.88rem; color:var(--text-muted);">GST-compliant proposals, immutable official PDFs, and share links.</p>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Projects &amp; Inventory</div>
+        <p style="margin:0.4rem 0 0; font-size:0.88rem; color:var(--text-muted);">Execution milestones, warehouses, serial tracking, and transfers.</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

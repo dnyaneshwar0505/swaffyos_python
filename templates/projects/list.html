@@ -1,0 +1,24 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Project</th><th>Customer</th><th>Capacity</th><th class="num">Contract Value</th><th>Status</th><th>PM</th></tr></thead>
+      <tbody>
+        {% for p in projects %}
+          <tr>
+            <td><a href="/projects/{{ p.id }}/"><strong>{{ p.project_number }}</strong></a><br/><span class="help-text">{{ p.project_name }}</span></td>
+            <td>{{ p.customer_name }}</td>
+            <td>{{ p.system_capacity_kw }} kW</td>
+            <td class="num">₹{{ p.contract_value_inr }}</td>
+            <td><span class="badge">{{ p.get_status_display }}</span></td>
+            <td>{% if p.assigned_pm %}{{ p.assigned_pm.email }}{% else %}-{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="help-text">No projects yet. Accept a quotation and convert it to a project.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

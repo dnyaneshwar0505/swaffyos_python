@@ -1,0 +1,70 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block topbar_actions %}
+  {% if can_create %}
+    <a href="/leads/new/" class="btn btn-primary btn-sm">+ New Lead</a>
+  {% endif %}
+{% endblock %}
+{% block content %}
+<div class="card">
+  <form method="get" class="form-grid" style="align-items:end;">
+    <div class="field">
+      <label>Search</label>
+      <input type="text" name="q" value="{{ query }}" placeholder="Name, phone, city..." />
+    </div>
+    <div class="field">
+      <label>Status</label>
+      <select name="status">
+        <option value="">All statuses</option>
+        {% for val, label in statuses %}
+          <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label>Segment</label>
+      <select name="segment">
+        <option value="">All segments</option>
+        <option value="residential" {% if segment_filter == 'residential' %}selected{% endif %}>Residential</option>
+        <option value="commercial" {% if segment_filter == 'commercial' %}selected{% endif %}>Commercial &amp; Industrial</option>
+      </select>
+    </div>
+    <div class="field">
+      <button type="submit" class="btn btn-secondary">Filter</button>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Customer</th>
+          <th>Location</th>
+          <th>Segment</th>
+          <th class="num">Monthly Bill (₹)</th>
+          <th>Status</th>
+          <th>Assigned To</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for lead in leads %}
+          <tr>
+            <td>
+              <a href="/leads/{{ lead.id }}/"><strong>{{ lead.customer_name }}</strong></a><br/>
+              <span class="help-text">{{ lead.phone }}</span>
+            </td>
+            <td>{{ lead.city }}{% if lead.state %}, {{ lead.state }}{% endif %}</td>
+            <td>{{ lead.get_requirement_type_display }}</td>
+            <td class="num">{% if lead.monthly_bill_inr %}₹{{ lead.monthly_bill_inr }}{% else %}-{% endif %}</td>
+            <td><span class="badge">{{ lead.get_status_display }}</span></td>
+            <td>{% if lead.assigned_to %}{{ lead.assigned_to.email }}{% else %}-{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="help-text">No leads match your filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

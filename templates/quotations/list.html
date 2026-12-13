@@ -1,0 +1,39 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block topbar_actions %}
+  {% if can_draft %}<a href="/quotations/new/" class="btn btn-primary btn-sm">+ New Quotation</a>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="card">
+  <form method="get" style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+    <select name="status" style="max-width:220px;">
+      <option value="">All statuses</option>
+      {% for val, label in statuses %}
+        <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Number</th><th>Customer</th><th>Capacity</th><th class="num">Grand Total</th><th class="num">Net Payable</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for q in quotations %}
+          <tr>
+            <td><a href="/quotations/{{ q.id }}/"><strong>{{ q.quotation_number }} R{{ q.revision_number }}</strong></a><br/><span class="help-text">{{ q.title }}</span></td>
+            <td>{{ q.customer_name }}<br/><span class="help-text">{{ q.customer_phone }}</span></td>
+            <td>{{ q.system_capacity_kw }} kW</td>
+            <td class="num">₹{{ q.grand_total_inr }}</td>
+            <td class="num"><strong>₹{{ q.net_customer_payable_inr }}</strong></td>
+            <td><span class="badge">{{ q.get_status_display }}</span></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="help-text">No quotations found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

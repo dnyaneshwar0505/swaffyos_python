@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title|default:"Workspace" }} — Swaffy Solar OS{% endblock %}
+{% block body %}
+<div class="workspace-layout">
+  <aside id="workspace-sidebar" class="sidebar">
+    <a href="/workspace/" class="brand">
+      <span class="brand-dot"></span> SWAFFY SOLAR OS
+    </a>
+
+    {% if available_memberships|length > 1 %}
+      <form method="post" action="/workspace/switch/">
+        {% csrf_token %}
+        <select name="company_id" onchange="this.form.submit()" aria-label="Switch workspace" style="background:#1e293b; color:#fff; border-color:#334155;">
+          {% for m in available_memberships %}
+            <option value="{{ m.company_id }}" {% if workspace_ctx and m.company_id|stringformat:'s' == workspace_ctx.company_id %}selected{% endif %}>
+              {{ m.company.name }}
+            </option>
+          {% endfor %}
+        </select>
+      </form>
+    {% elif workspace_ctx %}
+      <div style="font-size:0.85rem; color:#94a3b8;">
+        <strong style="color:#fff;">{{ workspace_ctx.company_name }}</strong><br/>
+        <span>{{ workspace_role_label }}</span>
+      </div>
+    {% endif %}
+
+    <nav>
+      {% for group in workspace_nav_groups %}
+        <div class="nav-group-label">{{ group.label }}</div>
+        {% for item in group.items %}
+          <a href="{{ item.href }}" class="nav-link {% if active_nav == item.key %}active{% endif %}">
+            {{ item.label }}
+          </a>
+        {% endfor %}
+      {% endfor %}
+    </nav>
+
+    <div class="sidebar-footer">
+      <div style="margin-bottom:0.5rem;">{{ request.user.email }}</div>
+      <div style="display:flex; gap:0.5rem;">
+        <a href="/onboarding/" class="btn btn-secondary btn-sm" style="flex:1;">+ Workspace</a>
+        <form method="post" action="/logout/" style="flex:1;">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-secondary btn-sm" style="width:100%;">Sign out</button>
+        </form>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-area">
+    <header class="topbar">
+      <div style="display:flex; align-items:center; gap:0.75rem;">
+        <button id="mobile-menu-toggle" type="button" class="btn btn-secondary btn-sm mobile-menu-btn">Menu</button>
+        <h1 class="topbar-title">{{ page_title|default:"Dashboard" }}</h1>
+      </div>
+      <div class="topbar-actions">
+        {% block topbar_actions %}{% endblock %}
+      </div>
+    </header>
+
+    <main class="content">
+      {% if messages %}
+        {% for message in messages %}
+          <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}

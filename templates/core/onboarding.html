@@ -1,0 +1,29 @@
+{% extends "layouts/auth_shell.html" %}
+{% block title %}Workspace Setup — Swaffy Solar OS{% endblock %}
+{% block card_class %}wide{% endblock %}
+{% block auth_content %}
+<h1 style="margin:0 0 0.35rem; font-size:1.4rem;">Set up your Solar Company Workspace</h1>
+<p style="margin:0 0 1.25rem; color:var(--text-muted); font-size:0.9rem;">
+  Create an isolated company workspace (INR &amp; Asia/Kolkata defaults).
+  {% if existing_memberships %}
+    <a href="/workspace/">Back to active workspace</a>
+  {% endif %}
+</p>
+<form method="post" action="/onboarding/">
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+    <div class="alert alert-error">{{ form.non_field_errors|join:", " }}</div>
+  {% endif %}
+  <div class="form-grid">
+    {% for field in form %}
+      <div class="field">
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.help_text %}<span class="help-text">{{ field.help_text }}</span>{% endif %}
+        {{ field.errors }}
+      </div>
+    {% endfor %}
+  </div>
+  <button type="submit" class="btn btn-primary">Create Company Workspace</button>
+</form>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block topbar_actions %}
+  {% if can_manage %}<a href="/suppliers/new/" class="btn btn-primary btn-sm">+ New Supplier</a>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Supplier</th><th>Contact</th><th>GSTIN</th><th>Location</th></tr></thead>
+      <tbody>
+        {% for s in suppliers %}
+          <tr>
+            <td><strong>{{ s.name }}</strong><br/><span class="help-text">{{ s.contact_person }}</span></td>
+            <td>{{ s.phone }}<br/><span class="help-text">{{ s.email }}</span></td>
+            <td>{{ s.gstin|default:"-" }}</td>
+            <td>{{ s.city }}{% if s.state %}, {{ s.state }}{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4" class="help-text">No suppliers added yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

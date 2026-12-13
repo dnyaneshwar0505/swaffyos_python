@@ -1,0 +1,76 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi-card"><div class="kpi-label">Project</div><div class="kpi-value">{{ project.project_number }}</div><div class="help-text">{{ project.get_status_display }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Capacity</div><div class="kpi-value">{{ project.system_capacity_kw }} kW</div><div class="help-text">{{ project.segment|title }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Contract Value</div><div class="kpi-value">₹{{ project.contract_value_inr }}</div><div class="help-text">{{ project.customer_name }}</div></div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header"><h2 class="card-title">Execution Stages</h2></div>
+    {% for s in stages %}
+      <div style="border-bottom:1px solid var(--border); padding:0.75rem 0;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong>{{ s.stage_order }}. {{ s.title }}</strong>
+          <span class="badge">{{ s.get_status_display }}</span>
+        </div>
+        {% if s.blocker_reason %}<div class="help-text" style="color:var(--danger);">Reason: {{ s.blocker_reason }}</div>{% endif %}
+        {% if can_manage %}
+          <form method="post" style="margin-top:0.5rem; display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="transition_stage" />
+            <input type="hidden" name="stage_id" value="{{ s.id }}" />
+            <select name="target_status" style="width:auto;">
+              {% for val, label in stage_statuses %}
+                <option value="{{ val }}" {% if s.status == val %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <input type="text" name="blocker_reason" placeholder="Reason if blocked/delayed" style="max-width:210px;" />
+            <button type="submit" class="btn btn-secondary btn-sm">Update</button>
+          </form>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Project Team</h2></div>
+      {% for m in team_members %}
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:0.4rem 0; border-bottom:1px solid var(--border);">
+          <span><strong>{{ m.user.email }}</strong> ({{ m.get_assignment_role_display }})</span>
+          {% if can_manage %}
+            <form method="post">{% csrf_token %}<input type="hidden" name="action" value="remove_member" /><input type="hidden" name="member_id" value="{{ m.id }}" /><button class="btn btn-secondary btn-sm">Remove</button></form>
+          {% endif %}
+        </div>
+      {% endfor %}
+      {% if can_manage %}
+        <form method="post" style="margin-top:0.85rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="assign_member" />
+          <select name="user_id" style="flex:1;">
+            {% for u in company_users %}<option value="{{ u.id }}">{{ u.email }}</option>{% endfor %}
+          </select>
+          <select name="assignment_role" style="flex:1;">
+            {% for val, label in assignment_roles %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+          </select>
+          <button type="submit" class="btn btn-primary btn-sm">Assign</button>
+        </form>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Stage Audit History</h2></div>
+      {% for h in history %}
+        <div style="font-size:0.84rem; margin-bottom:0.45rem;">
+          <strong>{{ h.stage.title }}</strong>: {{ h.from_status }} → {{ h.to_status }}
+          {% if h.reason %}<span class="help-text">({{ h.reason }})</span>{% endif %}
+        </div>
+      {% empty %}
+        <p class="help-text">No stage transitions yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

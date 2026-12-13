@@ -1,0 +1,32 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">{{ product.name }}</h2>
+    <span class="badge">{{ product.get_category_display }}</span>
+  </div>
+  {% if can_view_cost and cost_record %}
+    <div class="alert alert-info">
+      <strong>Restricted Purchase Cost:</strong> ₹{{ cost_record.purchase_cost_inr|default:"-" }}
+      {% if cost_record.internal_pricing_notes %} — {{ cost_record.internal_pricing_notes }}{% endif %}
+    </div>
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-grid">
+      {% for field in form %}
+        {% if field.name != 'purchase_cost_inr' and field.name != 'internal_pricing_notes' or can_manage_pricing %}
+          <div class="field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {{ field.errors }}
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+    {% if can_manage %}
+      <button type="submit" class="btn btn-primary">Update Product</button>
+    {% endif %}
+  </form>
+</div>
+{% endblock %}

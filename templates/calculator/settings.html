@@ -1,0 +1,29 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="card">
+  <form method="post">
+    {% csrf_token %}
+    <div class="grid-2">
+      <div>
+        <h2 class="card-title" style="margin-bottom:0.75rem;">Residential Benchmarks</h2>
+        <div class="field"><label>Energy Tariff (₹/kWh)</label><input type="number" step="0.1" name="res_tariff" value="{{ res_defaults.energyTariffPerKwh }}" /></div>
+        <div class="field"><label>Generation Factor (kWh/kW/month)</label><input type="number" step="1" name="res_gen" value="{{ res_defaults.generationFactorKwhPerKwMonth }}" /></div>
+        <div class="field"><label>Benchmark Cost (₹/kW)</label><input type="number" step="500" name="res_cost" value="{{ res_defaults.costPerKwInr }}" /></div>
+        <div class="field"><label>Roof Area Required (sq.ft./kW)</label><input type="number" step="5" name="res_area" value="{{ res_defaults.roofAreaPerKwSqft }}" /></div>
+        <div class="field"><label>Default Panel Wattage (Wp)</label><input type="number" step="5" name="res_watt" value="{{ res_defaults.panelWattageW }}" /></div>
+      </div>
+      <div>
+        <h2 class="card-title" style="margin-bottom:0.75rem;">Commercial &amp; Industrial Benchmarks</h2>
+        <div class="field"><label>Energy Tariff (₹/kWh)</label><input type="number" step="0.1" name="com_tariff" value="{{ com_defaults.energyTariffPerKwh }}" /></div>
+        <div class="field"><label>Generation Factor (kWh/kW/month)</label><input type="number" step="1" name="com_gen" value="{{ com_defaults.generationFactorKwhPerKwMonth }}" /></div>
+        <div class="field"><label>Benchmark Cost (₹/kW)</label><input type="number" step="500" name="com_cost" value="{{ com_defaults.costPerKwInr }}" /></div>
+        <div class="field"><label>Roof Area Required (sq.ft./kW)</label><input type="number" step="5" name="com_area" value="{{ com_defaults.roofAreaPerKwSqft }}" /></div>
+        <div class="field"><label>Default Self-Consumption (%)</label><input type="number" step="1" name="com_self_cons" value="{{ com_defaults.defaultSelfConsumptionPct }}" /></div>
+      </div>
+    </div>
+    {% if can_edit %}
+      <button type="submit" class="btn btn-primary">Save Calculator Defaults</button>
+    {% endif %}
+  </form>
+</div>
+{% endblock %}

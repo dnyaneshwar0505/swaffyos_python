@@ -1,0 +1,89 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block topbar_actions %}
+  {% if workspace_ctx and "leads:create" %}
+    <a href="/leads/new/" class="btn btn-primary btn-sm">+ New Lead</a>
+  {% endif %}
+{% endblock %}
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Leads</div>
+    <div class="kpi-value">{{ metrics.leads_total }}</div>
+    <div class="help-text">{{ metrics.leads_qualified }} active pipeline</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Site Surveys</div>
+    <div class="kpi-value">{{ metrics.surveys_total }}</div>
+    <div class="help-text">Roof &amp; DISCOM records</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Solar Assessments</div>
+    <div class="kpi-value">{{ metrics.calculations_total }}</div>
+    <div class="help-text">Saved sizing snapshots</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Quotations</div>
+    <div class="kpi-value">{{ metrics.quotations_total }}</div>
+    <div class="help-text">{{ metrics.quotations_approved_sent }} approved / sent</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Active Projects</div>
+    <div class="kpi-value">{{ metrics.projects_active }}</div>
+    <div class="help-text">Installation execution</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Warehouses</div>
+    <div class="kpi-value">{{ metrics.warehouses_total }}</div>
+    <div class="help-text">{{ metrics.low_stock_count }} low stock alerts</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Recent Leads</h2>
+      <a href="/leads/" class="btn btn-secondary btn-sm">View all</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Customer</th><th>Segment</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for lead in recent_leads %}
+            <tr>
+              <td><a href="/leads/{{ lead.id }}/">{{ lead.customer_name }}</a><br/><span class="help-text">{{ lead.phone }}</span></td>
+              <td>{{ lead.requirement_type|title }}</td>
+              <td><span class="badge">{{ lead.status }}</span></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3" class="help-text">No leads yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Recent Quotations</h2>
+      <a href="/quotations/" class="btn btn-secondary btn-sm">View all</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Quote</th><th>Customer</th><th class="num">Payable (₹)</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for q in recent_quotations %}
+            <tr>
+              <td><a href="/quotations/{{ q.id }}/">{{ q.quotation_number }} R{{ q.revision_number }}</a></td>
+              <td>{{ q.customer_name }}</td>
+              <td class="num">₹{{ q.net_customer_payable_inr }}</td>
+              <td><span class="badge">{{ q.status }}</span></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="help-text">No quotations yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

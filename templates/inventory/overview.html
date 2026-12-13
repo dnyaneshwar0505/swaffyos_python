@@ -1,0 +1,99 @@
+{% extends "layouts/workspace_shell.html" %}
+{% load static %}
+{% block content %}
+<div class="subnav">
+  <a href="/inventory/" class="active">Stock &amp; Operations</a>
+  <a href="/inventory/movements/">Movements Ledger</a>
+  <a href="/inventory/warehouses/">Warehouses</a>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header"><h2 class="card-title">Stock Balances</h2></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Product</th><th>Warehouse</th><th class="num">On Hand</th><th class="num">Damaged</th><th class="num">Reorder</th></tr></thead>
+        <tbody>
+          {% for b in balances %}
+            <tr>
+              <td><strong>{{ b.company_product.name }}</strong>{% if b.company_product.is_serial_tracked %} <span class="badge badge-blue">SN</span>{% endif %}</td>
+              <td>{{ b.warehouse.code }}</td>
+              <td class="num">{{ b.on_hand_qty }}</td>
+              <td class="num">{{ b.damaged_qty }}</td>
+              <td class="num">{{ b.reorder_level }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="help-text">No stock balances recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h2 class="card-title">Stock Operations</h2></div>
+    <form method="post">
+      {% csrf_token %}
+      <div class="form-grid">
+        <div class="field">
+          <label>Operation</label>
+          <select id="inv-action-select" name="action">
+            {% if can_financial %}
+              <option value="opening_stock">Opening Stock</option>
+              <option value="adjust_in">Stock Adjustment In (+)</option>
+              <option value="adjust_out">Stock Adjustment Out (-)</option>
+            {% endif %}
+            {% if can_transfers %}
+              <option value="direct_transfer">Direct Warehouse Transfer</option>
+            {% endif %}
+            {% if can_damage %}
+              <option value="mark_damaged">Mark Damaged</option>
+              <option value="request_recovery">Request Damage Recovery Review</option>
+            {% endif %}
+            {% if can_financial %}
+              <option value="recover_damaged">Recover Damaged Stock</option>
+              <option value="write_off">Write Off Damaged Stock</option>
+            {% endif %}
+            {% if can_reorder %}
+              <option value="reorder_level">Set Reorder Level</option>
+            {% endif %}
+          </select>
+        </div>
+        <div class="field">
+          <label>Warehouse</label>
+          <select id="inv-warehouse-select" name="warehouse_id">
+            {% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} — {{ w.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div id="inv-to-wh-wrap" class="field" style="display:none;">
+          <label>Destination Warehouse</label>
+          <select name="to_warehouse_id">
+            {% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} — {{ w.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label>Product</label>
+          <select id="inv-product-select" name="product_id">
+            {% for p in products %}<option value="{{ p.id }}">{{ p.name }}{% if p.is_serial_tracked %} [Serial]{% endif %}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field"><label>Quantity</label><input type="number" step="0.001" min="0" name="qty" value="1" /></div>
+        <div class="field"><label>Unit Cost (₹, optional)</label><input type="number" step="0.01" min="0" name="unit_cost_inr" /></div>
+        <div class="field"><label>Reorder Level</label><input type="number" step="0.001" min="0" name="reorder_level" value="0" /></div>
+      </div>
+
+      <div id="inv-serial-text-wrap" class="field">
+        <label>Serial Numbers (comma or newline separated, for serial-tracked items)</label>
+        <textarea name="serial_numbers" rows="2" placeholder="SN-001, SN-002"></textarea>
+      </div>
+      <div id="inv-serial-pick-wrap" class="field" style="display:none;">
+        <label>Select Serial Numbers</label>
+        <select id="inv-serial-ids" name="serial_ids" multiple size="4"></select>
+      </div>
+      <div class="field"><label>Reason / Notes</label><input type="text" name="reason" placeholder="Audit reference or note" /></div>
+      <button type="submit" class="btn btn-primary">Execute Operation</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/inventory.js' %}"></script>{% endblock %}

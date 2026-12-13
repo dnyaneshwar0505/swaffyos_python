@@ -1,0 +1,51 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="grid-2">
+  {% if can_submit %}
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Create / Record Site Survey</h2></div>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_survey" />
+        <div class="form-grid">
+          {% for field in form %}
+            <div class="field">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {{ field.errors }}
+            </div>
+          {% endfor %}
+        </div>
+        <button type="submit" class="btn btn-primary">Save Site Survey</button>
+      </form>
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-header"><h2 class="card-title">Site Surveys</h2></div>
+    {% for s in surveys %}
+      <div style="border-bottom:1px solid var(--border); padding:0.75rem 0;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong><a href="/leads/{{ s.lead.id }}/">{{ s.lead.customer_name }}</a></strong>
+          <span class="badge">{{ s.get_status_display }}</span>
+        </div>
+        <div class="help-text">
+          Roof: {{ s.get_roof_type_display }} | Area: {{ s.shadow_free_area_sqft|default:"-" }} sq.ft. | Load: {{ s.sanctioned_load_kw|default:"-" }} kW
+        </div>
+        <div style="margin-top:0.4rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+          <a href="/calculator/?lead_id={{ s.lead.id }}&survey_id={{ s.id }}" class="btn btn-secondary btn-sm">Use in Calculator</a>
+        </div>
+        {% if s.attachments.all %}
+          <ul style="margin:0.4rem 0 0; padding-left:1.1rem; font-size:0.82rem;">
+            {% for att in s.attachments.all %}
+              <li><a href="{{ att.file_url }}" target="_blank" rel="noopener noreferrer">{{ att.title }}</a> ({{ att.attachment_kind }})</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+    {% empty %}
+      <p class="help-text">No site surveys logged yet.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

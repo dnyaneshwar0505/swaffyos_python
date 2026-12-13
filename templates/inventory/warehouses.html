@@ -1,0 +1,53 @@
+{% extends "layouts/workspace_shell.html" %}
+{% block content %}
+<div class="subnav">
+  <a href="/inventory/">Stock &amp; Operations</a>
+  <a href="/inventory/movements/">Movements Ledger</a>
+  <a href="/inventory/warehouses/" class="active">Warehouses</a>
+</div>
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header"><h2 class="card-title">Warehouses</h2></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Location</th></tr></thead>
+        <tbody>
+          {% for w in warehouses %}
+            <tr>
+              <td><strong>{{ w.code }}</strong> {% if w.is_default %}<span class="badge badge-green">Default</span>{% endif %}</td>
+              <td>{{ w.name }}</td>
+              <td>{{ w.get_warehouse_type_display }}</td>
+              <td>{{ w.city }}{% if w.state %}, {{ w.state }}{% endif %}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="help-text">No warehouses configured yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% if can_manage %}
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Add Warehouse</h2></div>
+      <form method="post">
+        {% csrf_token %}
+        <div class="form-grid">
+          <div class="field"><label>Code</label><input type="text" name="code" placeholder="WH-MAIN" required /></div>
+          <div class="field"><label>Name</label><input type="text" name="name" placeholder="Main Pune Store" required /></div>
+          <div class="field">
+            <label>Type</label>
+            <select name="warehouse_type">
+              {% for val, label in warehouse_types %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field"><label>City</label><input type="text" name="city" /></div>
+          <div class="field"><label>State</label><input type="text" name="state" /></div>
+          <div class="field"><label>PIN Code</label><input type="text" name="pin_code" maxlength="6" /></div>
+        </div>
+        <div class="field"><label><input type="checkbox" name="is_default" style="width:auto;" /> Set as default warehouse</label></div>
+        <button type="submit" class="btn btn-primary">Create Warehouse</button>
+      </form>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="auth-page">
+  <div style="margin-bottom: 1.25rem; text-align: center;">
+    <a href="/" class="brand" style="color: var(--text); justify-content: center; font-size: 1.25rem;">
+      <span class="brand-dot"></span> SWAFFY SOLAR OS
+    </a>
+  </div>
+  <div class="auth-card {% block card_class %}{% endblock %}">
+    {% if messages %}
+      {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+    {% block auth_content %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

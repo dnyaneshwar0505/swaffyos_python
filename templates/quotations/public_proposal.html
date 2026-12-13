@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Solar Proposal {{ quotation.quotation_number }}{% endblock %}
+{% block body %}
+<div class="public-container">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="help-text">{{ snapshot.company.legalName|default:"Solar Proposal" }}</div>
+        <h1 style="margin:0.15rem 0; font-size:1.4rem;">{{ quotation.title }}</h1>
+        <div class="help-text">Quotation {{ quotation.quotation_number }} R{{ quotation.revision_number }} • {{ quotation.system_capacity_kw }} kW ({{ quotation.segment|title }})</div>
+      </div>
+      {% if has_pdf %}
+        <a href="/api/public/proposals/{{ token }}/pdf/" target="_blank" class="btn btn-primary">Download Official PDF</a>
+      {% endif %}
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-label">Grand Total (incl. GST)</div><div class="kpi-value">₹{{ quotation.grand_total_inr }}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Indicative Subsidy</div><div class="kpi-value">₹{{ quotation.subsidy_inr }}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Net Customer Payable</div><div class="kpi-value">₹{{ quotation.net_customer_payable_inr }}</div></div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Rate (₹)</th><th class="num">GST %</th><th class="num">Total (₹)</th></tr></thead>
+        <tbody>
+          {% for item in snapshot.lineItems %}
+            <tr>
+              <td>{{ item.item_name }}</td>
+              <td class="num">{{ item.quantity }}</td>
+              <td class="num">₹{{ item.unit_price_inr }}</td>
+              <td class="num">{{ item.gst_rate_pct }}%</td>
+              <td class="num">₹{{ item.line_total_inr }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="card-title" style="margin-bottom:0.75rem;">Respond to Proposal</h2>
+    <div id="public-response-status"></div>
+    <form id="public-proposal-response-form" data-token="{{ token }}">
+      <div class="form-grid">
+        <div class="field">
+          <label>Decision</label>
+          <select name="responseType">
+            <option value="accepted">Accept Proposal</option>
+            <option value="change_requested">Request Changes</option>
+            <option value="rejected">Decline Proposal</option>
+          </select>
+        </div>
+        <div class="field"><label>Your Full Name</label><input type="text" name="responderName" required /></div>
+      </div>
+      <div class="field"><label>Comments (Optional)</label><textarea name="responderComment" rows="2"></textarea></div>
+      <button type="submit" class="btn btn-primary">Submit Response</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/quotations.js' %}"></script>{% endblock %}
