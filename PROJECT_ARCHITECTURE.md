@@ -31,25 +31,27 @@ The application core is now initialized with:
 
 ---
 
-## 3. Core Multi-Tenancy Model (Upcoming in Step 3)
+## 3. Multi-Tenancy, Database & RBAC Foundation (Step 3A)
 
 ### Shared Infrastructure, Strict Logical Isolation
 - **One codebase & application**: Next.js (App Router) + TypeScript + Tailwind CSS deployed on Vercel.
 - **One authentication system**: Supabase Auth (`auth.users`).
-- **One shared database**: Supabase PostgreSQL.
+- **One shared database**: Supabase PostgreSQL (`supabase/migrations/20261208000001..0004`).
 - **One storage layer**: Supabase Storage with company-scoped object paths and signed URLs.
 
 ### Identity vs. Company Membership
-User identity MUST be kept strictly separate from company membership so that:
-1. One person has a single login identity (`user_profiles` linked 1:1 to `auth.users.id`).
-2. A user can belong to one or multiple solar companies (`company_memberships` joining `user_id` and `company_id`).
-3. Roles and permissions are evaluated **per company membership**, not globally on the user.
+User identity is strictly separated from company membership:
+1. `public.profiles` represents individual human identities (`id` 1:1 with `auth.users.id`), provisioned safely by `private.handle_new_user()` with sanitized optional metadata and validated `avatar_url`.
+2. `public.companies` represents independent tenant workspaces (`owner_user_id` locked against direct updates across all roles until an audited transfer workflow exists, `logo_url` validated).
+3. `public.company_memberships` links users to companies with per-workspace roles (`owner`, `company_admin`, `sales_manager`, `sales_executive`, `surveyor`, `project_manager`, `operations`, `finance`, `service`) and statuses (`active`, `invited`, `suspended`). Direct client `INSERT` is revoked to prevent forced memberships; active-owner invariants are enforced by partial unique index and database triggers.
+4. `public.company_settings` stores one non-secret configuration record per company (`INR`, `Asia/Kolkata`, defaults).
+5. Workspace creation is atomic via `public.create_company_workspace(...)`, which forces `owner_user_id = auth.uid()`, uses a bounded retry loop for auto-generated slug collisions, and prevents partial setup.
 
-### Tenant Data Isolation (`company_id` + PostgreSQL RLS)
-- Every company-owned table MUST carry a non-nullable `company_id` foreign key referencing `companies(id)`.
-- Every tenant table MUST have **Supabase Row Level Security (RLS)** enabled and forced.
-- RLS policies validate that the authenticated `auth.uid()` holds an active membership in `company_memberships` for the row's `company_id` (and has the required role where applicable).
-- Active workspace context is resolved server-side (validated against `company_memberships` on every request).
+### Tenant Data Isolation & Central RBAC
+- PostgreSQL RLS is enabled on all core tables (`supabase/migrations/20261208000001..0005`) using non-recursive `private.*` `SECURITY DEFINER` predicates with `SET search_path = ''` and fully schema-qualified references.
+- Client RLS policies forbid users from self-promoting, directly inserting memberships, or modifying `owner`/`company_admin` rows.
+- Central TypeScript role permissions live in `src/lib/permissions/` (`roles.ts`, `permissions.ts`, `guards.ts`) with assigned-vs-all scoping (`customers:read_assigned`/`customers:read_all`, `projects:read_assigned`/`projects:read_all`). TypeScript guards never replace PostgreSQL RLS.
+- Detailed documentation: [DATABASE_ARCHITECTURE.md](./docs/DATABASE_ARCHITECTURE.md), [SECURITY_AND_RLS.md](./docs/SECURITY_AND_RLS.md), and [SECURITY_REMEDIATION_REPORT.md](./docs/SECURITY_REMEDIATION_REPORT.md).
 
 ---
 
