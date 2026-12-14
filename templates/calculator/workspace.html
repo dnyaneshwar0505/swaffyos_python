@@ -1,64 +1,201 @@
-{% extends "layouts/workspace_shell.html" %}
+{% extends "layouts/crm_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Live solar kW sizing, roof area constraints, PM Surya Ghar subsidy calculation, and 25-year ROI projection.</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/settings/calculator" class="adm-btn"><i class="bi bi-sliders"></i>Tariff &amp; Cost Defaults</a>
+<a href="/quotations/new{% if selected_lead_id %}?lead_id={{ selected_lead_id }}{% endif %}" class="adm-btn adm-btn-primary"><i class="bi bi-file-earmark-plus"></i>New Quotation</a>
+{% endblock %}
+
 {% block content %}
-<div class="row g-3">
+<div class="row g-4 align-items-start">
+  <!-- Left Column: Structured Sizing & Snapshot Form -->
   <div class="col-lg-5">
-    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Solar Sizing Inputs</div><div class="card-body">
-      <form id="solar-calculator-form" method="post">
-        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
-        <input type="hidden" name="submission_token" value="{{ submission_token }}" />
-        {% if selected_survey_id %}<input type="hidden" name="survey_id" value="{{ selected_survey_id }}" />{% endif %}
-        <div class="row g-2">
-          <div class="col-6"><label class="form-label small">Segment</label><select id="calc-segment" name="segment" class="form-select form-select-sm"><option value="residential" {% if prefill.segment != 'commercial' %}selected{% endif %}>Residential</option><option value="commercial" {% if prefill.segment == 'commercial' %}selected{% endif %}>Commercial &amp; Industrial</option></select></div>
-          <div class="col-6"><label class="form-label small">Input Mode</label><select name="inputMode" class="form-select form-select-sm"><option value="bill" selected>Monthly Bill (₹)</option><option value="kwh">Monthly Units (kWh)</option></select></div>
-          <div class="col-6"><label class="form-label small">Monthly Bill (₹)</label><input type="number" name="monthlyBillInr" value="{{ prefill.monthlyBillInr|default(4500) }}" class="form-control form-control-sm" /></div>
-          <div class="col-6"><label class="form-label small">Monthly kWh</label><input type="number" name="monthlyConsumptionKwh" value="{{ prefill.monthlyConsumptionKwh|default('') }}" class="form-control form-control-sm" /></div>
-          <div class="col-6"><label class="form-label small">Roof Area (sq.ft.)</label><input type="number" name="availableRoofAreaSqft" value="{{ prefill.availableRoofAreaSqft|default('') }}" class="form-control form-control-sm" /></div>
-          <div class="col-6"><label class="form-label small">Manual kW Override</label><input type="number" step="0.5" name="manualCapacityKw" class="form-control form-control-sm" /></div>
-        </div>
-        <div id="res-only-fields" class="mt-2">
-          <div class="row g-2 align-items-center">
-            <div class="col-6"><label class="form-label small">Sanctioned Load (kW)</label><input type="number" step="0.5" name="sanctionedLoadKw" value="{{ prefill.sanctionedLoadKw|default('') }}" class="form-control form-control-sm" /></div>
-            <div class="col-6 pt-3"><div class="form-check"><input class="form-check-input" type="checkbox" name="applyPmSuryaGharSubsidy" checked id="subChk" /><label class="form-check-label small" for="subChk">PM Surya Ghar Subsidy</label></div></div>
+    <form id="solar-calculator-form" method="post">
+      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+      <input type="hidden" name="submission_token" value="{{ submission_token }}" />
+      {% if selected_survey_id %}<input type="hidden" name="survey_id" value="{{ selected_survey_id }}" />{% endif %}
+
+      <section class="adm-section">
+        <div class="adm-section-head">
+          <div>
+            <h2 class="adm-section-title">Solar Sizing Inputs</h2>
+            <p class="adm-section-desc">Calculations update live as you adjust load, bill, or roof area.</p>
           </div>
         </div>
-        <div id="com-only-fields" class="mt-2" style="display:none;">
-          <div class="row g-2">
-            <div class="col-6"><label class="form-label small">Contract Demand (kW)</label><input type="number" name="contractDemandOrSanctionedLoadKw" value="{{ prefill.contractDemandOrSanctionedLoadKw|default('') }}" class="form-control form-control-sm" /></div>
-            <div class="col-6"><label class="form-label small">Self-Consumption (%)</label><input type="number" name="selfConsumptionRatioPct" value="80" class="form-control form-control-sm" /></div>
+        <div class="crm-form-grid">
+          <div class="row g-3">
+            <div class="col-6">
+              <label class="crm-field-label">Customer Segment</label>
+              <select id="calc-segment" name="segment" class="adm-select">
+                <option value="residential" {% if prefill.segment != 'commercial' %}selected{% endif %}>Residential</option>
+                <option value="commercial" {% if prefill.segment == 'commercial' %}selected{% endif %}>Commercial &amp; Ind.</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="crm-field-label">Sizing Input Mode</label>
+              <select name="inputMode" class="adm-select">
+                <option value="bill" selected>Monthly Bill (INR)</option>
+                <option value="kwh">Monthly Units (kWh)</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="crm-field-label">Monthly Bill (INR)</label>
+              <input type="number" name="monthlyBillInr" value="{{ prefill.monthlyBillInr|default(4500) }}" class="adm-input font-mono" />
+            </div>
+            <div class="col-6">
+              <label class="crm-field-label">Monthly kWh</label>
+              <input type="number" name="monthlyConsumptionKwh" value="{{ prefill.monthlyConsumptionKwh|default('') }}" class="adm-input font-mono" placeholder="Optional" />
+            </div>
+            <div class="col-6">
+              <label class="crm-field-label">Shadow-Free Roof (sq.ft.)</label>
+              <input type="number" name="availableRoofAreaSqft" value="{{ prefill.availableRoofAreaSqft|default('') }}" class="adm-input font-mono" placeholder="e.g. 500" />
+            </div>
+            <div class="col-6">
+              <label class="crm-field-label">Manual kW Override</label>
+              <input type="number" step="0.5" name="manualCapacityKw" class="adm-input font-mono" placeholder="Optional kW" />
+            </div>
+          </div>
+
+          <div id="res-only-fields" class="mt-3 pt-3 border-top" style="border-color:var(--adm-border) !important;">
+            <div class="row g-3 align-items-center">
+              <div class="col-6">
+                <label class="crm-field-label">Sanctioned Load (kW)</label>
+                <input type="number" step="0.5" name="sanctionedLoadKw" value="{{ prefill.sanctionedLoadKw|default('') }}" class="adm-input font-mono" />
+              </div>
+              <div class="col-6 pt-3">
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" name="applyPmSuryaGharSubsidy" checked id="subChk" />
+                  <label class="form-check-label small fw-medium" for="subChk">PM Surya Ghar Subsidy</label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="com-only-fields" class="mt-3 pt-3 border-top" style="display:none; border-color:var(--adm-border) !important;">
+            <div class="row g-3">
+              <div class="col-6">
+                <label class="crm-field-label">Contract Demand (kW)</label>
+                <input type="number" name="contractDemandOrSanctionedLoadKw" value="{{ prefill.contractDemandOrSanctionedLoadKw|default('') }}" class="adm-input font-mono" />
+              </div>
+              <div class="col-6">
+                <label class="crm-field-label">Self-Consumption (%)</label>
+                <input type="number" name="selfConsumptionRatioPct" value="80" class="adm-input font-mono" />
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-3 pt-3 border-top" style="border-color:var(--adm-border) !important;">
+            <div class="row g-3">
+              <div class="col-6">
+                <label class="crm-field-label">Assessment Title</label>
+                <input type="text" name="title" class="adm-input" placeholder="e.g. Sharma Residence 5kW" />
+              </div>
+              <div class="col-6">
+                <label class="crm-field-label">Link Lead (Optional)</label>
+                <select name="lead_id" class="adm-select">
+                  <option value="">-- Standalone --</option>
+                  {% for l in leads %}<option value="{{ l.id }}" {% if selected_lead_id == (l.id|string) %}selected{% endif %}>{{ l.customer_name }}</option>{% endfor %}
+                </select>
+              </div>
+            </div>
           </div>
         </div>
-        <hr />
-        <div class="row g-2 mb-3">
-          <div class="col-6"><label class="form-label small">Title</label><input type="text" name="title" class="form-control form-control-sm" placeholder="e.g. Sharma 5 kW" /></div>
-          <div class="col-6"><label class="form-label small">Lead (Optional)</label><select name="lead_id" class="form-select form-select-sm"><option value="">— Standalone —</option>{% for l in leads %}<option value="{{ l.id }}" {% if selected_lead_id == (l.id|string) %}selected{% endif %}>{{ l.customer_name }}</option>{% endfor %}</select></div>
+        <div class="adm-section-foot">
+          <button type="submit" class="adm-btn adm-btn-primary w-100"><i class="bi bi-bookmark-check"></i>Save Assessment Snapshot</button>
         </div>
-        <button type="submit" class="btn btn-primary btn-sm w-100">Save Assessment Snapshot</button>
-      </form>
-    </div></div>
+      </section>
+    </form>
   </div>
 
+  <!-- Right Column: Live Sizing Output + 25-Yr Chart + Saved Assessments Table -->
   <div class="col-lg-7">
-    <div class="row g-2 mb-3">
-      <div class="col-6 col-md-3"><div class="card shadow-sm"><div class="card-body p-3"><div class="small text-muted">Recommended</div><div id="out-kw" class="fs-5 fw-bold">{{ initial_result.sizing.recommendedSystemKw }} kW</div><div id="out-panels" class="small text-muted">{{ initial_result.sizing.estimatedPanelCount }} panels</div></div></div></div>
-      <div class="col-6 col-md-3"><div class="card shadow-sm"><div class="card-body p-3"><div class="small text-muted">Gross Cost</div><div id="out-gross" class="fs-5 fw-bold">₹{{ initial_result.financials.grossCostInr }}</div><div class="small text-muted">Sub: <span id="out-subsidy">₹{{ initial_result.financials.subsidyInr }}</span></div></div></div></div>
-      <div class="col-6 col-md-3"><div class="card shadow-sm"><div class="card-body p-3"><div class="small text-muted">Net Cost</div><div id="out-net" class="fs-5 fw-bold">₹{{ initial_result.financials.netCostInr }}</div><div class="small text-muted">Payback: <span id="out-payback">{{ initial_result.financials.paybackYears or "N/A" }} yrs</span></div></div></div></div>
-      <div class="col-6 col-md-3"><div class="card shadow-sm"><div class="card-body p-3"><div class="small text-muted">25-Yr Savings</div><div id="out-25yr" class="fs-5 fw-bold">₹{{ initial_result.financials.twentyFiveYearSavingsInr }}</div><div id="out-y1" class="small text-muted">{{ initial_result.generation.annualGenerationYear1Kwh }} kWh/yr</div></div></div></div>
+    <div class="adm-metric-strip">
+      <div class="adm-metric-cell">
+        <div class="adm-metric-label">Recommended</div>
+        <div id="out-kw" class="adm-metric-value font-mono">{{ initial_result.sizing.recommendedSystemKw }} kW</div>
+        <div id="out-panels" class="adm-metric-meta">{{ initial_result.sizing.estimatedPanelCount }} panels</div>
+      </div>
+      <div class="adm-metric-cell">
+        <div class="adm-metric-label">Gross Cost</div>
+        <div id="out-gross" class="adm-metric-value font-mono">{{ initial_result.financials.grossCostInr|inr }}</div>
+        <div class="adm-metric-meta">Subsidy: <span id="out-subsidy" class="font-mono">{{ initial_result.financials.subsidyInr|inr }}</span></div>
+      </div>
+      <div class="adm-metric-cell">
+        <div class="adm-metric-label">Net Investment</div>
+        <div id="out-net" class="adm-metric-value font-mono">{{ initial_result.financials.netCostInr|inr }}</div>
+        <div class="adm-metric-meta">Payback: <span id="out-payback" class="font-mono">{{ initial_result.financials.paybackYears or "N/A" }} yrs</span></div>
+      </div>
+      <div class="adm-metric-cell">
+        <div class="adm-metric-label">25-Yr Savings</div>
+        <div id="out-25yr" class="adm-metric-value font-mono text-success">{{ initial_result.financials.twentyFiveYearSavingsInr|inr }}</div>
+        <div id="out-y1" class="adm-metric-meta font-mono">{{ initial_result.generation.annualGenerationYear1Kwh }} kWh/yr</div>
+      </div>
     </div>
-    <div id="out-warnings">{% for w in initial_result.warnings %}<div class="alert alert-{{ 'warning' if w.severity == 'warning' else 'info' }} py-2 mb-2">{{ w.message }}</div>{% endfor %}</div>
-    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">25-Year Cumulative Solar Savings vs. Grid Spend</div><div class="card-body"><canvas id="calculatorTimelineChart" height="140"></canvas></div></div>
+
+    <div id="out-warnings">
+      {% for w in initial_result.warnings %}
+      <div class="alert alert-{{ 'warning' if w.severity == 'warning' else 'info' }} py-2 small mb-3">{{ w.message }}</div>
+      {% endfor %}
+    </div>
+
+    <div class="adm-panel mb-4">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">25-Year Cumulative Solar Savings vs. Grid Spend</h2>
+      </div>
+      <div class="adm-panel-body crm-chart-box">
+        <canvas id="calculatorTimelineChart" height="135"></canvas>
+      </div>
+    </div>
     <script id="initial-calc-timeline" type="application/json">{{ initial_result.timeline|tojson }}</script>
 
-    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Saved Assessments</div><div class="table-responsive"><table class="table table-sm mb-0 align-middle">
-      <thead class="table-light"><tr><th>Assessment</th><th>Size</th><th class="text-end">Net Cost</th><th></th></tr></thead>
-      <tbody>
-        {% for c in saved_calculations %}
-          <tr><td>{{ c.title or c.segment|title }}</td><td>{{ c.recommended_system_kw }} kW</td><td class="text-end">₹{{ c.net_cost_inr }}</td><td><a href="/quotations/new?calculation_id={{ c.id }}" class="btn btn-outline-secondary btn-sm">Quote</a></td></tr>
-        {% else %}
-          <tr><td colspan="4" class="text-muted small">No saved assessments yet.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table></div></div>
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Saved Sizing Assessments ({{ saved_calculations|length }})</h2>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Assessment / Segment</th>
+              <th class="text-end">System Size</th>
+              <th class="text-end">Gross Cost</th>
+              <th class="text-end">Subsidy</th>
+              <th class="text-end">Net Cost</th>
+              <th class="text-end">Payback</th>
+              <th>Saved At</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in saved_calculations %}
+            <tr>
+              <td>
+                <div class="fw-medium">{{ c.title or (c.segment|title + ' Solar') }}</div>
+                <div class="crm-table-sub">
+                  <span class="crm-segment-pill is-{{ c.segment }}">{{ c.segment }}</span>
+                  {% if c.lead %} &bull; <a href="/leads/{{ c.lead_id }}" class="text-decoration-none">{{ c.lead.customer_name }}</a>{% endif %}
+                </div>
+              </td>
+              <td class="text-end font-mono fw-semibold">{{ c.recommended_system_kw }} kW</td>
+              <td class="text-end font-mono">{{ c.gross_cost_inr|inr }}</td>
+              <td class="text-end font-mono text-success">{{ c.subsidy_inr|inr }}</td>
+              <td class="text-end font-mono fw-semibold">{{ c.net_cost_inr|inr }}</td>
+              <td class="text-end font-mono">{{ c.payback_years ~ ' yrs' if c.payback_years else '-' }}</td>
+              <td class="font-mono" style="font-size:0.73rem;color:var(--adm-text-muted);">{{ c.created_at|app_dt }}</td>
+              <td class="text-end"><a href="/quotations/new?calculation_id={{ c.id }}" class="adm-btn adm-btn-sm">+ Quote</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="text-center py-4" style="color:var(--adm-text-muted);">No saved sizing assessments yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/calculator.js') }}"></script>{% endblock %}
+
+{% block crm_scripts %}
+<script src="{{ url_for('static', filename='js/calculator.js') }}?v={{ asset_v|default('1') }}"></script>
+{% endblock %}

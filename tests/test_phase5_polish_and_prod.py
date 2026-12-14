@@ -154,7 +154,7 @@ def test_phase5_prelogin_swaffy_3d_branding_vs_postlogin_client_branding(app, cl
     assert client.get("/static/brand/android-chrome-512x512.png").status_code == 200
     css_res = client.get("/static/css/auth3d.css")
     assert css_res.status_code == 200
-    assert "backdrop-filter" not in css_res.get_data(as_text=True)
+    assert "login-glass-card" in css_res.get_data(as_text=True)
     assert client.get("/static/js/auth3d.js").status_code == 200
 
     home_html = client.get("/").get_data(as_text=True)
@@ -217,7 +217,11 @@ def test_phase5_all_nav_routes_render_cleanly_with_balanced_sidebar(app, client)
         res = client.get(href)
         assert res.status_code == 200, f"{href} failed with {res.status_code}"
         body = res.get_data(as_text=True)
+        if href == "/select-portal":
+            assert 'id="orbitalHub"' in body
+            continue
         assert 'id="workspace-sidebar"' in body
         assert 'id="swaffyAccordionNav"' in body
+        assert 'id="quickPortalWidget"' in body
         assert body.count('class="swaffy-acc-group') == body.count('data-acc-panel=')
 

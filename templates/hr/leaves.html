@@ -1,0 +1,205 @@
+{% extends "layouts/hr_shell.html" %}
+{% set active_nav = "hr_leaves" %}
+{% set page_title = "Leave Requests & Balances" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Employee leave applications, approval workflow, automatic attendance sync, and LOP payroll integration.</p>
+{% endblock %}
+
+{% block page_actions %}
+{% if active_employees %}
+<button type="button" class="adm-btn adm-btn-primary btn-sm" data-adm-drawer-open="applyLeaveDrawer">
+  <i class="bi bi-calendar-plus"></i><span>Apply Leave</span>
+</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Pending Approvals</div>
+    <div class="adm-metric-value {{ 'text-warning' if pending_cnt > 0 else '' }}">{{ pending_cnt }}</div>
+    <div class="adm-metric-meta">Awaiting HR review</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Approved Requests</div>
+    <div class="adm-metric-value text-success">{{ approved_cnt }}</div>
+    <div class="adm-metric-meta">Synced to attendance</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Approved Days</div>
+    <div class="adm-metric-value hr-amt">{{ approved_days }}</div>
+    <div class="adm-metric-meta">Across all leave types</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Unpaid / LOP Days</div>
+    <div class="adm-metric-value hr-amt text-danger">{{ lop_days }}</div>
+    <div class="adm-metric-meta">Auto-deducted in payroll</div>
+  </div>
+</div>
+
+<!-- Filter Bar -->
+<form method="get" class="adm-panel mb-3">
+  <div class="p-2 px-3 d-flex flex-wrap align-items-center gap-2">
+    <select name="status" class="adm-select" style="width:160px;">
+      <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Statuses</option>
+      <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pending</option>
+      <option value="approved" {% if status_filter == 'approved' %}selected{% endif %}>Approved</option>
+      <option value="rejected" {% if status_filter == 'rejected' %}selected{% endif %}>Rejected</option>
+      <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Cancelled</option>
+    </select>
+    <select name="leave_type" class="adm-select" style="width:170px;">
+      <option value="all" {% if type_filter == 'all' %}selected{% endif %}>All Leave Types</option>
+      {% for val, label in leave_types %}
+      <option value="{{ val }}" {% if type_filter == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="adm-btn adm-btn-primary btn-sm">Filter</button>
+    <a href="/hr/leaves" class="adm-btn adm-btn-ghost btn-sm">Reset</a>
+  </div>
+</form>
+
+<div class="row g-3">
+  <!-- Leave Requests Queue -->
+  <div class="col-lg-7">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-calendar-x me-1 text-primary"></i>Leave Applications</span>
+        <span class="adm-pill">{{ leaves|length }} requests</span>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>Dates &amp; Days</th>
+              <th>Type &amp; Reason</th>
+              <th>Status</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for l in leaves %}
+            <tr>
+              <td>
+                <a href="/hr/employees/{{ l.employee_id }}" class="fw-semibold text-decoration-none" style="color:inherit;">{{ l.employee.full_name if l.employee else '-' }}</a>
+                <div class="text-muted hr-amt" style="font-size:0.7rem;">{{ l.employee.employee_code if l.employee else '' }}</div>
+              </td>
+              <td>
+                <div class="hr-amt small">{{ l.start_date.isoformat() }} &rarr; {{ l.end_date.isoformat() }}</div>
+                <div class="text-muted small">{{ l.days_count }} days</div>
+              </td>
+              <td>
+                <span class="adm-pill">{{ l.leave_type|upper }}</span>
+                <div class="text-muted mt-1" style="font-size:0.72rem;">{{ l.reason or '-' }}</div>
+              </td>
+              <td>
+                <span class="adm-pill {{ 'text-success' if l.status == 'approved' else ('text-warning' if l.status == 'pending' else 'text-danger') }}">
+                  {{ l.status|upper }}
+                </span>
+              </td>
+              <td class="text-end text-nowrap">
+                {% if can_manage and l.status == 'pending' %}
+                <form method="post" class="d-inline m-0">
+                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                  <input type="hidden" name="action" value="review_leave" />
+                  <input type="hidden" name="leave_id" value="{{ l.id }}" />
+                  <button name="decision" value="approved" class="adm-btn adm-btn-ghost btn-sm text-success">Approve</button>
+                  <button name="decision" value="rejected" class="adm-btn adm-btn-ghost btn-sm text-danger">Reject</button>
+                </form>
+                {% endif %}
+                {% if l.status in ('pending', 'approved') %}
+                <form method="post" class="d-inline m-0">
+                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                  <input type="hidden" name="action" value="review_leave" />
+                  <input type="hidden" name="leave_id" value="{{ l.id }}" />
+                  <button name="decision" value="cancelled" class="adm-btn adm-btn-ghost btn-sm">Cancel</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-4 small">No leave requests match this filter.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Employee Leave Utilization Summary -->
+  <div class="col-lg-5">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-bar-chart-steps me-1 text-success"></i>Approved Leave Utilization</span>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th class="text-end">Casual</th>
+              <th class="text-end">Sick</th>
+              <th class="text-end">Earned</th>
+              <th class="text-end">LOP</th>
+              <th class="text-end">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in emp_leave_summary %}
+            <tr>
+              <td class="small fw-semibold">{{ row.employee.full_name }}</td>
+              <td class="text-end hr-amt small">{{ row.casual }}</td>
+              <td class="text-end hr-amt small">{{ row.sick }}</td>
+              <td class="text-end hr-amt small">{{ row.earned }}</td>
+              <td class="text-end hr-amt small {{ 'text-danger fw-semibold' if row.unpaid > 0 else '' }}">{{ row.unpaid }}</td>
+              <td class="text-end hr-amt fw-semibold">{{ row.total }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center text-muted py-4 small">No active employees.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Apply Leave Slide-Over Drawer -->
+{% if active_employees %}
+<div id="applyLeaveDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Apply Employee Leave</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="applyLeaveDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="submit_leave" />
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Employee *</label>
+      <select name="employee_id" class="form-select form-select-sm" required>
+        {% for e in active_employees %}<option value="{{ e.id }}">{{ e.employee_code }} &mdash; {{ e.full_name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Leave Type *</label>
+      <select name="leave_type" class="form-select form-select-sm">
+        {% for val, label in leave_types %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-6"><label class="form-label fw-semibold mb-1">Start Date *</label><input type="date" name="start_date" value="{{ today_str }}" class="form-control form-control-sm" required /></div>
+      <div class="col-6"><label class="form-label fw-semibold mb-1">End Date *</label><input type="date" name="end_date" value="{{ today_str }}" class="form-control form-control-sm" required /></div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Reason / Handover Notes</label>
+      <textarea name="reason" rows="3" class="form-control form-control-sm" placeholder="Reason for leave request"></textarea>
+    </div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="applyLeaveDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Submit Request</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

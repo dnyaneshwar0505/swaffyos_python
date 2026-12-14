@@ -1,54 +1,118 @@
-{% extends "layouts/workspace_shell.html" %}
-{% block topbar_actions %}<a href="/suppliers" class="btn btn-outline-secondary btn-sm">Back to Suppliers</a>{% endblock %}
-{% block content %}
-<div class="card shadow-sm"><div class="card-header bg-white d-flex justify-content-between"><span class="fw-semibold">{{ supplier.name }}</span>{% if supplier.is_active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</div><div class="card-body">
-  {% if error %}<div class="alert alert-danger py-2">{{ error }}</div>{% endif %}
-  <form method="post">
-    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
-    <div class="row g-3">
-      <div class="col-md-4"><label class="form-label small">Supplier Name</label><input type="text" name="name" value="{{ supplier.name }}" class="form-control form-control-sm" required /></div>
-      <div class="col-md-4"><label class="form-label small">Contact Person</label><input type="text" name="contact_person" value="{{ supplier.contact_person }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-4"><label class="form-label small">Phone</label><input type="text" name="phone" value="{{ supplier.phone }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-4"><label class="form-label small">Email</label><input type="email" name="email" value="{{ supplier.email }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-4"><label class="form-label small">GSTIN</label><input type="text" name="gstin" value="{{ supplier.gstin }}" maxlength="15" class="form-control form-control-sm" /></div>
-      <div class="col-md-2"><label class="form-label small">City</label><input type="text" name="city" value="{{ supplier.city }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-2"><label class="form-label small">State</label><input type="text" name="state" value="{{ supplier.state }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-9"><label class="form-label small">Address</label><input type="text" name="address" value="{{ supplier.address }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-3 pt-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" {% if supplier.is_active %}checked{% endif %} id="supAct" /><label class="form-check-label small" for="supAct">Active</label></div></div>
-      <div class="col-12"><label class="form-label small">Notes</label><textarea name="notes" rows="2" class="form-control form-control-sm">{{ supplier.notes }}</textarea></div>
-    </div>
-    {% if can_manage %}<button type="submit" class="btn btn-primary btn-sm mt-3">Update Supplier</button>{% endif %}
-  </form>
-</div></div>
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">{{ supplier.contact_person or 'Vendor' }} &bull; {{ supplier.city or '-' }}{% if supplier.state %}, {{ supplier.state }}{% endif %}</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/suppliers" class="adm-btn"><i class="bi bi-arrow-left"></i>Back to Suppliers</a>
+{% endblock %}
 
-<div class="row g-3 mt-1">
-  <div class="col-lg-6">
-    <div class="card shadow-sm">
-      <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <span class="fw-semibold">Supplier Bills &amp; Payables (POs: {{ po_count }})</span>
-        <span class="badge text-bg-{{ 'danger' if open_ap_inr > 0 else 'success' }}">Open AP: {{ open_ap_inr|inr }}</span>
+{% block content %}
+{% if error %}<div class="alert alert-danger py-2 small mb-3">{{ error }}</div>{% endif %}
+
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Supplier Status</div>
+    <div class="adm-metric-value" style="font-size:1.1rem;">
+      <span class="adm-pill {% if supplier.is_active %}adm-pill-success{% else %}crm-pill-slate{% endif %}">
+        <span class="adm-dot"></span>{{ 'Active' if supplier.is_active else 'Inactive' }}
+      </span>
+    </div>
+    <div class="adm-metric-meta font-mono">{{ supplier.gstin or 'No GSTIN' }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Open Payables (AP)</div>
+    <div class="adm-metric-value font-mono {% if open_ap_inr > 0 %}text-warning{% else %}text-success{% endif %}">{{ open_ap_inr|inr }}</div>
+    <div class="adm-metric-meta">Outstanding vendor bills</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Purchase Orders</div>
+    <div class="adm-metric-value">{{ po_count }}</div>
+    <div class="adm-metric-meta">{{ sup_bills|length }} posted supplier bills</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Price Records</div>
+    <div class="adm-metric-value">{{ price_history|length }}</div>
+    <div class="adm-metric-meta">Historical SKU rates logged</div>
+  </div>
+</div>
+
+<form method="post" class="mb-4">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+  <section class="adm-section">
+    <div class="adm-section-head">
+      <h2 class="adm-section-title">Supplier Profile &amp; Compliance</h2>
+    </div>
+    <div class="crm-form-grid">
+      <div class="row g-3">
+        <div class="col-md-4"><label class="crm-field-label">Supplier Name <span class="crm-req">*</span></label><input type="text" name="name" value="{{ supplier.name }}" class="adm-input" required {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-4"><label class="crm-field-label">Contact Person</label><input type="text" name="contact_person" value="{{ supplier.contact_person }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-4"><label class="crm-field-label">Phone</label><input type="text" name="phone" value="{{ supplier.phone }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-4"><label class="crm-field-label">Email</label><input type="email" name="email" value="{{ supplier.email }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-4"><label class="crm-field-label">GSTIN</label><input type="text" name="gstin" value="{{ supplier.gstin }}" maxlength="15" class="adm-input font-mono text-uppercase" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-2"><label class="crm-field-label">City</label><input type="text" name="city" value="{{ supplier.city }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-2"><label class="crm-field-label">State</label><input type="text" name="state" value="{{ supplier.state }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-9"><label class="crm-field-label">Address</label><input type="text" name="address" value="{{ supplier.address }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-3 pt-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" {% if supplier.is_active %}checked{% endif %} id="supAct" {{ 'disabled' if not can_manage else '' }} /><label class="form-check-label small fw-medium" for="supAct">Active</label></div></div>
+        <div class="col-12"><label class="crm-field-label">Notes</label><textarea name="notes" rows="2" class="adm-textarea" {{ 'disabled' if not can_manage else '' }}>{{ supplier.notes }}</textarea></div>
       </div>
-      <div class="table-responsive"><table class="table table-sm mb-0 small">
-        <thead class="table-light"><tr><th>Bill #</th><th>Date</th><th>Due Date</th><th class="text-end">Total</th><th class="text-end">Balance Due</th><th>Status</th></tr></thead>
-        <tbody>
-          {% for b in sup_bills %}
-            <tr><td class="font-mono fw-semibold">{{ b.bill_number }}</td><td>{{ b.bill_date }}</td><td>{{ b.due_date or '-' }}</td><td class="text-end">{{ b.total_amount_inr|inr }}</td><td class="text-end fw-bold">{{ b.balance_due_inr|inr }}</td><td><span class="badge text-bg-light border">{{ b.status }}</span></td></tr>
-          {% else %}<tr><td colspan="6" class="text-muted">No supplier bills yet.</td></tr>{% endfor %}
-        </tbody>
-      </table></div>
+    </div>
+    {% if can_manage %}
+    <div class="adm-section-foot"><button type="submit" class="adm-btn adm-btn-primary"><i class="bi bi-check2"></i>Update Supplier</button></div>
+    {% endif %}
+  </section>
+</form>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Supplier Bills &amp; Payables (POs: {{ po_count }})</h2>
+        <span class="adm-pill {% if open_ap_inr > 0 %}adm-pill-danger{% else %}adm-pill-success{% endif %} font-mono">Open AP: {{ open_ap_inr|inr }}</span>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Bill #</th><th>Date</th><th>Due Date</th><th class="text-end">Total</th><th class="text-end">Balance Due</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for b in sup_bills %}
+            <tr>
+              <td class="font-mono fw-semibold">{{ b.bill_number }}</td>
+              <td class="font-mono" style="font-size:0.74rem;">{{ b.bill_date }}</td>
+              <td class="font-mono" style="font-size:0.74rem;">{{ b.due_date or '-' }}</td>
+              <td class="text-end font-mono">{{ b.total_amount_inr|inr }}</td>
+              <td class="text-end font-mono fw-bold">{{ b.balance_due_inr|inr }}</td>
+              <td><span class="adm-pill"><span class="adm-dot"></span>{{ b.status|replace('_',' ')|title }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center py-4" style="color:var(--adm-text-muted);">No supplier bills logged yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
+
   <div class="col-lg-6">
-    <div class="card shadow-sm">
-      <div class="card-header bg-white fw-semibold">Purchase Price History</div>
-      <div class="table-responsive"><table class="table table-sm mb-0 small">
-        <thead class="table-light"><tr><th>Product</th><th class="text-end">Unit Price</th><th class="text-end">GST %</th><th>Date</th></tr></thead>
-        <tbody>
-          {% for ph in price_history %}
-            <tr><td>{{ ph.product.name if ph.product else '-' }}</td><td class="text-end">{{ ph.unit_price_inr|inr }}</td><td class="text-end">{{ ph.gst_rate_pct }}%</td><td>{{ ph.recorded_at.strftime('%Y-%m-%d') }}</td></tr>
-          {% else %}<tr><td colspan="4" class="text-muted">No price history yet.</td></tr>{% endfor %}
-        </tbody>
-      </table></div>
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Purchase Price History</h2>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Product</th><th class="text-end">Unit Price</th><th class="text-end">GST %</th><th>Date</th></tr></thead>
+          <tbody>
+            {% for ph in price_history %}
+            <tr>
+              <td style="font-size:0.79rem;font-weight:500;">{{ ph.product.name if ph.product else '-' }}</td>
+              <td class="text-end font-mono">{{ ph.unit_price_inr|inr }}</td>
+              <td class="text-end font-mono">{{ ph.gst_rate_pct }}%</td>
+              <td class="font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ ph.recorded_at|app_dt }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center py-4" style="color:var(--adm-text-muted);">No price history logged yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
 </div>

@@ -55,6 +55,10 @@ def main() -> None:
             upgrade()
         else:
             db.create_all()
+        from swaffy.services.rbac_svc import ensure_bootstrap_super_admin, ensure_system_roles
+
+        ensure_system_roles()
+        ensure_bootstrap_super_admin()
 
     print(f"Swaffy Solar OS running at http://{host}:{port}/ (Flask + Gevent + Socket.IO)")
     socketio.run(app, host=host, port=port, debug=app.config.get("DEBUG", False), use_reloader=False)

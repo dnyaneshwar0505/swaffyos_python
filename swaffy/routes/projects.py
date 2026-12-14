@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, Response, flash, g, redirect, render_template, request
+from sqlalchemy import or_
 
 from ..constants import (
     PROJECT_ASSIGNMENT_ROLES,
@@ -88,20 +89,43 @@ def _opt_date(val: str | None) -> date | None:
 @any_permission_required(("projects:read_all", "projects:read_assigned"))
 def projects_list():
     ctx = g.workspace_ctx
+    all_visible = visible_projects_query(ctx, g.current_user).all()
     q = visible_projects_query(ctx, g.current_user)
     status_f = (request.args.get("status") or "").strip()
+    search_f = (request.args.get("q") or "").strip()
     if status_f:
         q = q.filter(Project.status == status_f)
+    if search_f:
+        like = f"%{search_f}%"
+        q = q.filter(
+            or_(
+                Project.project_number.ilike(like),
+                Project.project_name.ilike(like),
+                Project.customer_name.ilike(like),
+                Project.site_city.ilike(like),
+            )
+        )
     pg = paginate_query(q, page=parse_page_arg(request.args.get("page")))
+
+    kpis = {
+        "total": len(all_visible),
+        "active": sum(1 for p in all_visible if p.status == "active"),
+        "completed": sum(1 for p in all_visible if p.status == "completed"),
+        "delayed": sum(1 for p in all_visible if p.status in ("on_hold", "delayed")),
+        "capacity_kw": sum((Decimal(str(p.system_capacity_kw or 0)) for p in all_visible if p.status != "cancelled"), Decimal("0")),
+        "contract_total": sum((Decimal(str(p.contract_value_inr or 0)) for p in all_visible if p.status != "cancelled"), Decimal("0")),
+    }
 
     return render_template(
         "projects/list.html",
         active_nav="projects",
-        page_title="Projects",
+        page_title="Solar Projects",
         projects=pg.items,
         pagination=pg,
         statuses=PROJECT_STATUSES,
         status_filter=status_f,
+        query=search_f,
+        kpis=kpis,
     )
 
 

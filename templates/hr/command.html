@@ -1,0 +1,183 @@
+{% extends "layouts/hr_shell.html" %}
+{% set active_nav = "hr_overview" %}
+{% set page_title = "HR Command Dashboard" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Workforce headcount, daily attendance pulse, leave approvals, recruitment pipeline, and payroll readiness.</p>
+{% endblock %}
+
+{% block page_actions %}
+<a href="/hr" class="adm-btn adm-btn-ghost btn-sm"><i class="bi bi-people"></i><span>Directory</span></a>
+<a href="/hr/attendance" class="adm-btn adm-btn-ghost btn-sm"><i class="bi bi-clock-history"></i><span>Daily Roster</span></a>
+<a href="/hr/payroll" class="adm-btn adm-btn-primary btn-sm"><i class="bi bi-wallet2"></i><span>Payroll Runs</span></a>
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Active Workforce</div>
+    <div class="adm-metric-value text-success">{{ active_emp_count }}</div>
+    <div class="adm-metric-meta">{{ dept_breakdown|length }} active departments</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Monthly Payroll Budget</div>
+    <div class="adm-metric-value hr-amt">INR {{ monthly_payroll|inr }}</div>
+    <div class="adm-metric-meta"><a href="/hr/payroll" class="text-decoration-none">Open payroll console</a></div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Present Today</div>
+    <div class="adm-metric-value">{{ present_today }} <span style="font-size:0.85rem;font-weight:500;color:var(--adm-text-muted);">/ {{ active_emp_count }}</span></div>
+    <div class="adm-metric-meta"><a href="/hr/attendance" class="text-decoration-none">Mark daily attendance</a></div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Pending Leaves / Open Jobs</div>
+    <div class="adm-metric-value {{ 'text-warning' if pending_leaves else '' }}">{{ pending_leaves|length }} <span style="font-size:0.85rem;font-weight:500;color:var(--adm-text-muted);">/ {{ open_jobs|length }}</span></div>
+    <div class="adm-metric-meta">{{ upcoming_holidays|length }} upcoming holidays</div>
+  </div>
+</div>
+
+<!-- Row 1: Department Breakdown + Pending Leave Approvals -->
+<div class="row g-3 mb-3">
+  <div class="col-lg-5">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-diagram-3 me-1 text-success"></i>Headcount &amp; Budget by Department</span>
+        <a href="/hr/organization" class="small text-decoration-none">Org view</a>
+      </div>
+      <div class="p-3">
+        {% for d in dept_breakdown %}
+        {% set pct = ((d.count / active_emp_count) * 100)|round(0) if active_emp_count > 0 else 0 %}
+        <div class="mb-3">
+          <div class="d-flex justify-content-between small mb-1">
+            <span class="fw-semibold">{{ d.name }}</span>
+            <span class="hr-amt text-muted">{{ d.count }} staff &bull; INR {{ d.cost|inr }}</span>
+          </div>
+          <div class="progress" style="height:6px; background: var(--adm-inset);">
+            <div class="progress-bar bg-success" style="width:{{ pct }}%;"></div>
+          </div>
+        </div>
+        {% else %}
+        <div class="text-center text-muted py-4 small">No active employees onboarded yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-calendar-x me-1 text-warning"></i>Pending Leave Approvals</span>
+        <a href="/hr/leaves" class="small text-decoration-none">All leaves</a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Employee</th><th>Dates</th><th>Type &amp; Reason</th><th class="text-end">Decision</th></tr></thead>
+          <tbody>
+            {% for l in pending_leaves %}
+            <tr>
+              <td class="fw-semibold small">{{ l.employee.full_name if l.employee else '-' }}</td>
+              <td class="hr-amt small">{{ l.start_date.isoformat() }} &rarr; {{ l.end_date.isoformat() }} ({{ l.days_count }}d)</td>
+              <td><span class="adm-pill">{{ l.leave_type|upper }}</span> <span class="small text-muted">{{ l.reason[:28] }}</span></td>
+              <td class="text-end text-nowrap">
+                {% if can_manage %}
+                <form method="post" class="d-inline m-0">
+                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                  <input type="hidden" name="action" value="review_leave" />
+                  <input type="hidden" name="leave_id" value="{{ l.id }}" />
+                  <button name="decision" value="approved" class="adm-btn adm-btn-ghost btn-sm text-success">Approve</button>
+                  <button name="decision" value="rejected" class="adm-btn adm-btn-ghost btn-sm text-danger">Reject</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-4 small">No pending leave applications.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 2: Open Recruitment + Upcoming Holidays + Expiring KYC Docs -->
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-briefcase me-1 text-primary"></i>Open Hiring Requisitions</span>
+        <a href="/hr/recruitment" class="small text-decoration-none">ATS board</a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Role</th><th class="text-end">Openings</th><th class="text-end">Applicants</th></tr></thead>
+          <tbody>
+            {% for j in open_jobs %}
+            <tr>
+              <td>
+                <div class="fw-semibold small">{{ j.title }}</div>
+                <div class="text-muted hr-amt" style="font-size:0.7rem;">{{ j.job_code }} &bull; {{ j.location or 'On-site' }}</div>
+              </td>
+              <td class="text-end hr-amt">{{ j.openings_count }}</td>
+              <td class="text-end hr-amt fw-semibold">{{ j.candidates|length }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="text-center text-muted py-4 small">No active job openings.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-calendar-event me-1"></i>Upcoming Holidays</span>
+        <a href="/hr/holidays" class="small text-decoration-none">Calendar</a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Date</th><th>Occasion</th><th>Type</th></tr></thead>
+          <tbody>
+            {% for h in upcoming_holidays %}
+            <tr>
+              <td class="hr-amt small">{{ h.holiday_date.isoformat() }}</td>
+              <td class="fw-semibold small">{{ h.name }}</td>
+              <td><span class="adm-pill">{{ h.holiday_type|upper }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="text-center text-muted py-4 small">No upcoming holidays scheduled.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-shield-exclamation me-1 text-danger"></i>KYC Expiring (30d)</span>
+        <a href="/hr/documents" class="small text-decoration-none">Vault</a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Employee</th><th>Document</th><th>Expires</th></tr></thead>
+          <tbody>
+            {% for d in expiring_docs %}
+            <tr>
+              <td class="fw-semibold small">{{ d.employee.full_name if d.employee else '-' }}</td>
+              <td class="small">{{ d.title }}</td>
+              <td class="hr-amt small text-danger">{{ d.expires_on.isoformat() if d.expires_on else '-' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="text-center text-muted py-4 small">All KYC &amp; safety documents valid.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

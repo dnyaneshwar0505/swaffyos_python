@@ -41,6 +41,12 @@ class User(db.Model):
     email: Mapped[str] = mapped_column(String(254), unique=True, nullable=False, index=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_super_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"), nullable=False)
+    default_company_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("companies.id", ondelete="SET NULL", use_alter=True, name="fk_auth_users_default_company_id"),
+        nullable=True,
+    )
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     totp_secret_enc: Mapped[str] = mapped_column(Text, default="", nullable=False)
     totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -110,6 +116,7 @@ class Company(db.Model):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     slug: Mapped[str] = mapped_column(String(80), unique=True, nullable=False, index=True)
+    subtitle: Mapped[str] = mapped_column(String(120), default="OPERATIONS PLATFORM", server_default="OPERATIONS PLATFORM", nullable=False)
     business_type: Mapped[str] = mapped_column(String(20), nullable=False)
     owner_user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="RESTRICT"), nullable=False
@@ -118,8 +125,14 @@ class Company(db.Model):
     contact_phone: Mapped[str] = mapped_column(String(20), nullable=False)
     city: Mapped[str] = mapped_column(String(80), default="", nullable=False)
     state: Mapped[str] = mapped_column(String(80), default="", nullable=False)
+    hq_location: Mapped[str] = mapped_column(String(120), default="", server_default="", nullable=False)
+    tagline: Mapped[str] = mapped_column(String(200), default="CONNECTING TEAMS FASTER", server_default="CONNECTING TEAMS FASTER", nullable=False)
+    primary_color: Mapped[str] = mapped_column(String(7), default="#fc012e", server_default="#fc012e", nullable=False)
+    enabled_portals_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     subscription_tier: Mapped[str] = mapped_column(String(32), default="enterprise", server_default="enterprise", nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="active", server_default="active", nullable=False)
+    max_users: Mapped[int] = mapped_column(Integer, default=100, server_default="100", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -130,6 +143,29 @@ class Company(db.Model):
 
     memberships: Mapped[list["CompanyMembership"]] = relationship(back_populates="company", cascade="all, delete-orphan")
     settings: Mapped["CompanySettings | None"] = relationship(back_populates="company", uselist=False, cascade="all, delete-orphan")
+
+
+class Role(db.Model):
+    __tablename__ = "roles"
+    __table_args__ = (
+        UniqueConstraint("company_id", "slug", name="uq_roles_company_slug"),
+        Index("ix_roles_company_active", "company_id", "is_deleted"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=True
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    slug: Mapped[str] = mapped_column(String(64), nullable=False)
+    description: Mapped[str] = mapped_column(String(300), default="", server_default="", nullable=False)
+    color: Mapped[str] = mapped_column(String(16), default="#0ea5e9", server_default="#0ea5e9", nullable=False)
+    permissions_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    portals_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    is_system: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"), nullable=False)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
 
 class CompanyMembership(db.Model):
@@ -153,8 +189,19 @@ class CompanyMembership(db.Model):
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False
     )
-    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    role: Mapped[str] = mapped_column(String(64), nullable=False)
+    role_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("roles.id", ondelete="SET NULL", use_alter=True, name="fk_memberships_role_id"), nullable=True
+    )
     status: Mapped[str] = mapped_column(String(16), default="active", nullable=False)
+    permissions_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    portals_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    hidden_portals_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    hidden_pages_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    assigned_branch_id: Mapped[str] = mapped_column(String(64), default="", server_default="", nullable=False)
+    assigned_store_id: Mapped[str] = mapped_column(String(64), default="", server_default="", nullable=False)
+    assigned_department_id: Mapped[str] = mapped_column(String(64), default="", server_default="", nullable=False)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"), nullable=False)
     invited_email: Mapped[str] = mapped_column(String(254), default="", server_default="", nullable=False)
     invited_by_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True
@@ -1704,7 +1751,8 @@ class AuditLog(db.Model):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    company_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False)
+    company_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=True)
+    portal: Mapped[str] = mapped_column(String(32), default="", server_default="", nullable=False)
     actor_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True)
     actor_email: Mapped[str] = mapped_column(String(320), default="", nullable=False)
     entity_type: Mapped[str] = mapped_column(String(40), nullable=False)
@@ -1713,6 +1761,23 @@ class AuditLog(db.Model):
     summary: Mapped[str] = mapped_column(String(240), default="", nullable=False)
     details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     ip_address: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class UserNotification(db.Model):
+    __tablename__ = "user_notifications"
+    __table_args__ = (
+        Index("ix_user_notifications_company_user_read", "company_id", "user_id", "is_read", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False)
+    portal: Mapped[str] = mapped_column(String(32), default="admin", server_default="admin", nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    message: Mapped[str] = mapped_column(String(400), default="", server_default="", nullable=False)
+    href: Mapped[str] = mapped_column(String(300), default="", server_default="", nullable=False)
+    is_read: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
@@ -2816,6 +2881,72 @@ class EmployeeDocument(db.Model):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     employee: Mapped["EmployeeProfile"] = relationship(foreign_keys=[employee_id])
+
+
+class HrJobOpening(db.Model):
+    __tablename__ = "hr_job_openings"
+    __table_args__ = (
+        UniqueConstraint("company_id", "job_code", name="uq_hr_job_company_code"),
+        Index("ix_hr_jobs_company_status", "company_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False)
+    job_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    department_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("hr_departments.id", ondelete="SET NULL"), nullable=True)
+    employment_type: Mapped[str] = mapped_column(String(24), default="full_time", nullable=False)
+    location: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    openings_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    min_salary_inr: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0, nullable=False)
+    max_salary_inr: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="open", nullable=False)
+    notes: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=True)
+
+    department: Mapped["Department | None"] = relationship(foreign_keys=[department_id])
+    candidates: Mapped[list["HrCandidate"]] = relationship(back_populates="job_opening", cascade="all, delete-orphan")
+
+
+class HrCandidate(db.Model):
+    __tablename__ = "hr_candidates"
+    __table_args__ = (Index("ix_hr_candidates_company_stage", "company_id", "stage"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False)
+    job_opening_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("hr_job_openings.id", ondelete="CASCADE"), nullable=False)
+    full_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(254), default="", nullable=False)
+    phone: Mapped[str] = mapped_column(String(20), default="", nullable=False)
+    stage: Mapped[str] = mapped_column(String(24), default="applied", nullable=False)
+    experience_years: Mapped[Decimal] = mapped_column(Numeric(4, 1), default=0, nullable=False)
+    expected_ctc_inr: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0, nullable=False)
+    source: Mapped[str] = mapped_column(String(60), default="direct", nullable=False)
+    interview_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    notes: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    hired_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("hr_employees.id", ondelete="SET NULL"), nullable=True)
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=True)
+
+    job_opening: Mapped["HrJobOpening"] = relationship(back_populates="candidates")
+    hired_employee: Mapped["EmployeeProfile | None"] = relationship(foreign_keys=[hired_employee_id])
+
+
+class CompanyHoliday(db.Model):
+    __tablename__ = "hr_holidays"
+    __table_args__ = (UniqueConstraint("company_id", "holiday_date", "name", name="uq_hr_holiday_company_date_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False)
+    holiday_date: Mapped[date] = mapped_column(Date, nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    holiday_type: Mapped[str] = mapped_column(String(24), default="public", nullable=False)
+    notes: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
 class CompanyServiceCounter(db.Model):

@@ -1,37 +1,262 @@
-{% extends "layouts/workspace_shell.html" %}
-{% from "_macros.html" import render_pagination %}
-{% block topbar_actions %}
-  <div class="d-flex gap-2">
-    <a href="/leads/integrations" class="btn btn-outline-secondary btn-sm"><i class="bi bi-plug me-1"></i>Integrations</a>
-    {% if can_create %}<a href="/leads/new" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>New Lead</a>{% endif %}
-  </div>
+{% extends "layouts/crm_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Manage solar prospect inquiries, consumption sizing, follow-ups, and owner assignments.</p>
 {% endblock %}
+{% block page_actions %}
+<a href="/leads/follow-ups" class="adm-btn"><i class="bi bi-telephone-outbound"></i>Follow-Ups</a>
+<a href="/leads/integrations" class="adm-btn"><i class="bi bi-plug"></i>Lead Webhooks</a>
+{% if can_create %}
+<button type="button" class="adm-btn" data-adm-drawer-open="quickLeadDrawer"><i class="bi bi-lightning-charge"></i>Quick Add</button>
+<a href="/leads/new" class="adm-btn adm-btn-primary"><i class="bi bi-plus-lg"></i>New Lead</a>
+{% endif %}
+{% endblock %}
+
 {% block content %}
-<div class="card shadow-sm mb-3"><div class="card-body">
-  <form method="get" class="row g-2 align-items-end">
-    <div class="col-md-4"><label class="form-label small">Search</label><input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Name, phone, city..." /></div>
-    <div class="col-md-3"><label class="form-label small">Status</label><select name="status" class="form-select form-select-sm"><option value="">All</option>{% for v, l in statuses %}<option value="{{ v }}" {% if status_filter == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-    <div class="col-md-3"><label class="form-label small">Segment</label><select name="segment" class="form-select form-select-sm"><option value="">All</option><option value="residential" {% if segment_filter == 'residential' %}selected{% endif %}>Residential</option><option value="commercial" {% if segment_filter == 'commercial' %}selected{% endif %}>Commercial</option></select></div>
-    <div class="col-md-2"><button type="submit" class="btn btn-outline-secondary btn-sm w-100">Filter</button></div>
-  </form>
-</div></div>
-<div class="card shadow-sm"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">
-  <thead class="table-light"><tr><th>Customer</th><th>Location</th><th>Segment</th><th class="text-end">Monthly Bill</th><th>Status</th><th>Assigned To</th></tr></thead>
-  <tbody>
-    {% for lead in leads %}
-      <tr>
-        <td><a href="/leads/{{ lead.id }}" class="fw-semibold">{{ lead.customer_name }}</a><div class="small text-muted">{{ lead.phone }}</div></td>
-        <td>{{ lead.city }}{% if lead.state %}, {{ lead.state }}{% endif %}</td>
-        <td>{{ lead.requirement_type|title }}</td>
-        <td class="text-end">{% if lead.monthly_bill_inr %}{{ lead.monthly_bill_inr|inr }}{% else %}-{% endif %}</td>
-        <td><span class="badge text-bg-light border">{{ lead.status }}</span></td>
-        <td>{{ lead.assigned_to.email if lead.assigned_to else "-" }}</td>
-      </tr>
-    {% else %}
-      <tr><td colspan="6" class="text-muted small">No leads match your filter.</td></tr>
-    {% endfor %}
-  </tbody>
-</table></div>
-{% if pagination is defined %}{{ render_pagination(pagination, {'q': query, 'status': status_filter, 'segment': segment_filter}) }}{% endif %}
+<!-- 4-Column Metric Strip -->
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Visible Leads</div>
+    <div class="adm-metric-value">{{ kpis.total if kpis else leads|length }}</div>
+    <div class="adm-metric-meta">Scoped to your workspace permissions</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">New / Uncontacted</div>
+    <div class="adm-metric-value text-warning">{{ kpis.new_count if kpis else 0 }}</div>
+    <div class="adm-metric-meta">Awaiting initial qualification</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Qualified &amp; Quoted</div>
+    <div class="adm-metric-value" style="color:var(--crm-accent, #3b82f6);">{{ kpis.qualified_count if kpis else 0 }}</div>
+    <div class="adm-metric-meta">In survey, sizing, or quotation stage</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Monthly Bill Potential</div>
+    <div class="adm-metric-value font-mono">{{ (kpis.monthly_bill_total if kpis else 0)|inr }}</div>
+    <div class="adm-metric-meta">Active non-lost lead monthly bills</div>
+  </div>
 </div>
+
+<!-- Stage Segmented Tabs -->
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div class="adm-tabs overflow-auto">
+    <a href="/leads" class="adm-tab {% if not status_filter %}active{% endif %}">All Stages</a>
+    {% for v, lbl in statuses %}
+    <a href="/leads?status={{ v }}{% if segment_filter %}&segment={{ segment_filter }}{% endif %}{% if query %}&q={{ query }}{% endif %}"
+      class="adm-tab {% if status_filter == v %}active{% endif %}">{{ lbl }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Filter Bar + Full-Column Data Table -->
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <form method="get" action="/leads" class="d-flex flex-wrap align-items-center gap-2 w-100">
+      <div style="flex: 1 1 220px; max-width: 300px;">
+        <input type="text" name="q" value="{{ query }}" class="adm-input" placeholder="Search name, phone, email, city, business..." />
+      </div>
+      <div style="width: 155px;">
+        <select name="status" class="adm-select">
+          <option value="">All Statuses</option>
+          {% for v, l in statuses %}
+          <option value="{{ v }}" {% if status_filter == v %}selected{% endif %}>{{ l }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div style="width: 165px;">
+        <select name="segment" class="adm-select">
+          <option value="">All Segments</option>
+          <option value="residential" {% if segment_filter == 'residential' %}selected{% endif %}>Residential</option>
+          <option value="commercial" {% if segment_filter == 'commercial' %}selected{% endif %}>Commercial &amp; Ind.</option>
+        </select>
+      </div>
+      <div style="width: 165px;">
+        <select name="source" class="adm-select">
+          <option value="">All Sources</option>
+          {% for v, l in lead_sources %}
+          <option value="{{ v }}" {% if source_filter == v %}selected{% endif %}>{{ l }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="adm-btn adm-btn-primary">Apply Filter</button>
+      {% if query or status_filter or segment_filter or source_filter %}
+      <a href="/leads" class="adm-btn">Reset</a>
+      {% endif %}
+      <span class="ms-auto font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ pagination.total if pagination else leads|length }} leads</span>
+    </form>
+  </div>
+
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Lead &amp; Contact</th>
+          <th>Location</th>
+          <th>Segment &amp; Source</th>
+          <th class="text-end">Monthly Bill</th>
+          <th class="text-end">Sizing / Load</th>
+          <th>Pipeline Status</th>
+          <th>Next Follow-Up</th>
+          <th>Owner &amp; Updated</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for lead in leads %}
+        <tr>
+          <td>
+            <a href="/leads/{{ lead.id }}" class="crm-link">{{ lead.customer_name }}</a>
+            {% if lead.commercial_business_name %}
+            <div class="crm-table-sub fw-medium">{{ lead.commercial_business_name }}</div>
+            {% endif %}
+            <div class="crm-table-sub font-mono">{{ lead.phone }}{% if lead.email %} &bull; {{ lead.email }}{% endif %}</div>
+          </td>
+          <td>
+            <div style="font-size:0.79rem;">{{ lead.city or '-' }}{% if lead.state %}, {{ lead.state }}{% endif %}</div>
+            {% if lead.roof_ownership %}<div class="crm-table-sub">{{ lead.roof_ownership|title }} roof</div>{% endif %}
+          </td>
+          <td>
+            <span class="crm-segment-pill is-{{ lead.requirement_type }}">{{ lead.requirement_type }}</span>
+            <div class="crm-table-sub">{{ lead.lead_source|replace('_', ' ')|title }}{% if lead.campaign %} &bull; {{ lead.campaign.name }}{% endif %}</div>
+          </td>
+          <td class="text-end font-mono">
+            {% if lead.monthly_bill_inr %}{{ lead.monthly_bill_inr|inr }}{% else %}-{% endif %}
+            {% if lead.monthly_consumption_kwh %}<div class="crm-table-sub">{{ lead.monthly_consumption_kwh }} kWh</div>{% endif %}
+          </td>
+          <td class="text-end font-mono">
+            {% if lead.expected_capacity_kw %}{{ lead.expected_capacity_kw }} kW{% else %}-{% endif %}
+            {% if lead.gst_number %}<div class="crm-table-sub">{{ lead.gst_number }}</div>{% endif %}
+          </td>
+          <td>
+            <span class="adm-pill {% if lead.status == 'won' %}adm-pill-success{% elif lead.status == 'lost' %}adm-pill-danger{% elif lead.status in ('qualified','survey_scheduled','survey_completed','quoted') %}crm-pill-blue{% else %}adm-pill-warn{% endif %}">
+              <span class="adm-dot"></span>{{ lead.status|replace('_', ' ')|title }}
+            </span>
+          </td>
+          <td>
+            {% if lead.next_follow_up_at %}
+              <div class="font-mono" style="font-size:0.74rem;">{{ lead.next_follow_up_at|app_dt }}</div>
+              {% if lead.follow_up_note %}<div class="crm-table-sub text-truncate" style="max-width:150px;">{{ lead.follow_up_note }}</div>{% endif %}
+            {% else %}
+              <span style="font-size:0.75rem;color:var(--adm-text-subtle);">Not scheduled</span>
+            {% endif %}
+          </td>
+          <td>
+            <div style="font-size:0.78rem;">{{ lead.assigned_to.email if lead.assigned_to else 'Unassigned' }}</div>
+            <div class="crm-table-sub font-mono">{{ lead.updated_at|app_dt }}</div>
+          </td>
+          <td class="text-end text-nowrap">
+            <div class="d-inline-flex gap-1">
+              <a href="/leads/{{ lead.id }}" class="adm-btn adm-btn-sm" title="Open Lead 360">Open</a>
+              <a href="/surveys?lead_id={{ lead.id }}" class="adm-icon-btn" style="height:27px;min-width:27px;" title="Schedule Survey"><i class="bi bi-geo-alt"></i></a>
+              <a href="/quotations/new?lead_id={{ lead.id }}" class="adm-icon-btn" style="height:27px;min-width:27px;" title="Draft Quotation"><i class="bi bi-file-earmark-plus"></i></a>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="9" class="text-center py-5" style="color:var(--adm-text-muted);">
+            No leads match your current filter.
+            {% if can_create %}<a href="/leads/new" class="ms-1 fw-semibold">Create your first lead</a>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pagination is defined and pagination.pages > 1 %}
+  <div class="adm-panel-head border-top border-bottom-0">
+    <span style="font-size:0.76rem;color:var(--adm-text-muted);">Showing {{ leads|length }} of {{ pagination.total }} (Page {{ pagination.page }} of {{ pagination.pages }})</span>
+    <div class="d-flex gap-1">
+      {% if pagination.has_prev %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page - 1 }}&q={{ query }}&status={{ status_filter }}&segment={{ segment_filter }}&source={{ source_filter }}">Previous</a>{% endif %}
+      {% if pagination.has_next %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page + 1 }}&q={{ query }}&status={{ status_filter }}&segment={{ segment_filter }}&source={{ source_filter }}">Next</a>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+{% if can_create %}
+<!-- Quick Add Lead Slide-Over Drawer -->
+<aside id="quickLeadDrawer" class="adm-drawer adm-drawer-lg">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 class="adm-panel-title">Quick Capture Lead</h3>
+      <p class="adm-section-desc">Capture core inquiry details or <a href="/leads/new">open the full form</a>.</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="quickLeadDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" action="/leads/new" class="d-flex flex-column flex-grow-1 overflow-hidden">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <div class="adm-drawer-body">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="crm-field-label">Customer Name <span class="crm-req">*</span></label>
+          <input type="text" name="customer_name" class="adm-input" placeholder="Full name or contact person" required />
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Phone Number <span class="crm-req">*</span></label>
+          <input type="text" name="phone" class="adm-input font-mono" placeholder="10-digit mobile" required />
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Email Address</label>
+          <input type="email" name="email" class="adm-input" placeholder="name@example.com" />
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Customer Type</label>
+          <select name="customer_type" class="adm-select">
+            {% for v, l in customer_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Solar Segment</label>
+          <select name="requirement_type" class="adm-select">
+            {% for v, l in requirement_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Lead Source</label>
+          <select name="lead_source" class="adm-select">
+            {% for v, l in lead_sources %}<option value="{{ v }}">{{ l }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">Monthly Bill (INR)</label>
+          <input type="number" step="0.01" name="monthly_bill_inr" class="adm-input font-mono" placeholder="4500" />
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">Expected kW</label>
+          <input type="number" step="0.5" name="expected_capacity_kw" class="adm-input font-mono" placeholder="5.0" />
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">City</label>
+          <input type="text" name="city" class="adm-input" placeholder="Pune" />
+        </div>
+        {% if can_assign %}
+        <div class="col-md-6">
+          <label class="crm-field-label">Assign Owner</label>
+          <select name="assigned_to_id" class="adm-select">
+            <option value="">-- Unassigned --</option>
+            {% for u in company_users %}<option value="{{ u.id }}">{{ u.email }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Marketing Campaign</label>
+          <select name="campaign_id" class="adm-select">
+            <option value="">-- None --</option>
+            {% for c in campaigns %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        <div class="col-12">
+          <label class="crm-field-label">Discovery Notes</label>
+          <textarea name="notes" rows="2" class="adm-textarea" placeholder="Roof details, preferred call window, or electricity tariff notes..."></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="adm-drawer-foot">
+      <button type="button" class="adm-btn" data-adm-drawer-close="quickLeadDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary"><i class="bi bi-check2"></i>Save Lead</button>
+    </div>
+  </form>
+</aside>
+{% endif %}
 {% endblock %}

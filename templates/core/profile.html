@@ -1,107 +1,207 @@
-{% extends "layouts/workspace_shell.html" %}
+{% extends "layouts/admin_shell.html" %}
+{% block main_width_class %}adm-main-narrow{% endblock %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Manage personal identity, password credentials, two-factor authentication, and active device sessions.</p>
+{% endblock %}
+
 {% block content %}
 {% if verify_link %}
-  <div class="alert alert-info py-2"><strong>Verification Link:</strong> <a href="{{ verify_link }}">{{ verify_link }}</a></div>
-{% endif %}
-<div class="row g-3">
-  <div class="col-lg-6">
-    <div class="card shadow-sm"><div class="card-header bg-white d-flex justify-content-between"><span class="fw-semibold">Profile Details</span>{% if current_user.email_verified_at %}<span class="badge text-bg-success">Verified</span>{% else %}<span class="badge text-bg-warning">Unverified</span>{% endif %}</div><div class="card-body">
-      <form method="post">
-        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="update_profile" />
-        <div class="mb-2"><label class="form-label small">Email</label><input type="email" value="{{ current_user.email }}" class="form-control form-control-sm" disabled /></div>
-        <div class="mb-2"><label class="form-label small">Full Name</label><input type="text" name="full_name" value="{{ profile.full_name if profile and profile.full_name else '' }}" class="form-control form-control-sm" /></div>
-        <div class="mb-2"><label class="form-label small">Phone</label><input type="text" name="phone" value="{{ profile.phone if profile and profile.phone else '' }}" class="form-control form-control-sm" /></div>
-        <div class="mb-3"><label class="form-label small">Avatar URL (HTTPS)</label><input type="url" name="avatar_url" value="{{ profile.avatar_url if profile and profile.avatar_url else '' }}" class="form-control form-control-sm" /></div>
-        <button type="submit" class="btn btn-primary btn-sm">Save Profile</button>
-      </form>
-      {% if not current_user.email_verified_at %}
-        <form method="post" class="mt-2">
-          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="request_verification" />
-          <button type="submit" class="btn btn-outline-secondary btn-sm">Generate Verification Link</button>
-        </form>
-      {% endif %}
-    </div></div>
-  </div>
-  <div class="col-lg-6">
-    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Change Password</div><div class="card-body">
-      <form method="post">
-        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="change_password" />
-        <div class="mb-2"><label class="form-label small">Current Password</label><input type="password" name="current_password" class="form-control form-control-sm" required /></div>
-        <div class="mb-3"><label class="form-label small">New Password (min 8 chars)</label><input type="password" name="new_password" minlength="8" class="form-control form-control-sm" required /></div>
-        <button type="submit" class="btn btn-outline-primary btn-sm">Update Password</button>
-      </form>
-    </div></div>
-
-    <div class="card shadow-sm"><div class="card-header bg-white d-flex justify-content-between align-items-center"><span class="fw-semibold">Two-Factor Authentication (TOTP)</span>{% if current_user.totp_enabled %}<span class="badge text-bg-success">Enabled</span>{% else %}<span class="badge text-bg-secondary">Off</span>{% endif %}</div><div class="card-body">
-      {% if current_user.totp_enabled %}
-        <p class="small text-muted mb-2">Authenticator 2FA is active on your account.</p>
-        <form method="post" class="row g-2 align-items-end">
-          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="disable_2fa" />
-          <div class="col-sm-7"><label class="form-label small">Confirm Password</label><input type="password" name="confirm_password" class="form-control form-control-sm" required /></div>
-          <div class="col-sm-5"><button type="submit" class="btn btn-outline-danger btn-sm w-100">Disable 2FA</button></div>
-        </form>
-      {% elif pending_totp_secret %}
-        <div class="d-flex gap-3 align-items-center mb-3 flex-wrap">
-          {% if totp_qr_data_url %}<img src="{{ totp_qr_data_url }}" alt="TOTP QR" style="width:128px;height:128px;" class="border rounded" />{% endif %}
-          <div class="small">
-            <div class="text-muted">Secret Key (manual entry):</div>
-            <code class="fw-bold">{{ pending_totp_secret }}</code>
-          </div>
-        </div>
-        <form method="post" class="row g-2 align-items-end">
-          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="confirm_2fa" />
-          <input type="hidden" name="totp_secret" value="{{ pending_totp_secret }}" />
-          <div class="col-sm-7"><label class="form-label small">Enter 6-Digit Code</label><input type="text" name="totp_code" maxlength="6" class="form-control form-control-sm" required /></div>
-          <div class="col-sm-5"><button type="submit" class="btn btn-success btn-sm w-100">Verify &amp; Enable</button></div>
-        </form>
-      {% else %}
-        <p class="small text-muted mb-2">Protect your Solar OS workspace with Google Authenticator / Authy TOTP.</p>
-        <form method="post">
-          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="start_2fa" />
-          <button type="submit" class="btn btn-primary btn-sm">Setup 2FA Authenticator</button>
-        </form>
-      {% endif %}
-    </div></div>
+<div class="adm-panel mb-4" style="border-color: var(--adm-info);">
+  <div class="adm-panel-body d-flex align-items-center justify-content-between flex-wrap gap-2 py-2 small">
+    <span><span class="adm-pill adm-pill-info me-2"><span class="adm-dot"></span>Verification Link</span><a href="{{ verify_link }}" class="font-mono">{{ verify_link }}</a></span>
   </div>
 </div>
+{% endif %}
 
-<div class="card shadow-sm mt-3">
-  <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-    <span class="fw-semibold">Active Sessions</span>
+<!-- Section 1: Personal Profile -->
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+  <input type="hidden" name="action" value="update_profile" />
+  <section class="adm-section">
+    <div class="adm-section-head">
+      <div>
+        <h2 class="adm-section-title">Personal Profile</h2>
+        <p class="adm-section-desc">Account identity and email verification state.</p>
+      </div>
+      {% if current_user.email_verified_at %}
+        <span class="adm-pill adm-pill-success"><span class="adm-dot"></span>Verified</span>
+      {% else %}
+        <span class="adm-pill adm-pill-warn"><span class="adm-dot"></span>Unverified</span>
+      {% endif %}
+    </div>
+
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Work Email</div>
+      <div><input type="email" value="{{ current_user.email }}" class="adm-input font-mono" disabled /></div>
+    </div>
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Full Name</div>
+      <div><input type="text" name="full_name" value="{{ profile.full_name if profile and profile.full_name else '' }}" class="adm-input" /></div>
+    </div>
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Phone Number</div>
+      <div><input type="text" name="phone" value="{{ profile.phone if profile and profile.phone else '' }}" class="adm-input" /></div>
+    </div>
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Avatar URL (HTTPS)</div>
+      <div><input type="url" name="avatar_url" value="{{ profile.avatar_url if profile and profile.avatar_url else '' }}" class="adm-input font-mono" /></div>
+    </div>
+
+    <div class="adm-section-foot justify-content-between">
+      <div>
+        {% if not current_user.email_verified_at %}
+        <button type="submit" form="verifyEmailForm" class="adm-btn">Generate Verification Link</button>
+        {% endif %}
+      </div>
+      <button type="submit" class="adm-btn adm-btn-primary">Save Profile</button>
+    </div>
+  </section>
+</form>
+
+{% if not current_user.email_verified_at %}
+<form method="post" id="verifyEmailForm" class="d-none">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+  <input type="hidden" name="action" value="request_verification" />
+</form>
+{% endif %}
+
+<!-- Section 2: Password -->
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+  <input type="hidden" name="action" value="change_password" />
+  <section class="adm-section">
+    <div class="adm-section-head">
+      <div>
+        <h2 class="adm-section-title">Password &amp; Credentials</h2>
+        <p class="adm-section-desc">Use a strong password of at least 8 characters.</p>
+      </div>
+    </div>
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Current Password</div>
+      <div><input type="password" name="current_password" class="adm-input" required /></div>
+    </div>
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">New Password</div>
+      <div><input type="password" name="new_password" minlength="8" class="adm-input" required /></div>
+    </div>
+    <div class="adm-section-foot">
+      <button type="submit" class="adm-btn">Update Password</button>
+    </div>
+  </section>
+</form>
+
+<!-- Section 3: Two-Factor Authentication -->
+<section class="adm-section">
+  <div class="adm-section-head">
+    <div>
+      <h2 class="adm-section-title">Two-Factor Authentication (TOTP)</h2>
+      <p class="adm-section-desc">Protect your account with Google Authenticator or Authy 6-digit codes.</p>
+    </div>
+    {% if current_user.totp_enabled %}
+      <span class="adm-pill adm-pill-success"><span class="adm-dot"></span>Enabled</span>
+    {% else %}
+      <span class="adm-pill"><span class="adm-dot"></span>Off</span>
+    {% endif %}
+  </div>
+
+  <div class="adm-prop-row">
+    <div class="adm-prop-label">Authenticator App</div>
+    <div>
+      {% if current_user.totp_enabled %}
+      <form method="post" class="d-flex gap-2 align-items-center flex-wrap">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+        <input type="hidden" name="action" value="disable_2fa" />
+        <input type="password" name="confirm_password" class="adm-input" style="max-width: 240px;" placeholder="Confirm password to disable" required />
+        <button type="submit" class="adm-btn adm-btn-danger">Disable 2FA</button>
+      </form>
+      {% elif pending_totp_secret %}
+      <div class="d-flex gap-3 align-items-center mb-3 flex-wrap">
+        {% if totp_qr_data_url %}
+        <img src="{{ totp_qr_data_url }}" alt="TOTP QR" style="width:120px;height:120px;background:#ffffff;padding:4px;" class="border rounded" />
+        {% endif %}
+        <div class="small">
+          <div style="color:var(--adm-text-muted);">Manual Secret Key:</div>
+          <code class="fw-bold font-mono">{{ pending_totp_secret }}</code>
+        </div>
+      </div>
+      <form method="post" class="d-flex gap-2 align-items-center flex-wrap">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+        <input type="hidden" name="action" value="confirm_2fa" />
+        <input type="hidden" name="totp_secret" value="{{ pending_totp_secret }}" />
+        <input type="text" name="totp_code" maxlength="6" class="adm-input font-mono" style="max-width: 160px;" placeholder="6-Digit Code" required />
+        <button type="submit" class="adm-btn adm-btn-primary">Verify &amp; Enable</button>
+      </form>
+      {% else %}
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+        <input type="hidden" name="action" value="start_2fa" />
+        <button type="submit" class="adm-btn adm-btn-primary">Setup 2FA Authenticator</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<!-- Section 4: Active Sessions -->
+<section class="adm-section">
+  <div class="adm-section-head flex-wrap">
+    <div>
+      <h2 class="adm-section-title">Active Sessions</h2>
+      <p class="adm-section-desc">Devices currently authenticated with your account.</p>
+    </div>
     <div class="d-flex gap-2">
       <form method="post">
-        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="revoke_other_sessions" />
-        <button type="submit" class="btn btn-outline-secondary btn-sm">Sign out other devices</button>
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+        <input type="hidden" name="action" value="revoke_other_sessions" />
+        <button type="submit" class="adm-btn adm-btn-sm">Sign out other devices</button>
       </form>
       <form method="post">
-        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="revoke_all_sessions" />
-        <button type="submit" class="btn btn-outline-danger btn-sm">Sign out all devices</button>
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+        <input type="hidden" name="action" value="revoke_all_sessions" />
+        <button type="submit" class="adm-btn adm-btn-sm adm-btn-danger">Sign out all devices</button>
       </form>
     </div>
   </div>
-  <div class="table-responsive"><table class="table table-sm mb-0 align-middle">
-    <thead class="table-light"><tr><th>Session</th><th>IP Address</th><th>User Agent</th><th>Started</th><th></th></tr></thead>
-    <tbody>
-      {% for s in active_sessions %}
-      <tr>
-        <td class="small">{{ s.id|string|truncate(12, True, '') }}{% if (s.id|string) == current_session_id %} <span class="badge text-bg-primary">Current</span>{% endif %}</td>
-        <td class="small">{{ s.ip_address or '—' }}</td>
-        <td class="small text-muted text-truncate" style="max-width:340px;">{{ s.user_agent or 'Browser / API' }}</td>
-        <td class="small">{{ s.created_at.strftime('%Y-%m-%d %H:%M') if s.created_at else '' }}</td>
-        <td class="text-end">
-          {% if (s.id|string) != current_session_id %}
-          <form method="post" class="d-inline">
-            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="revoke_session" />
-            <input type="hidden" name="session_id" value="{{ s.id }}" />
-            <button type="submit" class="btn btn-outline-danger btn-sm">Revoke</button>
-          </form>
-          {% endif %}
-        </td>
-      </tr>
-      {% else %}
-      <tr><td colspan="5" class="text-center text-muted small py-3">No tracked sessions yet.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table></div>
-</div>
+
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Session</th>
+          <th>IP Address</th>
+          <th>Client</th>
+          <th>Started</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in active_sessions %}
+        <tr>
+          <td class="font-mono" style="font-size:0.76rem;">
+            {{ s.id|string|truncate(12, True, '') }}
+            {% if (s.id|string) == current_session_id %}
+              <span class="adm-pill adm-pill-success ms-1" style="font-size:0.65rem;"><span class="adm-dot"></span>Current</span>
+            {% endif %}
+          </td>
+          <td class="font-mono" style="font-size:0.76rem;">{{ s.ip_address or '-' }}</td>
+          <td class="text-truncate" style="max-width:300px;font-size:0.76rem;color:var(--adm-text-muted);">{{ s.user_agent or 'Browser / API' }}</td>
+          <td class="font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ s.created_at.strftime('%Y-%m-%d %H:%M') if s.created_at else '' }}</td>
+          <td class="text-end">
+            {% if (s.id|string) != current_session_id %}
+            <form method="post" class="d-inline">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="revoke_session" />
+              <input type="hidden" name="session_id" value="{{ s.id }}" />
+              <button type="submit" class="adm-btn adm-btn-sm adm-btn-danger">Revoke</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center py-4" style="color:var(--adm-text-muted);">No tracked sessions yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
 {% endblock %}

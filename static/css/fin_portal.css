@@ -1,0 +1,136 @@
+/* SwaffyOS Finance & Accounting Portal — Minimal Precision Extension (Obsidian & Chalk) */
+.fin-shell {
+  --fin-accent: #0ea5e9;
+  --fin-positive: #16a34a;
+  --fin-negative: #dc2626;
+  --fin-amber: #d97706;
+}
+
+.fin-amt {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fin-jump-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-surface);
+  color: var(--adm-text);
+  text-decoration: none;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.fin-jump-card:hover {
+  border-color: var(--fin-accent, #0ea5e9);
+  background: var(--adm-hover);
+  color: var(--adm-text);
+}
+
+.fin-jump-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--fin-accent, #0ea5e9) 12%, transparent);
+  color: var(--fin-accent, #0ea5e9);
+  font-size: 0.95rem;
+  flex-shrink: 0;
+}
+
+.fin-aging-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 991.98px) {
+  .fin-aging-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.fin-aging-card {
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-surface);
+  text-decoration: none;
+  color: var(--adm-text);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  transition: border-color 0.14s ease;
+}
+
+.fin-aging-card:hover,
+.fin-aging-card.active {
+  border-color: var(--fin-accent, #0ea5e9);
+  color: var(--adm-text);
+}
+
+.fin-aging-bar {
+  height: 4px;
+  border-radius: 99px;
+  background: var(--adm-inset);
+  overflow: hidden;
+  margin-top: 0.35rem;
+}
+
+.fin-aging-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+}
+
+.fin-stmt-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.48rem 0.9rem;
+  border-bottom: 1px solid var(--adm-border);
+  font-size: 0.81rem;
+}
+
+.fin-stmt-row:last-child {
+  border-bottom: 0;
+}
+
+.fin-stmt-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.65rem 0.9rem;
+  background: var(--adm-inset);
+  border-top: 1px solid var(--adm-border);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+/* Invoice Studio Obsidian Integration (preserve crisp white A4 sheet for WYSIWYG print) */
+.fin-shell .studio-preview-pane {
+  position: sticky;
+  top: 66px;
+}
+
+.fin-shell .a4-paper-viewport {
+  background: var(--adm-inset);
+  border: 1px solid var(--adm-border);
+  border-radius: 8px;
+  padding: 0.85rem;
+  overflow: auto;
+  max-height: calc(100vh - 140px);
+}
+
+.fin-shell #studioA4Preview.a4-paper-sheet {
+  background: #ffffff;
+  color: #111827;
+  transform-origin: top left;
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.14);
+}

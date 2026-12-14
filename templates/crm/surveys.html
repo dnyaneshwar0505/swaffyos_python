@@ -1,98 +1,354 @@
-{% extends "layouts/workspace_shell.html" %}
+{% extends "layouts/crm_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Technical rooftop feasibility, shading evaluation, DISCOM sanction data, and attachment logs.</p>
+{% endblock %}
+{% block page_actions %}
+{% if can_submit %}
+<button type="button" class="adm-btn adm-btn-primary" data-adm-drawer-open="newSurveyDrawer">
+  <i class="bi bi-plus-lg"></i>Schedule / Log Survey
+</button>
+{% endif %}
+{% endblock %}
+
 {% block content %}
-<div class="row g-3">
-  {% if can_submit %}
-  <div class="col-lg-5">
-    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Schedule / Log Site Survey</div><div class="card-body">
-      <form method="post" class="row g-2">
-        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
-        <input type="hidden" name="action" value="save_survey" />
-        <div class="col-12"><label class="form-label small">Lead</label><select name="lead_id" class="form-select form-select-sm" required>{% for l in leads %}<option value="{{ l.id }}" {% if preselected_lead_id == (l.id|string) %}selected{% endif %}>{{ l.customer_name }} ({{ l.phone }})</option>{% endfor %}</select></div>
-        <div class="col-md-6"><label class="form-label small">Status</label><select name="status" class="form-select form-select-sm">{% for v, l in survey_statuses %}{% if v != 'approved' or can_approve %}<option value="{{ v }}">{{ l }}</option>{% endif %}{% endfor %}</select></div>
-        <div class="col-md-6"><label class="form-label small">Surveyor</label><select name="surveyor_id" class="form-select form-select-sm"><option value="">— Unassigned —</option>{% for u in company_users %}<option value="{{ u.id }}">{{ u.email }}</option>{% endfor %}</select></div>
-        <div class="col-md-6"><label class="form-label small">Scheduled Date/Time</label><input type="datetime-local" name="scheduled_at" class="form-control form-control-sm" /></div>
-        <div class="col-md-6"><label class="form-label small">Roof Type</label><select name="roof_type" class="form-select form-select-sm">{% for v, l in roof_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
-        <div class="col-md-6"><label class="form-label small">Shading</label><select name="shading_assessment" class="form-select form-select-sm">{% for v, l in shading_options %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
-        <div class="col-md-6"><label class="form-label small">Connection</label><select name="connection_type" class="form-select form-select-sm">{% for v, l in connection_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
-        <div class="col-md-6"><label class="form-label small">Shadow-Free (sqft)</label><input type="number" step="0.01" name="shadow_free_area_sqft" class="form-control form-control-sm" /></div>
-        <div class="col-md-6"><label class="form-label small">Sanctioned Load (kW)</label><input type="number" step="0.01" name="sanctioned_load_kw" class="form-control form-control-sm" /></div>
-        <div class="col-md-6"><label class="form-label small">Recommended (kW)</label><input type="number" step="0.01" name="recommended_capacity_kw" class="form-control form-control-sm" /></div>
-        <div class="col-md-6"><label class="form-label small">DISCOM</label><input type="text" name="discom_name" class="form-control form-control-sm" /></div>
-        <div class="col-12"><label class="form-label small">Consumer Number</label><input type="text" name="consumer_number" class="form-control form-control-sm" /></div>
-        <div class="col-12"><label class="form-label small">Notes</label><textarea name="notes" rows="2" class="form-control form-control-sm"></textarea></div>
-        <div class="col-12"><button type="submit" class="btn btn-primary btn-sm">Save Survey</button></div>
-      </form>
-    </div></div>
+{% set counts = namespace(sched=0, comp=0, appr=0) %}
+{% for s in surveys %}
+  {% if s.status in ('scheduled', 'in_progress') %}{% set counts.sched = counts.sched + 1 %}{% endif %}
+  {% if s.status == 'completed' %}{% set counts.comp = counts.comp + 1 %}{% endif %}
+  {% if s.status == 'approved' %}{% set counts.appr = counts.appr + 1 %}{% endif %}
+{% endfor %}
+
+<!-- 4-Column Metric Strip -->
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Site Surveys</div>
+    <div class="adm-metric-value">{{ surveys|length }}</div>
+    <div class="adm-metric-meta">Recent workspace site evaluations</div>
   </div>
-  {% endif %}
-  <div class="col-lg-7">
-    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Surveys ({{ surveys|length }})</div><div class="list-group list-group-flush">
-      {% for s in surveys %}
-        <div class="list-group-item">
-          <div class="d-flex justify-content-between align-items-start gap-2">
-            <div>
-              <strong><a href="/leads/{{ s.lead_id }}" class="text-decoration-none">{{ s.lead.customer_name }}</a></strong>
-              <span class="badge text-bg-light border ms-1">{{ s.status }}</span>
-              <div class="small text-muted mt-1">
-                Roof: {{ s.roof_type }} | Shading: {{ s.shading_assessment }} | Conn: {{ s.connection_type }}
-                {% if s.recommended_capacity_kw %} | Rec: {{ s.recommended_capacity_kw }} kW{% endif %}
-                {% if s.discom_name %} | DISCOM: {{ s.discom_name }}{% endif %}
-                {% if s.consumer_number %} | Consumer #: {{ s.consumer_number }}{% endif %}
-              </div>
-              {% if s.scheduled_at %}<div class="small text-muted">Scheduled: {{ s.scheduled_at.strftime('%Y-%m-%d %H:%M') }}</div>{% endif %}
-              {% if s.notes %}<div class="small mt-1">{{ s.notes }}</div>{% endif %}
-            </div>
-            <div class="d-flex flex-column gap-1 align-items-end">
-              <a href="/quotations/new?survey_id={{ s.id }}" class="btn btn-outline-primary btn-sm py-0">+ Quote</a>
-              {% if can_approve and s.status != 'approved' %}
-                <form method="post"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="approve_survey" /><input type="hidden" name="survey_id" value="{{ s.id }}" /><button class="btn btn-success btn-sm py-0">Approve</button></form>
-              {% endif %}
-            </div>
-          </div>
-
-          {% if s.attachments %}
-            <div class="mt-2 small">
-              <span class="fw-semibold">Attachments ({{ s.attachments|length }}):</span>
-              {% for att in s.attachments %}
-                <div><span class="badge text-bg-light border">{{ att.attachment_kind }}</span> <a href="{{ att.file_url }}" target="_blank" rel="noopener">{{ att.title }}</a>{% if att.notes %} — {{ att.notes }}{% endif %}</div>
-              {% endfor %}
-            </div>
-          {% endif %}
-
-          {% if can_submit %}
-            <div class="mt-2 d-flex gap-3">
-              <button class="btn btn-link btn-sm p-0 text-decoration-none" type="button" data-bs-toggle="collapse" data-bs-target="#editSurvey-{{ s.id }}">Edit Survey</button>
-              <button class="btn btn-link btn-sm p-0 text-decoration-none" type="button" data-bs-toggle="collapse" data-bs-target="#addAtt-{{ s.id }}">+ Add Attachment</button>
-            </div>
-            <div class="collapse mt-2" id="editSurvey-{{ s.id }}">
-              <form method="post" class="row g-2 border rounded p-2 bg-light">
-                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="update_survey" /><input type="hidden" name="survey_id" value="{{ s.id }}" />
-                <div class="col-md-4"><label class="form-label small mb-0">Status</label><select name="status" class="form-select form-select-sm">{% for v, l in survey_statuses %}{% if v != 'approved' or can_approve or s.status == 'approved' %}<option value="{{ v }}" {% if s.status == v %}selected{% endif %}>{{ l }}</option>{% endif %}{% endfor %}</select></div>
-                <div class="col-md-4"><label class="form-label small mb-0">Surveyor</label><select name="surveyor_id" class="form-select form-select-sm"><option value="">— Unassigned —</option>{% for u in company_users %}<option value="{{ u.id }}" {% if s.surveyor_id == u.id %}selected{% endif %}>{{ u.email }}</option>{% endfor %}</select></div>
-                <div class="col-md-4"><label class="form-label small mb-0">Roof Type</label><select name="roof_type" class="form-select form-select-sm">{% for v, l in roof_types %}<option value="{{ v }}" {% if s.roof_type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-                <div class="col-md-4"><label class="form-label small mb-0">Rec kW</label><input type="number" step="0.01" name="recommended_capacity_kw" value="{{ s.recommended_capacity_kw or '' }}" class="form-control form-control-sm" /></div>
-                <div class="col-md-4"><label class="form-label small mb-0">Shadow-Free (sqft)</label><input type="number" step="0.01" name="shadow_free_area_sqft" value="{{ s.shadow_free_area_sqft or '' }}" class="form-control form-control-sm" /></div>
-                <div class="col-md-4"><label class="form-label small mb-0">Consumer #</label><input type="text" name="consumer_number" value="{{ s.consumer_number }}" class="form-control form-control-sm" /></div>
-                <div class="col-12"><label class="form-label small mb-0">Notes</label><textarea name="notes" rows="2" class="form-control form-control-sm">{{ s.notes }}</textarea></div>
-                <div class="col-12"><button type="submit" class="btn btn-primary btn-sm">Update Survey</button></div>
-              </form>
-            </div>
-            <div class="collapse mt-2" id="addAtt-{{ s.id }}">
-              <form method="post" class="row g-2 border rounded p-2 bg-light">
-                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="add_attachment" /><input type="hidden" name="survey_id" value="{{ s.id }}" />
-                <div class="col-md-4"><select name="attachment_kind" class="form-select form-select-sm">{% for v, l in attachment_kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
-                <div class="col-md-4"><input type="text" name="title" placeholder="Title" class="form-control form-control-sm" required /></div>
-                <div class="col-md-4"><input type="url" name="file_url" placeholder="https://..." class="form-control form-control-sm" required /></div>
-                <div class="col-md-9"><input type="text" name="notes" placeholder="Notes (optional)" class="form-control form-control-sm" /></div>
-                <div class="col-md-3"><button type="submit" class="btn btn-outline-secondary btn-sm w-100">Upload Link</button></div>
-              </form>
-            </div>
-          {% endif %}
-        </div>
-      {% else %}
-        <div class="p-3 text-muted small">No site surveys found.</div>
-      {% endfor %}
-    </div></div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Scheduled / Active</div>
+    <div class="adm-metric-value text-warning">{{ counts.sched }}</div>
+    <div class="adm-metric-meta">Pending field inspection</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Awaiting Approval</div>
+    <div class="adm-metric-value" style="color:var(--crm-accent, #3b82f6);">{{ counts.comp }}</div>
+    <div class="adm-metric-meta">Completed field reports</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Approved &amp; Quote-Ready</div>
+    <div class="adm-metric-value text-success">{{ counts.appr }}</div>
+    <div class="adm-metric-meta">Cleared for formal quotation</div>
   </div>
 </div>
+
+<!-- Full-Width Site Surveys Table -->
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <h2 class="adm-panel-title">Site Surveys Directory ({{ surveys|length }})</h2>
+    <span class="font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">Latest 50 surveys</span>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Lead / Prospect</th>
+          <th>Scheduled &amp; Surveyor</th>
+          <th>Roof &amp; Shading</th>
+          <th>Area &amp; Grid</th>
+          <th class="text-end">Rec. kW</th>
+          <th>DISCOM &amp; Consumer #</th>
+          <th>Attachments</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in surveys %}
+        <tr>
+          <td>
+            <a href="/leads/{{ s.lead_id }}" class="crm-link">{{ s.lead.customer_name }}</a>
+            <div class="crm-table-sub font-mono">{{ s.lead.phone }}{% if s.lead.city %} &bull; {{ s.lead.city }}{% endif %}</div>
+            {% if s.notes %}<div class="crm-table-sub text-truncate" style="max-width:200px;" title="{{ s.notes }}">{{ s.notes }}</div>{% endif %}
+          </td>
+          <td>
+            <div class="font-mono" style="font-size:0.75rem;">{{ s.scheduled_at|app_dt if s.scheduled_at else 'Unscheduled' }}</div>
+            <div class="crm-table-sub">{{ s.surveyor.email if s.surveyor else 'Unassigned' }}</div>
+          </td>
+          <td>
+            <div style="font-size:0.79rem;font-weight:500;">{{ s.roof_type|replace('_',' ')|title }}</div>
+            <div class="crm-table-sub">{{ s.shading_assessment|title }} shading</div>
+          </td>
+          <td class="font-mono" style="font-size:0.75rem;">
+            <div>{% if s.shadow_free_area_sqft %}{{ s.shadow_free_area_sqft }} sqft{% else %}-{% endif %}</div>
+            <div class="crm-table-sub">{{ s.connection_type|replace('_',' ')|upper }}{% if s.sanctioned_load_kw %} &bull; {{ s.sanctioned_load_kw }} kW{% endif %}</div>
+          </td>
+          <td class="text-end font-mono fw-semibold">
+            {% if s.recommended_capacity_kw %}{{ s.recommended_capacity_kw }} kW{% else %}-{% endif %}
+          </td>
+          <td>
+            <div style="font-size:0.78rem;">{{ s.discom_name or '-' }}</div>
+            <div class="crm-table-sub font-mono">{{ s.consumer_number or '-' }}</div>
+          </td>
+          <td>
+            {% if s.attachments %}
+              <div class="d-flex flex-column gap-1">
+                {% for att in s.attachments[:2] %}
+                <a href="{{ att.file_url }}" target="_blank" rel="noopener" class="adm-pill text-decoration-none" style="font-size:0.68rem;">
+                  <i class="bi bi-paperclip"></i>{{ att.title|truncate(18) }}
+                </a>
+                {% endfor %}
+                {% if s.attachments|length > 2 %}<span class="crm-table-sub">+{{ s.attachments|length - 2 }} more</span>{% endif %}
+              </div>
+            {% else %}
+              <span style="font-size:0.75rem;color:var(--adm-text-subtle);">None</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="adm-pill {% if s.status == 'approved' %}adm-pill-success{% elif s.status == 'cancelled' %}adm-pill-danger{% elif s.status == 'completed' %}crm-pill-blue{% else %}adm-pill-warn{% endif %}">
+              <span class="adm-dot"></span>{{ s.status|replace('_',' ')|title }}
+            </span>
+          </td>
+          <td class="text-end text-nowrap">
+            <div class="d-inline-flex gap-1">
+              <a href="/quotations/new?survey_id={{ s.id }}" class="adm-btn adm-btn-sm">+ Quote</a>
+              {% if can_approve and s.status != 'approved' %}
+              <form method="post" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                <input type="hidden" name="action" value="approve_survey" />
+                <input type="hidden" name="survey_id" value="{{ s.id }}" />
+                <button type="submit" class="adm-btn adm-btn-sm" style="color:var(--adm-success);border-color:color-mix(in srgb, var(--adm-success) 35%, var(--adm-border));">Approve</button>
+              </form>
+              {% endif %}
+              {% if can_submit %}
+              <button type="button" class="adm-icon-btn" style="height:27px;min-width:27px;" title="Edit Survey"
+                data-survey-edit='{{ {
+                  "id": s.id|string,
+                  "customer_name": s.lead.customer_name,
+                  "status": s.status,
+                  "surveyor_id": (s.surveyor_id|string if s.surveyor_id else ""),
+                  "roof_type": s.roof_type,
+                  "shading_assessment": s.shading_assessment,
+                  "connection_type": s.connection_type,
+                  "recommended_capacity_kw": (s.recommended_capacity_kw|string if s.recommended_capacity_kw is not none else ""),
+                  "shadow_free_area_sqft": (s.shadow_free_area_sqft|string if s.shadow_free_area_sqft is not none else ""),
+                  "sanctioned_load_kw": (s.sanctioned_load_kw|string if s.sanctioned_load_kw is not none else ""),
+                  "discom_name": s.discom_name or "",
+                  "consumer_number": s.consumer_number or "",
+                  "notes": s.notes or ""
+                }|tojson }}'>
+                <i class="bi bi-pencil"></i>
+              </button>
+              <button type="button" class="adm-icon-btn" style="height:27px;min-width:27px;" title="Add Attachment"
+                data-survey-attach="{{ s.id }}" data-survey-customer="{{ s.lead.customer_name }}">
+                <i class="bi bi-paperclip"></i>
+              </button>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="text-center py-5" style="color:var(--adm-text-muted);">No site surveys scheduled or logged yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_submit %}
+<!-- Drawer 1: Schedule / Log New Survey -->
+<aside id="newSurveyDrawer" class="adm-drawer adm-drawer-lg {% if preselected_lead_id %}open{% endif %}">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 class="adm-panel-title">Schedule / Log Site Survey</h3>
+      <p class="adm-section-desc">Capture technical feasibility metrics for quotation sizing.</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="newSurveyDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="d-flex flex-column flex-grow-1 overflow-hidden">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="save_survey" />
+    <div class="adm-drawer-body">
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="crm-field-label">Lead / Prospect <span class="crm-req">*</span></label>
+          <select name="lead_id" class="adm-select" required>
+            {% for l in leads %}<option value="{{ l.id }}" {% if preselected_lead_id == (l.id|string) %}selected{% endif %}>{{ l.customer_name }} ({{ l.phone }})</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Survey Status</label>
+          <select name="status" class="adm-select">
+            {% for v, l in survey_statuses %}{% if v != 'approved' or can_approve %}<option value="{{ v }}">{{ l }}</option>{% endif %}{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Assigned Surveyor</label>
+          <select name="surveyor_id" class="adm-select">
+            <option value="">-- Unassigned --</option>
+            {% for u in company_users %}<option value="{{ u.id }}">{{ u.email }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Scheduled Date &amp; Time</label>
+          <input type="datetime-local" name="scheduled_at" class="adm-input" />
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Roof Type</label>
+          <select name="roof_type" class="adm-select">{% for v, l in roof_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Shading Assessment</label>
+          <select name="shading_assessment" class="adm-select">{% for v, l in shading_options %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Grid Connection Type</label>
+          <select name="connection_type" class="adm-select">{% for v, l in connection_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">Shadow-Free Area (sqft)</label>
+          <input type="number" step="0.01" name="shadow_free_area_sqft" class="adm-input font-mono" placeholder="450" />
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">Sanctioned Load (kW)</label>
+          <input type="number" step="0.01" name="sanctioned_load_kw" class="adm-input font-mono" placeholder="5.0" />
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">Recommended kW</label>
+          <input type="number" step="0.01" name="recommended_capacity_kw" class="adm-input font-mono" placeholder="5.0" />
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">DISCOM Utility</label>
+          <input type="text" name="discom_name" class="adm-input" placeholder="e.g. MSEDCL / BESCOM" />
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Consumer Number</label>
+          <input type="text" name="consumer_number" class="adm-input font-mono" placeholder="Utility meter / CA number" />
+        </div>
+        <div class="col-12">
+          <label class="crm-field-label">Engineering &amp; Site Notes</label>
+          <textarea name="notes" rows="3" class="adm-textarea" placeholder="Inverter wall location, cable routing distance, earthing pit feasibility..."></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="adm-drawer-foot">
+      <button type="button" class="adm-btn" data-adm-drawer-close="newSurveyDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary"><i class="bi bi-check2"></i>Save Survey</button>
+    </div>
+  </form>
+</aside>
+
+<!-- Drawer 2: Edit Existing Survey -->
+<aside id="editSurveyDrawer" class="adm-drawer adm-drawer-lg">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 id="esDrawerTitle" class="adm-panel-title">Update Site Survey</h3>
+      <p class="adm-section-desc">Modify technical measurements, DISCOM info, or completion status.</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="editSurveyDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="d-flex flex-column flex-grow-1 overflow-hidden">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="update_survey" />
+    <input type="hidden" name="survey_id" id="esSurveyId" value="" />
+    <div class="adm-drawer-body">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="crm-field-label">Survey Status</label>
+          <select name="status" id="esStatus" class="adm-select">
+            {% for v, l in survey_statuses %}{% if v != 'approved' or can_approve %}<option value="{{ v }}">{{ l }}</option>{% endif %}{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Surveyor</label>
+          <select name="surveyor_id" id="esSurveyorId" class="adm-select">
+            <option value="">-- Unassigned --</option>
+            {% for u in company_users %}<option value="{{ u.id }}">{{ u.email }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">Roof Type</label>
+          <select name="roof_type" id="esRoofType" class="adm-select">{% for v, l in roof_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">Shading</label>
+          <select name="shading_assessment" id="esShading" class="adm-select">{% for v, l in shading_options %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">Connection</label>
+          <select name="connection_type" id="esConnType" class="adm-select">{% for v, l in connection_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">Recommended kW</label>
+          <input type="number" step="0.01" name="recommended_capacity_kw" id="esRecKw" class="adm-input font-mono" />
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">Shadow-Free (sqft)</label>
+          <input type="number" step="0.01" name="shadow_free_area_sqft" id="esArea" class="adm-input font-mono" />
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">Sanctioned Load (kW)</label>
+          <input type="number" step="0.01" name="sanctioned_load_kw" id="esLoad" class="adm-input font-mono" />
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">DISCOM Utility</label>
+          <input type="text" name="discom_name" id="esDiscom" class="adm-input" />
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Consumer Number</label>
+          <input type="text" name="consumer_number" id="esConsumerNo" class="adm-input font-mono" />
+        </div>
+        <div class="col-12">
+          <label class="crm-field-label">Engineering Notes</label>
+          <textarea name="notes" id="esNotes" rows="3" class="adm-textarea"></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="adm-drawer-foot">
+      <button type="button" class="adm-btn" data-adm-drawer-close="editSurveyDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary"><i class="bi bi-check2"></i>Update Survey</button>
+    </div>
+  </form>
+</aside>
+
+<!-- Drawer 3: Add Attachment -->
+<aside id="surveyAttachmentDrawer" class="adm-drawer">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 id="attDrawerTitle" class="adm-panel-title">Add Survey Attachment</h3>
+      <p class="adm-section-desc">Attach electricity bills, roof layouts, or photo links.</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="surveyAttachmentDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="d-flex flex-column flex-grow-1 overflow-hidden">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="add_attachment" />
+    <input type="hidden" name="survey_id" id="attSurveyId" value="" />
+    <div class="adm-drawer-body">
+      <div class="d-flex flex-column gap-3">
+        <div>
+          <label class="crm-field-label">Attachment Kind <span class="crm-req">*</span></label>
+          <select name="attachment_kind" class="adm-select">{% for v, l in attachment_kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+        </div>
+        <div>
+          <label class="crm-field-label">Document Title <span class="crm-req">*</span></label>
+          <input type="text" name="title" class="adm-input" placeholder="e.g. Terrace North Angle Photo" required />
+        </div>
+        <div>
+          <label class="crm-field-label">File / Document URL <span class="crm-req">*</span></label>
+          <input type="url" name="file_url" class="adm-input font-mono" placeholder="https://..." required />
+        </div>
+        <div>
+          <label class="crm-field-label">Notes</label>
+          <textarea name="notes" rows="2" class="adm-textarea" placeholder="Optional details about this attachment"></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="adm-drawer-foot">
+      <button type="button" class="adm-btn" data-adm-drawer-close="surveyAttachmentDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary"><i class="bi bi-upload"></i>Save Attachment</button>
+    </div>
+  </form>
+</aside>
+{% endif %}
 {% endblock %}

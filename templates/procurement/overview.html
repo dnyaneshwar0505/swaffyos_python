@@ -1,252 +1,232 @@
-{% extends "layouts/workspace_shell.html" %}
-{% block content %}
-<ul class="nav nav-tabs mb-3" role="tablist">
-  <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabPO" type="button">Purchase Orders ({{ pos|length }})</button></li>
-  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabGRN" type="button">GRNs &amp; Serials ({{ grns|length }})</button></li>
-  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabBills" type="button">Bills, Payments &amp; Aging ({{ bills|length }})</button></li>
-  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabPR" type="button">Requisitions ({{ prs|length }})</button></li>
-  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabReturns" type="button">Returns &amp; Price History</button></li>
-</ul>
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Raise supplier purchase orders, track approvals, generate printable PO PDFs, and receive incoming stock GRNs.</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/procurement/grns" class="adm-btn"><i class="bi bi-box-arrow-in-down"></i>GRNs ({{ grns|length }})</a>
+<a href="/procurement/bills" class="adm-btn"><i class="bi bi-receipt-cutoff"></i>Bills &amp; AP ({{ bills|length }})</a>
+{% if can_manage %}
+<button type="button" class="adm-btn adm-btn-primary" data-adm-drawer-open="createPoDrawer">
+  <i class="bi bi-plus-lg"></i>Create Purchase Order
+</button>
+{% endif %}
+{% endblock %}
 
-<div class="tab-content">
-  <div class="tab-pane fade show active" id="tabPO">
-    <div class="row g-3">
-      <div class="col-lg-7">
-        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Purchase Orders</div><div class="list-group list-group-flush">
-          {% for po in pos %}
-            <div class="list-group-item">
-              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div>
-                  <strong>{{ po.po_number }}</strong> — {{ po.supplier.name if po.supplier else '-' }}
-                  <span class="badge text-bg-{{ 'success' if po.status == 'received' else ('primary' if po.status == 'approved' else ('secondary' if po.status in ('closed', 'cancelled') else 'warning')) }} ms-1">{{ po.status }}</span>
-                  <div class="small text-muted">WH: {{ po.warehouse.code if po.warehouse else '-' }} | Total: {{ po.total_amount_inr|inr }}{% if po.expected_date %} | ETA: {{ po.expected_date }}{% endif %}{% if po.approved_at %} | Approved {{ po.approved_at.strftime('%Y-%m-%d') }}{% endif %}</div>
-                </div>
-                <div class="d-flex gap-1">
-                  <a href="/api/procurement/po/{{ po.id }}/pdf" target="_blank" class="btn btn-outline-secondary btn-sm py-0">PDF</a>
-                  {% if can_approve and po.status in ('draft', 'pending_approval') %}
-                    <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="approve_po" /><input type="hidden" name="po_id" value="{{ po.id }}" /><button name="decision" value="approved" class="btn btn-success btn-sm py-0">Approve</button><button name="decision" value="cancelled" class="btn btn-outline-danger btn-sm py-0 ms-1">Cancel</button></form>
-                  {% elif can_manage and po.status == 'approved' and po.lines|sum(attribute='received_qty') == 0 %}
-                    <form method="post" class="d-inline" data-confirm="Cancel PO {{ po.po_number }}?"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="approve_po" /><input type="hidden" name="po_id" value="{{ po.id }}" /><button name="decision" value="cancelled" class="btn btn-outline-danger btn-sm py-0">Cancel PO</button></form>
-                  {% elif can_manage and po.status == 'partially_received' %}
-                    <form method="post" class="d-inline" data-confirm="Short-close {{ po.po_number }} with received quantities only?"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="approve_po" /><input type="hidden" name="po_id" value="{{ po.id }}" /><button name="decision" value="closed" class="btn btn-outline-secondary btn-sm py-0">Short-Close</button></form>
-                  {% endif %}
-                </div>
-              </div>
-              {% if can_manage and po.status in ('approved', 'partially_received') %}
-                <form method="post" class="mt-2 border rounded p-2 bg-light small">
-                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="receive_grn" /><input type="hidden" name="po_id" value="{{ po.id }}" />
+{% block content %}
+{% set poc = namespace(total=0, pending_rcv=0, pending_app=0) %}
+{% for po in pos %}
+  {% set poc.total = poc.total + (po.total_amount_inr|float) %}
+  {% if po.status in ('approved', 'partially_received') %}{% set poc.pending_rcv = poc.pending_rcv + 1 %}{% endif %}
+  {% if po.status in ('draft', 'pending_approval') %}{% set poc.pending_app = poc.pending_app + 1 %}{% endif %}
+{% endfor %}
+
+<!-- 4-Column Metric Strip -->
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Purchase Orders</div>
+    <div class="adm-metric-value">{{ pos|length }}</div>
+    <div class="adm-metric-meta">{{ poc.pending_app }} awaiting approval</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total PO Value</div>
+    <div class="adm-metric-value font-mono">{{ poc.total|inr }}</div>
+    <div class="adm-metric-meta">Recent procurement commitments</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Open for Receiving</div>
+    <div class="adm-metric-value" style="color:var(--inv-accent, #f59e0b);">{{ poc.pending_rcv }}</div>
+    <div class="adm-metric-meta">{{ grns|length }} GRNs completed</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Open Requisitions</div>
+    <div class="adm-metric-value">{{ prs|selectattr('status', 'in', ['submitted', 'approved'])|list|length }}</div>
+    <div class="adm-metric-meta"><a href="/procurement/requisitions" class="text-decoration-none">Open PR queue &rarr;</a></div>
+  </div>
+</div>
+
+<!-- Purchase Orders Ledger Table -->
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <h2 class="adm-panel-title">Purchase Orders ({{ pos|length }})</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>PO # &amp; Date</th>
+          <th>Supplier</th>
+          <th>Delivery WH</th>
+          <th>Line Items</th>
+          <th>ETA / Approved</th>
+          <th class="text-end">Total Amount</th>
+          <th>Status</th>
+          <th>Receive GRN / Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for po in pos %}
+        <tr>
+          <td>
+            <div class="font-mono fw-semibold">{{ po.po_number }}</div>
+            <div class="crm-table-sub font-mono">{{ po.order_date }}</div>
+          </td>
+          <td style="font-weight:500;">{{ po.supplier.name if po.supplier else '-' }}</td>
+          <td class="font-mono">{{ po.warehouse.code if po.warehouse else '-' }}</td>
+          <td style="font-size:0.76rem;">
+            {% for ln in po.lines %}
+              <div>{{ ln.product.name if ln.product else 'Item' }} <span class="font-mono text-muted">({{ ln.received_qty }}/{{ ln.ordered_qty }})</span></div>
+            {% endfor %}
+          </td>
+          <td class="font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">
+            <div>ETA: {{ po.expected_date or '-' }}</div>
+            {% if po.approved_at %}<div class="crm-table-sub">App: {{ po.approved_at|app_dt }}</div>{% endif %}
+          </td>
+          <td class="text-end font-mono fw-semibold">{{ po.total_amount_inr|inr }}</td>
+          <td>
+            <span class="adm-pill {% if po.status == 'received' %}adm-pill-success{% elif po.status == 'approved' %}crm-pill-blue{% elif po.status in ('closed', 'cancelled') %}crm-pill-slate{% else %}adm-pill-warn{% endif %}">
+              <span class="adm-dot"></span>{{ po.status|replace('_',' ')|title }}
+            </span>
+          </td>
+          <td>
+            <div class="d-flex gap-1 flex-wrap mb-1">
+              <a href="/api/procurement/po/{{ po.id }}/pdf" target="_blank" class="adm-btn adm-btn-sm">PDF</a>
+              {% if can_approve and po.status in ('draft', 'pending_approval') %}
+                <form method="post" class="d-inline">
+                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                  <input type="hidden" name="action" value="approve_po" />
+                  <input type="hidden" name="po_id" value="{{ po.id }}" />
+                  <button name="decision" value="approved" class="adm-btn adm-btn-sm" style="color:var(--adm-success);">Approve</button>
+                  <button name="decision" value="cancelled" class="adm-btn adm-btn-sm adm-btn-danger">Cancel</button>
+                </form>
+              {% elif can_manage and po.status == 'approved' and po.lines|sum(attribute='received_qty') == 0 %}
+                <form method="post" class="d-inline" data-confirm="Cancel PO {{ po.po_number }}?">
+                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                  <input type="hidden" name="action" value="approve_po" />
+                  <input type="hidden" name="po_id" value="{{ po.id }}" />
+                  <button name="decision" value="cancelled" class="adm-btn adm-btn-sm adm-btn-danger">Cancel PO</button>
+                </form>
+              {% elif can_manage and po.status == 'partially_received' %}
+                <form method="post" class="d-inline" data-confirm="Short-close {{ po.po_number }} with received quantities only?">
+                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                  <input type="hidden" name="action" value="approve_po" />
+                  <input type="hidden" name="po_id" value="{{ po.id }}" />
+                  <button name="decision" value="closed" class="adm-btn adm-btn-sm">Short-Close</button>
+                </form>
+              {% endif %}
+            </div>
+
+            {% if can_manage and po.status in ('approved', 'partially_received') %}
+              <button type="button" class="adm-btn adm-btn-sm adm-btn-primary" data-bs-toggle="collapse" data-bs-target="#poGrnBox-{{ po.id }}">
+                <i class="bi bi-box-arrow-in-down"></i>Receive GRN
+              </button>
+              <div class="collapse mt-2" id="poGrnBox-{{ po.id }}">
+                <form method="post" class="crm-inline-box small" style="min-width:340px;">
+                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                  <input type="hidden" name="action" value="receive_grn" />
+                  <input type="hidden" name="po_id" value="{{ po.id }}" />
                   <div class="fw-semibold mb-1">Receive GRN against {{ po.po_number }}</div>
                   {% for ln in po.lines %}
                     {% set rem = ln.ordered_qty - ln.received_qty %}
                     {% if rem > 0 %}
                     <div class="row g-1 mb-1 align-items-center">
                       <input type="hidden" name="po_line_id" value="{{ ln.id }}" />
-                      <div class="col-5">{{ ln.product.name if ln.product else 'Item' }} (Rem: {{ rem }})</div>
-                      <div class="col-3"><input type="number" step="0.001" name="received_qty" value="{{ rem }}" max="{{ rem }}" class="form-control form-control-sm" /></div>
-                      <div class="col-4"><input type="text" name="serial_numbers" placeholder="{% if ln.product and ln.product.is_serial_tracked %}Serials comma-sep{% else %}Optional notes{% endif %}" class="form-control form-control-sm" /></div>
+                      <div class="col-5">{{ ln.product.name if ln.product else 'Item' }} ({{ rem }})</div>
+                      <div class="col-3"><input type="number" step="0.001" name="received_qty" value="{{ rem }}" max="{{ rem }}" class="adm-input font-mono" style="height:26px;" /></div>
+                      <div class="col-4"><input type="text" name="serial_numbers" placeholder="{% if ln.product and ln.product.is_serial_tracked %}Serials comma-sep{% else %}Notes{% endif %}" class="adm-input font-mono" style="height:26px;" /></div>
                     </div>
                     {% endif %}
                   {% endfor %}
                   <div class="row g-1 mt-1">
-                    <div class="col-4"><input type="text" name="challan_number" placeholder="Supplier Challan #" class="form-control form-control-sm" /></div>
-                    <div class="col-4"><input type="text" name="vehicle_number" placeholder="Vehicle #" class="form-control form-control-sm" /></div>
-                    <div class="col-4"><button type="submit" class="btn btn-primary btn-sm w-100">Post GRN</button></div>
+                    <div class="col-4"><input type="text" name="challan_number" placeholder="Challan #" class="adm-input" style="height:26px;" /></div>
+                    <div class="col-4"><input type="text" name="vehicle_number" placeholder="Vehicle #" class="adm-input" style="height:26px;" /></div>
+                    <div class="col-4"><button type="submit" class="adm-btn adm-btn-primary adm-btn-sm w-100">Post GRN</button></div>
                   </div>
                 </form>
-              {% endif %}
-            </div>
-          {% else %}<div class="p-3 text-muted small">No purchase orders yet.</div>{% endfor %}
-        </div></div>
-      </div>
-      {% if can_manage %}
-      <div class="col-lg-5">
-        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center"><span>Create Purchase Order</span><button type="button" id="btnAddPoLine" class="btn btn-outline-primary btn-sm py-0">+ Line</button></div><div class="card-body">
-          <form method="post" class="row g-2">
-            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_po" />
-            <div class="col-6"><label class="form-label small">Supplier</label><select name="supplier_id" class="form-select form-select-sm" required>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
-            <div class="col-6"><label class="form-label small">Delivery WH</label><select name="warehouse_id" class="form-select form-select-sm" required>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} — {{ w.name }}</option>{% endfor %}</select></div>
-            <div class="col-12" id="poLinesWrap">
-              <div class="row g-1 mb-1 po-line-row">
-                <div class="col-5"><label class="form-label small mb-0">Product</label><select name="company_product_id" class="form-select form-select-sm" required>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
-                <div class="col-2"><label class="form-label small mb-0">Qty</label><input type="number" step="0.001" name="qty" value="10" class="form-control form-control-sm" required /></div>
-                <div class="col-3"><label class="form-label small mb-0">Rate ₹</label><input type="number" step="0.01" name="unit_price_inr" class="form-control form-control-sm" required /></div>
-                <div class="col-2"><label class="form-label small mb-0">GST%</label><input type="number" step="0.01" name="gst_rate_pct" value="12" class="form-control form-control-sm" /></div>
               </div>
-            </div>
-            <div class="col-6"><label class="form-label small">Project (Optional)</label><select name="project_id" class="form-select form-select-sm"><option value="">— Stock —</option>{% for pr in projects %}<option value="{{ pr.id }}">{{ pr.project_number }}</option>{% endfor %}</select></div>
-            <div class="col-6"><label class="form-label small">Expected Date</label><input type="date" name="expected_date" class="form-control form-control-sm" /></div>
-            {% if can_approve %}
-              <div class="col-12 form-check ms-1"><input class="form-check-input" type="checkbox" name="auto_approve" id="autoApprovePo" checked /><label class="form-check-label small" for="autoApprovePo">Approve immediately</label></div>
             {% endif %}
-            <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Create PO</button></div>
-          </form>
-        </div></div>
-      </div>
-      {% endif %}
-    </div>
-  </div>
-
-  <div class="tab-pane fade" id="tabGRN">
-    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Goods Receipt Notes (GRN)</div><div class="table-responsive"><table class="table table-sm mb-0 small">
-      <thead class="table-light"><tr><th>GRN #</th><th>PO #</th><th>Supplier</th><th>WH</th><th>Date</th><th class="text-end">Value</th></tr></thead>
-      <tbody>{% for g in grns %}<tr><td class="fw-semibold">{{ g.grn_number }}</td><td>{{ g.po.po_number if g.po else '-' }}</td><td>{{ g.supplier.name if g.supplier else '-' }}</td><td>{{ g.warehouse.code if g.warehouse else '-' }}</td><td>{{ g.receipt_date }}</td><td class="text-end">{{ g.total_value_inr|inr }}</td></tr>{% else %}<tr><td colspan="6" class="text-muted">No GRNs received yet.</td></tr>{% endfor %}</tbody>
-    </table></div></div>
-  </div>
-
-  <div class="tab-pane fade" id="tabBills">
-    <div class="row g-3">
-      <div class="col-lg-7">
-        <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Supplier Bills &amp; Payables</div><div class="table-responsive"><table class="table table-sm mb-0 small align-middle">
-          <thead class="table-light"><tr><th>Bill # / Inv #</th><th>Supplier</th><th>Due Date</th><th class="text-end">Sub + GST</th><th class="text-end">Total</th><th class="text-end">Balance Due</th><th>Status</th><th></th></tr></thead>
-          <tbody>
-            {% for b in bills %}
-              {% set is_ovd = b.due_date and b.due_date < today_date and b.balance_due_inr > 0 and b.status != 'void' %}
-              <tr class="{{ 'text-muted text-decoration-line-through' if b.status == 'void' else '' }}">
-                <td class="fw-semibold font-mono">{{ b.bill_number }}{% if b.supplier_bill_no %}<div class="text-muted">{{ b.supplier_bill_no }}</div>{% endif %}</td>
-                <td>{{ b.supplier.name if b.supplier else '-' }}</td>
-                <td>{{ b.due_date or '-' }}</td>
-                <td class="text-end font-mono">{{ b.subtotal_inr|inr }} + {{ b.gst_amount_inr|inr }}</td>
-                <td class="text-end">{{ b.total_amount_inr|inr }}</td>
-                <td class="text-end fw-bold">{{ b.balance_due_inr|inr }}</td>
-                <td><span class="badge text-bg-{{ 'danger' if is_ovd else ('secondary' if b.status == 'void' else ('success' if b.status == 'paid' else 'warning')) }}">{{ 'overdue' if is_ovd else b.status }}</span></td>
-                <td>{% if can_approve and b.status != 'void' and b.paid_amount_inr == 0 %}<form method="post" class="d-inline" data-confirm="Void supplier bill {{ b.bill_number }}?"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="void_supplier_bill" /><input type="hidden" name="bill_id" value="{{ b.id }}" /><button class="btn btn-outline-danger btn-sm py-0 px-1">Void</button></form>{% endif %}</td>
-              </tr>
-            {% else %}<tr><td colspan="8" class="text-muted">No supplier bills yet.</td></tr>{% endfor %}
-          </tbody>
-        </table></div></div>
-        <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Supplier Payments ({{ payments|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 small">
-          <thead class="table-light"><tr><th>Pay #</th><th>Date</th><th>Supplier</th><th>Mode / Ref</th><th class="text-end">Amount</th></tr></thead>
-          <tbody>{% for sp in payments %}<tr><td class="font-mono fw-semibold">{{ sp.payment_number }}</td><td>{{ sp.payment_date }}</td><td>{{ sp.supplier.name if sp.supplier else '-' }}</td><td>{{ sp.payment_mode }} {{ sp.reference_no }}</td><td class="text-end fw-bold">{{ sp.amount_inr|inr }}</td></tr>{% else %}<tr><td colspan="5" class="text-muted">No supplier payments yet.</td></tr>{% endfor %}</tbody>
-        </table></div></div>
-        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Supplier Payables Aging</div><div class="table-responsive"><table class="table table-sm mb-0 small">
-          <thead class="table-light"><tr><th>Supplier</th><th class="text-end">Current</th><th class="text-end">1-30d</th><th class="text-end">31-60d</th><th class="text-end">60+d</th><th class="text-end">Total Due</th></tr></thead>
-          <tbody>{% for a in aging_rows %}<tr><td>{{ a.supplier.name if a.supplier else '-' }}</td><td class="text-end">{{ a.current_inr|inr }}</td><td class="text-end">{{ a.d1_30_inr|inr }}</td><td class="text-end">{{ a.d31_60_inr|inr }}</td><td class="text-end">{{ a.d61_plus_inr|inr }}</td><td class="text-end fw-bold">{{ a.total_due_inr|inr }}</td></tr>{% else %}<tr><td colspan="6" class="text-muted">No open payables.</td></tr>{% endfor %}</tbody>
-        </table></div></div>
-      </div>
-      {% if can_manage or can_approve %}
-      <div class="col-lg-5">
-        <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Log Supplier Bill</div><div class="card-body">
-          <form method="post" class="row g-2">
-            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_supplier_bill" />
-            <div class="col-7"><select name="supplier_id" class="form-select form-select-sm" required>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
-            <div class="col-5"><input type="text" name="supplier_bill_no" placeholder="Vendor Inv #" class="form-control form-control-sm" /></div>
-            <div class="col-6"><input type="number" step="0.01" name="subtotal_inr" placeholder="Subtotal ₹" class="form-control form-control-sm" required /></div>
-            <div class="col-6"><input type="number" step="0.01" name="gst_amount_inr" value="0" placeholder="GST ₹" class="form-control form-control-sm" /></div>
-            <div class="col-6"><select name="po_id" class="form-select form-select-sm"><option value="">— PO Optional —</option>{% for po in pos %}<option value="{{ po.id }}">{{ po.po_number }}</option>{% endfor %}</select></div>
-            <div class="col-6"><select name="grn_id" class="form-select form-select-sm"><option value="">— GRN Optional (3-Way Match) —</option>{% for g in grns %}<option value="{{ g.id }}">{{ g.grn_number }} (₹{{ g.total_value_inr }})</option>{% endfor %}</select></div>
-            <div class="col-12"><label class="form-label small mb-0">Due Date</label><input type="date" name="due_date" class="form-control form-control-sm" /></div>
-            <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Post Supplier Bill</button></div>
-          </form>
-        </div></div>
-        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Pay Supplier Bill</div><div class="card-body">
-          <form method="post" class="row g-2">
-            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="record_supplier_payment" />
-            <div class="col-12"><select name="bill_id" class="form-select form-select-sm" required>{% for b in bills if b.balance_due_inr > 0 %}<option value="{{ b.id }}">{{ b.bill_number }} — {{ b.supplier.name if b.supplier else '' }} (Due ₹{{ b.balance_due_inr }})</option>{% endfor %}</select></div>
-            <div class="col-6"><input type="number" step="0.01" name="amount_inr" placeholder="Amount ₹" class="form-control form-control-sm" required /></div>
-            <div class="col-6"><select name="payment_mode" class="form-select form-select-sm">{% for v, l in payment_modes %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
-            <div class="col-6"><select name="bank_account_id" class="form-select form-select-sm"><option value="">— Bank/Cash —</option>{% for ba in bank_accounts %}<option value="{{ ba.id }}">{{ ba.account_name }}</option>{% endfor %}</select></div>
-            <div class="col-6"><input type="text" name="reference_no" placeholder="UTR / Ref #" class="form-control form-control-sm" /></div>
-            <div class="col-12"><button type="submit" class="btn btn-success btn-sm w-100">Record Supplier Payment</button></div>
-          </form>
-        </div></div>
-      </div>
-      {% endif %}
-    </div>
-  </div>
-
-  <div class="tab-pane fade" id="tabPR">
-    <div class="row g-3">
-      <div class="col-lg-7">
-        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Purchase Requisitions</div><div class="table-responsive"><table class="table table-sm mb-0 small align-middle">
-          <thead class="table-light"><tr><th>PR #</th><th>WH / Needed</th><th>Items</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>
-            {% for r in prs %}
-              <tr>
-                <td class="fw-semibold font-mono">{{ r.pr_number }}</td>
-                <td class="text-muted">{{ r.warehouse.code if r.warehouse else '-' }}<div>{{ r.needed_by_date or '-' }}</div></td>
-                <td>{% for ln in r.lines %}{{ ln.product.name if ln.product else '' }} ({{ ln.qty }}){% if not loop.last %}, {% endif %}{% endfor %}</td>
-                <td><span class="badge text-bg-{{ 'success' if r.status == 'approved' else ('primary' if r.status == 'converted' else ('danger' if r.status == 'rejected' else 'light')) }} border">{{ r.status }}</span></td>
-                <td>
-                  {% if can_approve and r.status == 'submitted' %}
-                    <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="review_pr" /><input type="hidden" name="pr_id" value="{{ r.id }}" /><button name="decision" value="approved" class="btn btn-success btn-sm py-0">Approve</button><button name="decision" value="rejected" class="btn btn-outline-danger btn-sm py-0 ms-1">Reject</button></form>
-                  {% elif can_manage and r.status == 'approved' %}
-                    <form method="post" class="d-flex gap-1"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="convert_pr_to_po" /><input type="hidden" name="pr_id" value="{{ r.id }}" /><select name="supplier_id" class="form-select form-select-sm" style="max-width:130px;">{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select><button class="btn btn-outline-primary btn-sm py-0">To PO</button></form>
-                  {% endif %}
-                </td>
-              </tr>
-            {% else %}<tr><td colspan="5" class="text-muted">No requisitions yet.</td></tr>{% endfor %}
-          </tbody>
-        </table></div></div>
-      </div>
-      {% if can_manage %}
-      <div class="col-lg-5">
-        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center"><span>New Purchase Requisition</span><button type="button" id="btnAddPrLine" class="btn btn-outline-primary btn-sm py-0">+ Line</button></div><div class="card-body">
-          <form method="post" class="row g-2">
-            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_pr" />
-            <div class="col-12" id="prLinesWrap">
-              <div class="row g-1 mb-1 pr-line-row">
-                <div class="col-6"><select name="company_product_id" class="form-select form-select-sm" required>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
-                <div class="col-3"><input type="number" step="0.001" name="qty" value="5" placeholder="Qty" class="form-control form-control-sm" required /></div>
-                <div class="col-3"><input type="number" step="0.01" name="estimated_unit_cost_inr" placeholder="Est ₹" class="form-control form-control-sm" /></div>
-              </div>
-            </div>
-            <div class="col-6"><select name="warehouse_id" class="form-select form-select-sm"><option value="">— WH —</option>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }}</option>{% endfor %}</select></div>
-            <div class="col-6"><input type="date" name="needed_by_date" class="form-control form-control-sm" /></div>
-            <div class="col-12"><input type="text" name="notes" placeholder="Requirement reason" class="form-control form-control-sm" /></div>
-            <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Submit Requisition</button></div>
-          </form>
-        </div></div>
-      </div>
-      {% endif %}
-    </div>
-  </div>
-
-  <div class="tab-pane fade" id="tabReturns">
-    <div class="row g-3">
-      <div class="col-lg-6">
-        <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Purchase Returns ({{ returns|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 small">
-          <thead class="table-light"><tr><th>Ret #</th><th>Supplier</th><th>Product / Reason</th><th class="text-end">Qty</th><th class="text-end">Total</th></tr></thead>
-          <tbody>{% for rt in returns %}<tr><td class="fw-semibold font-mono">{{ rt.return_number }} {% if rt.from_damaged %}<span class="badge text-bg-warning">Dmg</span>{% endif %}</td><td>{{ rt.supplier.name if rt.supplier else '-' }}</td><td>{{ rt.product.name if rt.product else '-' }}<div class="text-muted">{{ rt.reason }}</div></td><td class="text-end">{{ rt.qty }}</td><td class="text-end">{{ rt.total_amount_inr|inr }}</td></tr>{% else %}<tr><td colspan="5" class="text-muted">No purchase returns.</td></tr>{% endfor %}</tbody>
-        </table></div></div>
-        {% if can_manage %}
-        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Return Material to Supplier</div><div class="card-body">
-          <form method="post" class="row g-2">
-            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_purchase_return" />
-            <div class="col-6"><select name="supplier_id" class="form-select form-select-sm" required>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
-            <div class="col-6"><select name="warehouse_id" class="form-select form-select-sm" required>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }}</option>{% endfor %}</select></div>
-            <div class="col-8"><select name="company_product_id" class="form-select form-select-sm" required>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
-            <div class="col-4"><input type="number" step="0.001" name="qty" value="1" class="form-control form-control-sm" required /></div>
-            <div class="col-4"><input type="number" step="0.01" name="unit_cost_inr" placeholder="Cost ₹ (auto)" class="form-control form-control-sm" /></div>
-            <div class="col-4"><input type="number" step="0.01" name="gst_rate_pct" value="12" placeholder="GST %" class="form-control form-control-sm" /></div>
-            <div class="col-4 d-flex align-items-center"><div class="form-check"><input class="form-check-input" type="checkbox" name="from_damaged" id="retFromDmg" /><label class="form-check-label small" for="retFromDmg">From Damaged</label></div></div>
-            <div class="col-12"><select name="bill_id" class="form-select form-select-sm"><option value="">— Optional Linked Bill —</option>{% for b in bills if b.status != 'void' %}<option value="{{ b.id }}">{{ b.bill_number }} (Due ₹{{ b.balance_due_inr }})</option>{% endfor %}</select></div>
-            <div class="col-12"><input type="text" name="reason" placeholder="Defect / return reason" class="form-control form-control-sm" required /></div>
-            <div class="col-12"><button type="submit" class="btn btn-outline-danger btn-sm w-100">Post Purchase Return</button></div>
-          </form>
-        </div></div>
-        {% endif %}
-      </div>
-      <div class="col-lg-6">
-        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Supplier Purchase Price History</div><div class="table-responsive"><table class="table table-sm mb-0 small">
-          <thead class="table-light"><tr><th>Product</th><th>Supplier</th><th class="text-end">Unit Price</th><th>Date</th></tr></thead>
-          <tbody>{% for ph in price_history %}<tr><td>{{ ph.product.name if ph.product else '-' }}</td><td>{{ ph.supplier.name if ph.supplier else '-' }}</td><td class="text-end">{{ ph.unit_price_inr|inr }}</td><td>{{ ph.recorded_at.strftime('%Y-%m-%d') }}</td></tr>{% else %}<tr><td colspan="4" class="text-muted">No price history yet.</td></tr>{% endfor %}</tbody>
-        </table></div></div>
-      </div>
-    </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center py-5" style="color:var(--adm-text-muted);">No purchase orders created yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
 </div>
+
+{% if can_manage %}
+<!-- Slide-Over Drawer: Create Purchase Order -->
+<aside id="createPoDrawer" class="adm-drawer adm-drawer-lg">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 class="adm-panel-title">Create Purchase Order</h3>
+      <p class="adm-section-desc">Issue multi-line procurement order with GST and delivery warehouse.</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="createPoDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="d-flex flex-column flex-grow-1 overflow-hidden">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="create_po" />
+    <div class="adm-drawer-body">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="crm-field-label">Supplier <span class="crm-req">*</span></label>
+          <select name="supplier_id" class="adm-select" required>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Delivery Warehouse <span class="crm-req">*</span></label>
+          <select name="warehouse_id" class="adm-select" required>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>{% endfor %}</select>
+        </div>
+
+        <div class="col-12 d-flex justify-content-between align-items-center pt-1">
+          <span class="crm-field-label mb-0 text-uppercase">Order Line Items</span>
+          <button type="button" id="btnAddPoLine" class="adm-btn adm-btn-sm">+ Add Line</button>
+        </div>
+        <div class="col-12" id="poLinesWrap">
+          <div class="row g-2 mb-2 po-line-row">
+            <div class="col-5"><label class="crm-field-label">Product</label><select name="company_product_id" class="adm-select" required>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
+            <div class="col-2"><label class="crm-field-label">Qty</label><input type="number" step="0.001" name="qty" value="10" class="adm-input font-mono" required /></div>
+            <div class="col-3"><label class="crm-field-label">Rate (INR)</label><input type="number" step="0.01" name="unit_price_inr" class="adm-input font-mono" required /></div>
+            <div class="col-2"><label class="crm-field-label">GST %</label><input type="number" step="0.01" name="gst_rate_pct" value="12" class="adm-input font-mono" /></div>
+          </div>
+        </div>
+
+        <div class="col-md-6">
+          <label class="crm-field-label">Linked Project (Optional)</label>
+          <select name="project_id" class="adm-select"><option value="">-- General Stock --</option>{% for pr in projects %}<option value="{{ pr.id }}">{{ pr.project_number }} - {{ pr.customer_name }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Expected Delivery Date</label>
+          <input type="date" name="expected_date" class="adm-input" />
+        </div>
+        <div class="col-12">
+          <label class="crm-field-label">PO Terms / Remarks</label>
+          <input type="text" name="notes" class="adm-input" placeholder="Freight terms, warranty conditions..." />
+        </div>
+        {% if can_approve %}
+        <div class="col-12">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="auto_approve" id="autoApprovePo" checked />
+            <label class="form-check-label small" for="autoApprovePo">Approve PO immediately for receiving</label>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    <div class="adm-drawer-foot">
+      <button type="button" class="adm-btn" data-adm-drawer-close="createPoDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary"><i class="bi bi-check2"></i>Create Purchase Order</button>
+    </div>
+  </form>
+</aside>
+{% endif %}
+
 <script>
 document.getElementById("btnAddPoLine")?.addEventListener("click", () => {
   const wrap = document.getElementById("poLinesWrap");
   if (!wrap || !wrap.firstElementChild) return;
   const clone = wrap.firstElementChild.cloneNode(true);
   clone.querySelectorAll("label").forEach((l) => l.remove());
-  wrap.appendChild(clone);
-});
-document.getElementById("btnAddPrLine")?.addEventListener("click", () => {
-  const wrap = document.getElementById("prLinesWrap");
-  if (!wrap || !wrap.firstElementChild) return;
-  const clone = wrap.firstElementChild.cloneNode(true);
   wrap.appendChild(clone);
 });
 </script>

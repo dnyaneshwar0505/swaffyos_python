@@ -1,0 +1,266 @@
+{% extends "layouts/fin_shell.html" %}
+{% set active_nav = "finance_banking" %}
+{% set page_title = "Bank, Cash & Reconciliation" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Company bank &amp; petty cash accounts, statement feed ingestion, and General Ledger matching workbench.</p>
+{% endblock %}
+
+{% block page_actions %}
+{% if can_manage %}
+<button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-open="addBankAccountDrawer">
+  <i class="bi bi-bank"></i><span>New Bank / Cash A/c</span>
+</button>
+<button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-open="addStatementLineDrawer">
+  <i class="bi bi-plus-circle"></i><span>Add Stmt Line</span>
+</button>
+<button type="button" class="adm-btn adm-btn-primary btn-sm" data-adm-drawer-open="importStatementCsvDrawer">
+  <i class="bi bi-upload"></i><span>Import CSV Feed</span>
+</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Bank &amp; Cash Liquidity</div>
+    <div class="adm-metric-value fin-amt text-success">INR {{ total_liquidity|inr }}</div>
+    <div class="adm-metric-meta">{{ bank_accounts|length }} active accounts</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Statement Lines Loaded</div>
+    <div class="adm-metric-value">{{ statement_lines|length }}</div>
+    <div class="adm-metric-meta">Recent bank feed rows</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Reconciled Lines</div>
+    <div class="adm-metric-value text-success">{{ reconciled_count }}</div>
+    <div class="adm-metric-meta">Matched to GL journals</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Unmatched Lines</div>
+    <div class="adm-metric-value {{ 'text-danger' if unmatched_count > 0 else 'text-success' }}">{{ unmatched_count }}</div>
+    <div class="adm-metric-meta">Pending reconciliation</div>
+  </div>
+</div>
+
+<!-- Bank & Cash Accounts Table -->
+<div class="adm-panel mb-3">
+  <div class="adm-panel-head">
+    <span class="adm-panel-title"><i class="bi bi-bank2 me-1 text-primary"></i>Configured Bank &amp; Cash Accounts</span>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Account Name</th>
+          <th>Kind</th>
+          <th>Bank / Institution</th>
+          <th>Account # / IFSC</th>
+          <th class="text-end">Opening Balance</th>
+          <th class="text-end">Current Balance</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in bank_accounts %}
+        <tr>
+          <td class="fw-semibold">{{ b.account_name }}</td>
+          <td><span class="adm-pill">{{ b.account_kind|upper }}</span></td>
+          <td>{{ b.bank_name or '-' }}</td>
+          <td class="fin-amt small">{{ b.account_number_masked or '-' }}{% if b.ifsc %} &bull; {{ b.ifsc }}{% endif %}</td>
+          <td class="text-end fin-amt">INR {{ b.opening_balance_inr|inr }}</td>
+          <td class="text-end fin-amt fw-semibold text-primary">INR {{ b.current_balance_inr|inr }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center text-muted py-4 small">No bank or cash accounts configured yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Statement Filter & Reconciliation Workbench -->
+<div class="adm-panel">
+  <div class="adm-panel-head flex-wrap gap-2">
+    <span class="adm-panel-title"><i class="bi bi-arrow-left-right me-1"></i>Statement Reconciliation Workbench</span>
+    <form method="get" class="d-flex flex-wrap align-items-center gap-2 m-0">
+      <select name="bank_account_id" class="adm-select" style="width:190px;">
+        <option value="">All Bank Accounts</option>
+        {% for b in bank_accounts %}
+        <option value="{{ b.id }}" {% if bank_filter_id == (b.id|string) %}selected{% endif %}>{{ b.account_name }}</option>
+        {% endfor %}
+      </select>
+      <select name="recon_status" class="adm-select" style="width:150px;">
+        <option value="all" {% if recon_filter == 'all' %}selected{% endif %}>All Lines</option>
+        <option value="unmatched" {% if recon_filter == 'unmatched' %}selected{% endif %}>Unmatched Only</option>
+        <option value="reconciled" {% if recon_filter == 'reconciled' %}selected{% endif %}>Reconciled Only</option>
+      </select>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Filter</button>
+      <a href="/finance/banking" class="adm-btn adm-btn-ghost btn-sm">Reset</a>
+    </form>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Account</th>
+          <th>Description &amp; Reference</th>
+          <th class="text-end">Debit (Out)</th>
+          <th class="text-end">Credit (In)</th>
+          <th>Status</th>
+          <th class="text-end">Match GL Journal</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ln in statement_lines %}
+        <tr>
+          <td class="fin-amt small">{{ ln.txn_date.isoformat() }}</td>
+          <td class="small fw-semibold">{{ ln.bank_account.account_name if ln.bank_account else '-' }}</td>
+          <td>
+            <div class="small">{{ ln.description }}</div>
+            {% if ln.reference_no %}<div class="text-muted fin-amt" style="font-size:0.7rem;">Ref: {{ ln.reference_no }}</div>{% endif %}
+          </td>
+          <td class="text-end fin-amt text-danger">{{ ln.debit_inr|inr if ln.debit_inr > 0 else '-' }}</td>
+          <td class="text-end fin-amt text-success">{{ ln.credit_inr|inr if ln.credit_inr > 0 else '-' }}</td>
+          <td>
+            {% if ln.reconciled %}
+            <span class="adm-pill text-success">MATCHED</span>
+            {% else %}
+            <span class="adm-pill text-warning">UNMATCHED</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            {% if can_manage %}
+              {% if ln.reconciled %}
+              <form method="post" class="d-inline m-0">
+                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                <input type="hidden" name="action" value="unreconcile_statement_line" />
+                <input type="hidden" name="line_id" value="{{ ln.id }}" />
+                <button class="adm-btn adm-btn-ghost btn-sm text-danger">Unmatch</button>
+              </form>
+              {% else %}
+              <form method="post" class="d-inline-flex gap-1 align-items-center m-0">
+                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                <input type="hidden" name="action" value="reconcile_statement_line" />
+                <input type="hidden" name="line_id" value="{{ ln.id }}" />
+                <select name="journal_entry_id" class="form-select form-select-sm" style="width:185px;" required>
+                  <option value="">Select Journal...</option>
+                  {% for j in journals %}
+                  <option value="{{ j.id }}">{{ j.entry_number }} (INR {{ j.total_debit_inr|inr }})</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="adm-btn adm-btn-primary btn-sm">Match</button>
+              </form>
+              {% endif %}
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center text-muted py-4 small">No bank statement lines loaded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_manage %}
+<!-- Drawer 1: Add Bank / Cash Account -->
+<div id="addBankAccountDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">New Bank / Cash Account</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="addBankAccountDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="create_bank_account" />
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Account Label *</label><input type="text" name="account_name" class="form-control form-control-sm" required placeholder="e.g. HDFC Current Main" /></div>
+    <div class="row g-2 mb-3">
+      <div class="col-6">
+        <label class="form-label fw-semibold mb-1">Kind</label>
+        <select name="account_kind" class="form-select form-select-sm">
+          <option value="bank">Bank Account</option>
+          <option value="cash">Petty Cash</option>
+          <option value="upi">UPI Clearing</option>
+        </select>
+      </div>
+      <div class="col-6">
+        <label class="form-label fw-semibold mb-1">Opening Balance (INR)</label>
+        <input type="number" step="0.01" name="opening_balance_inr" value="0" class="form-control form-control-sm fin-amt" />
+      </div>
+    </div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Bank Name</label><input type="text" name="bank_name" class="form-control form-control-sm" placeholder="HDFC / ICICI / SBI" /></div>
+    <div class="row g-2 mb-3">
+      <div class="col-6"><label class="form-label fw-semibold mb-1">Account # (Masked)</label><input type="text" name="account_number_masked" class="form-control form-control-sm font-mono" placeholder="XXXX1234" /></div>
+      <div class="col-6"><label class="form-label fw-semibold mb-1">IFSC</label><input type="text" name="ifsc" class="form-control form-control-sm font-mono text-uppercase" /></div>
+    </div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="addBankAccountDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Create Account</button>
+    </div>
+  </form>
+</div>
+
+<!-- Drawer 2: Add Single Statement Line -->
+<div id="addStatementLineDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Add Bank Statement Entry</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="addStatementLineDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="add_statement_line" />
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Bank Account *</label>
+      <select name="bank_account_id" class="form-select form-select-sm" required>
+        {% for b in bank_accounts %}<option value="{{ b.id }}">{{ b.account_name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-6"><label class="form-label fw-semibold mb-1">Transaction Date *</label><input type="date" name="txn_date" value="{{ today_iso }}" class="form-control form-control-sm" required /></div>
+      <div class="col-6"><label class="form-label fw-semibold mb-1">Reference #</label><input type="text" name="reference_no" class="form-control form-control-sm font-mono" /></div>
+    </div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Bank Particulars / Description *</label><input type="text" name="description" class="form-control form-control-sm" required /></div>
+    <div class="row g-2 mb-3">
+      <div class="col-6"><label class="form-label fw-semibold mb-1">Debit / Withdrawal (INR)</label><input type="number" step="0.01" min="0" value="0" name="debit_inr" class="form-control form-control-sm fin-amt" /></div>
+      <div class="col-6"><label class="form-label fw-semibold mb-1">Credit / Deposit (INR)</label><input type="number" step="0.01" min="0" value="0" name="credit_inr" class="form-control form-control-sm fin-amt" /></div>
+    </div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="addStatementLineDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Add Line</button>
+    </div>
+  </form>
+</div>
+
+<!-- Drawer 3: Bulk Import CSV -->
+<div id="importStatementCsvDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Import Bank Statement CSV</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="importStatementCsvDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" enctype="multipart/form-data" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="import_statement_csv" />
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Target Bank Account *</label>
+      <select name="bank_account_id" class="form-select form-select-sm" required>
+        {% for b in bank_accounts %}<option value="{{ b.id }}">{{ b.account_name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Upload CSV File</label>
+      <input type="file" name="csv_file" accept=".csv,text/csv" class="form-control form-control-sm" />
+      <div class="text-muted mt-1" style="font-size:0.72rem;">Columns: date, description, reference_no, debit, credit</div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Or Paste CSV Rows</label>
+      <textarea name="csv_text" rows="5" class="form-control form-control-sm font-mono" placeholder="date,description,reference_no,debit,credit&#10;2026-12-01,NEFT Received,UTR123,0,25000"></textarea>
+    </div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="importStatementCsvDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Import Lines</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

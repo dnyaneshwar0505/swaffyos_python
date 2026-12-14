@@ -1,0 +1,178 @@
+{% extends "layouts/fin_shell.html" %}
+{% set active_nav = "finance_tax" %}
+{% set page_title = "GST, TDS & Tally Compliance" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">GSTR-1 outward tax register, HSN summary, input GST ITC reconciliation, TDS obligations, and TallyPrime XML exports.</p>
+{% endblock %}
+
+{% block page_actions %}
+{% set qs = ('?from=' ~ start_date ~ '&to=' ~ end_date) if (start_date or end_date) else '' %}
+<a href="/api/finance/export/gstr1.csv{{ qs }}" class="adm-btn adm-btn-ghost btn-sm"><i class="bi bi-filetype-csv"></i><span>GSTR-1 CSV</span></a>
+<a href="/api/finance/export/gstr1.json{{ qs }}" target="_blank" class="adm-btn adm-btn-ghost btn-sm"><i class="bi bi-filetype-json"></i><span>GSTR-1 JSON</span></a>
+<a href="/api/finance/export/tally.xml{{ qs }}" class="adm-btn adm-btn-primary btn-sm"><i class="bi bi-file-earmark-code"></i><span>Export Tally XML</span></a>
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Output GST Liability</div>
+    <div class="adm-metric-value fin-amt text-danger">INR {{ output_gst|inr }}</div>
+    <div class="adm-metric-meta">{{ gstr1.b2b_count }} B2B &bull; {{ gstr1.b2c_count }} B2C docs</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Input GST Credit (ITC)</div>
+    <div class="adm-metric-value fin-amt text-success">INR {{ input_gst|inr }}</div>
+    <div class="adm-metric-meta">From expenses &amp; bills</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Net GST Payable / (Credit)</div>
+    <div class="adm-metric-value fin-amt {{ 'text-warning' if net_gst > 0 else 'text-success' }}">INR {{ net_gst|inr }}</div>
+    <div class="adm-metric-meta">Output minus Input ITC</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">TDS Payable (Sec 194C/J)</div>
+    <div class="adm-metric-value fin-amt">INR {{ tds_payable|inr }}</div>
+    <div class="adm-metric-meta">Receivable TDS INR {{ tds_receivable|inr }}</div>
+  </div>
+</div>
+
+<!-- Period Filter Strip -->
+<form method="get" class="adm-panel mb-3">
+  <div class="p-2 px-3 d-flex flex-wrap align-items-center gap-2">
+    <span class="small fw-semibold text-muted">Filing Period:</span>
+    <input type="date" name="from" value="{{ start_date }}" class="adm-input" style="width:150px;" />
+    <span class="small text-muted">to</span>
+    <input type="date" name="to" value="{{ end_date }}" class="adm-input" style="width:150px;" />
+    <button type="submit" class="adm-btn adm-btn-primary btn-sm">Filter Period</button>
+    <a href="/finance/tax" class="adm-btn adm-btn-ghost btn-sm">Clear</a>
+  </div>
+</form>
+
+<!-- GSTR-1 B2B & Credit Notes -->
+<div class="adm-panel mb-3">
+  <div class="adm-panel-head">
+    <span class="adm-panel-title"><i class="bi bi-building-check me-1 text-primary"></i>GSTR-1 B2B Registered Invoices ({{ gstr1.b2b_count }})</span>
+    <span class="adm-pill">{{ gstr1.b2c_count }} B2C &bull; {{ gstr1.credit_note_count }} Credit Notes</span>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Invoice #</th>
+          <th>Date</th>
+          <th>Customer Name</th>
+          <th>GSTIN</th>
+          <th>Place of Supply</th>
+          <th class="text-end">Taxable (INR)</th>
+          <th class="text-end">CGST</th>
+          <th class="text-end">SGST</th>
+          <th class="text-end">IGST</th>
+          <th class="text-end">Total Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in gstr1.b2b %}
+        <tr>
+          <td class="fin-amt fw-semibold">{{ r.invoice_number }}</td>
+          <td class="fin-amt small">{{ r.issue_date }}</td>
+          <td>{{ r.customer_name }}</td>
+          <td class="fin-amt small">{{ r.gstin }}</td>
+          <td class="fin-amt small">{{ r.place_of_supply }}</td>
+          <td class="text-end fin-amt">{{ r.taxable_value_inr }}</td>
+          <td class="text-end fin-amt">{{ r.cgst_inr }}</td>
+          <td class="text-end fin-amt">{{ r.sgst_inr }}</td>
+          <td class="text-end fin-amt">{{ r.igst_inr }}</td>
+          <td class="text-end fin-amt fw-semibold">{{ r.total_amount_inr }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10" class="text-center text-muted py-4 small">No GSTIN B2B invoices in this period.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- HSN Summary & B2C Register -->
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-upc-scan me-1"></i>HSN / SAC Summary (Table 12)</span>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>HSN / SAC</th>
+              <th>Rate</th>
+              <th class="text-end">Qty</th>
+              <th class="text-end">Taxable</th>
+              <th class="text-end">Total Tax</th>
+              <th class="text-end">Total Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for h in gstr1.hsn_summary %}
+            <tr>
+              <td class="fin-amt fw-semibold">{{ h.hsn }} <span class="text-muted">({{ h.uom }})</span></td>
+              <td class="fin-amt small">{{ h.gst_rate_pct }}%</td>
+              <td class="text-end fin-amt">{{ h.qty }}</td>
+              <td class="text-end fin-amt">{{ h.taxable_value_inr }}</td>
+              <td class="text-end fin-amt">{{ h.cgst_inr }} / {{ h.sgst_inr }} / {{ h.igst_inr }}</td>
+              <td class="text-end fin-amt fw-semibold">{{ h.total_value_inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center text-muted py-4 small">No HSN records available.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-people me-1"></i>B2C Supplies &amp; Credit Notes</span>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Document #</th>
+              <th>Type</th>
+              <th>Customer</th>
+              <th class="text-end">Taxable</th>
+              <th class="text-end">Total Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in gstr1.b2c %}
+            <tr>
+              <td class="fin-amt fw-semibold">{{ r.invoice_number }}</td>
+              <td><span class="adm-pill">B2C</span></td>
+              <td>{{ r.customer_name }}</td>
+              <td class="text-end fin-amt">{{ r.taxable_value_inr }}</td>
+              <td class="text-end fin-amt fw-semibold">{{ r.total_amount_inr }}</td>
+            </tr>
+            {% endfor %}
+            {% for r in gstr1.cdnr %}
+            <tr>
+              <td class="fin-amt fw-semibold">{{ r.invoice_number }}</td>
+              <td><span class="adm-pill text-warning">CDNR</span></td>
+              <td>{{ r.customer_name }}</td>
+              <td class="text-end fin-amt text-warning">-{{ r.taxable_value_inr }}</td>
+              <td class="text-end fin-amt text-warning fw-semibold">-{{ r.total_amount_inr }}</td>
+            </tr>
+            {% endfor %}
+            {% if not gstr1.b2c and not gstr1.cdnr %}
+            <tr><td colspan="5" class="text-center text-muted py-4 small">No B2C invoices or Credit Notes in this period.</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

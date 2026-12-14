@@ -1,0 +1,197 @@
+{% extends "layouts/sup_shell.html" %}
+{% set active_nav = "support_claims" %}
+{% set page_title = "Warranty Claims & RMA Replacements" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Fault claim review, OEM replacement authorization, and serialized inventory RMA dispatch.</p>
+{% endblock %}
+
+{% block page_actions %}
+{% if can_manage and warranties %}
+<button type="button" class="adm-btn adm-btn-primary btn-sm" data-adm-drawer-open="submitClaimDrawer">
+  <i class="bi bi-plus-lg"></i><span>New Warranty Claim</span>
+</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Claims</div>
+    <div class="adm-metric-value">{{ total_cnt }}</div>
+    <div class="adm-metric-meta">Historical RMA register</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Submitted / Pending Review</div>
+    <div class="adm-metric-value {{ 'text-warning' if submitted_cnt > 0 else '' }}">{{ submitted_cnt }}</div>
+    <div class="adm-metric-meta">Needs approval or rejection</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Approved (Awaiting Stock)</div>
+    <div class="adm-metric-value text-primary">{{ approved_cnt }}</div>
+    <div class="adm-metric-meta">Ready for replacement dispatch</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Replaced &amp; Closed</div>
+    <div class="adm-metric-value text-success">{{ replaced_cnt }}</div>
+    <div class="adm-metric-meta">Inventory replacement issued</div>
+  </div>
+</div>
+
+<form method="get" class="adm-panel mb-3">
+  <div class="p-2 px-3 d-flex flex-wrap align-items-center gap-2">
+    <input type="text" name="q" value="{{ search_q }}" class="adm-input" style="width:220px;" placeholder="Claim #, customer, fault..." />
+    <select name="status" class="adm-select" style="width:170px;">
+      <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Statuses</option>
+      <option value="submitted" {% if status_filter == 'submitted' %}selected{% endif %}>Submitted</option>
+      <option value="approved" {% if status_filter == 'approved' %}selected{% endif %}>Approved</option>
+      <option value="replaced" {% if status_filter == 'replaced' %}selected{% endif %}>Replaced</option>
+      <option value="rejected" {% if status_filter == 'rejected' %}selected{% endif %}>Rejected</option>
+    </select>
+    <button type="submit" class="adm-btn adm-btn-primary btn-sm">Filter</button>
+    <a href="/service/claims" class="adm-btn adm-btn-ghost btn-sm">Reset</a>
+  </div>
+</form>
+
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <span class="adm-panel-title"><i class="bi bi-arrow-repeat me-1 text-primary"></i>Warranty Claims Register</span>
+    <span class="adm-pill">{{ claims|length }} claims</span>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Claim #</th>
+          <th>Customer &amp; Equipment</th>
+          <th>Fault Description</th>
+          <th>Type</th>
+          <th>Status</th>
+          <th>Replacement Detail</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in claims %}
+        <tr>
+          <td class="sup-mono fw-semibold">{{ c.claim_number }}</td>
+          <td>
+            <div class="fw-semibold small">{{ c.customer.customer_name if c.customer else '-' }}</div>
+            <div class="text-muted" style="font-size:0.71rem;">{{ c.warranty.product_name if c.warranty else '-' }} ({{ c.old_serial_number or (c.warranty.serial_number if c.warranty else '-') }})</div>
+          </td>
+          <td class="small">{{ c.fault_description }}</td>
+          <td><span class="adm-pill">{{ c.claim_type|replace('_',' ')|upper }}</span></td>
+          <td>
+            <span class="adm-pill {{ 'text-success' if c.status == 'replaced' else ('text-primary' if c.status == 'approved' else ('text-warning' if c.status == 'submitted' else 'text-danger')) }}">
+              {{ c.status|upper }}
+            </span>
+          </td>
+          <td class="sup-mono small">{{ c.replacement_serial_number or (c.resolution_notes or '-') }}</td>
+          <td class="text-end text-nowrap">
+            {% if can_manage and c.status == 'submitted' %}
+            <form method="post" class="d-inline m-0">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="review_claim" />
+              <input type="hidden" name="claim_id" value="{{ c.id }}" />
+              <button name="decision" value="approved" class="adm-btn adm-btn-ghost btn-sm text-success">Approve</button>
+              <button name="decision" value="rejected" class="adm-btn adm-btn-ghost btn-sm text-danger">Reject</button>
+            </form>
+            {% endif %}
+            {% if can_manage and c.status == 'approved' %}
+            <button type="button" class="adm-btn adm-btn-primary btn-sm js-issue-rma" data-cid="{{ c.id }}" data-num="{{ c.claim_number }}">
+              Issue Replacement
+            </button>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center text-muted py-4 small">No warranty claims submitted yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_manage %}
+<!-- Drawer 1: Submit New Claim -->
+<div id="submitClaimDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Submit Warranty Claim</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="submitClaimDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="create_claim" />
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Registered Warranty Asset *</label>
+      <select name="warranty_id" class="form-select form-select-sm" required>
+        <option value="">— Select Warranty —</option>
+        {% for w in warranties %}<option value="{{ w.id }}">{{ w.product_name }} &mdash; {{ w.customer.customer_name if w.customer else '' }} ({{ w.serial_number or 'No SN' }})</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Linked Ticket (Optional)</label>
+      <select name="ticket_id" class="form-select form-select-sm">
+        <option value="">— Standalone Claim —</option>
+        {% for t in tickets %}<option value="{{ t.id }}">{{ t.ticket_number }} &mdash; {{ t.subject }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Claim Resolution Type</label>
+      <select name="claim_type" class="form-select form-select-sm">
+        {% for v, l in claim_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Fault / Defect Description *</label><textarea name="fault_description" rows="4" class="form-control form-control-sm" required></textarea></div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="submitClaimDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Submit Claim</button>
+    </div>
+  </form>
+</div>
+
+<!-- Drawer 2: Issue Replacement from Warehouse -->
+<div id="issueRmaDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Issue Replacement Stock (<span id="rmaClaimNum" class="sup-mono"></span>)</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="issueRmaDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="issue_claim_replacement" />
+    <input type="hidden" name="claim_id" id="rmaClaimId" />
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Source Warehouse *</label>
+      <select name="warehouse_id" class="form-select form-select-sm" required>
+        {% for wh in warehouses %}<option value="{{ wh.id }}">{{ wh.name }} ({{ wh.code }})</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Replacement Catalog Product *</label>
+      <select name="company_product_id" class="form-select form-select-sm" required>
+        {% for p in products %}<option value="{{ p.id }}">{{ p.sku }} &mdash; {{ p.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Dispatch / Replacement Notes</label><textarea name="resolution_notes" rows="3" class="form-control form-control-sm" placeholder="Courier ref / replacement remarks"></textarea></div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="issueRmaDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Dispatch Replacement</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block sup_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll(".js-issue-rma").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("rmaClaimId").value = btn.dataset.cid || "";
+      document.getElementById("rmaClaimNum").textContent = btn.dataset.num || "";
+      window.AdminDrawer?.open("issueRmaDrawer");
+    });
+  });
+});
+</script>
+{% endblock %}

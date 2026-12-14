@@ -1,0 +1,225 @@
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">3-way matched supplier invoices, outgoing vendor payments, void approvals, and AP aging buckets.</p>
+{% endblock %}
+{% block page_actions %}
+{% if can_manage or can_approve %}
+<button type="button" class="adm-btn" data-adm-drawer-open="logBillDrawer"><i class="bi bi-receipt"></i>Log Supplier Bill</button>
+<button type="button" class="adm-btn adm-btn-primary" data-adm-drawer-open="payBillDrawer"><i class="bi bi-cash-coin"></i>Pay Supplier Bill</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% set ap = namespace(billed=0, due=0, paid=0, overdue=0) %}
+{% for b in bills if b.status != 'void' %}
+  {% set ap.billed = ap.billed + (b.total_amount_inr|float) %}
+  {% set ap.due = ap.due + (b.balance_due_inr|float) %}
+  {% if b.due_date and b.due_date < today_date and b.balance_due_inr > 0 %}{% set ap.overdue = ap.overdue + 1 %}{% endif %}
+{% endfor %}
+{% for sp in payments %}{% set ap.paid = ap.paid + (sp.amount_inr|float) %}{% endfor %}
+
+<!-- 4-Column AP Metric Strip -->
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Billed (Active)</div>
+    <div class="adm-metric-value font-mono">{{ ap.billed|inr }}</div>
+    <div class="adm-metric-meta">{{ bills|length }} supplier bills posted</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Open Payables Due</div>
+    <div class="adm-metric-value font-mono text-warning">{{ ap.due|inr }}</div>
+    <div class="adm-metric-meta text-danger">{{ ap.overdue }} overdue invoices</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Payments Disbursed</div>
+    <div class="adm-metric-value font-mono text-success">{{ ap.paid|inr }}</div>
+    <div class="adm-metric-meta">{{ payments|length }} payment vouchers</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Suppliers With Open AP</div>
+    <div class="adm-metric-value">{{ aging_rows|length }}</div>
+    <div class="adm-metric-meta">Tracked in aging ledger</div>
+  </div>
+</div>
+
+<!-- 1. Supplier Bills & Payables Table -->
+<div class="adm-panel mb-4">
+  <div class="adm-panel-head">
+    <h2 class="adm-panel-title">Supplier Bills &amp; Payables ({{ bills|length }})</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Bill # / Vendor Inv</th>
+          <th>Supplier</th>
+          <th>Bill Date / Due</th>
+          <th class="text-end">Subtotal + GST</th>
+          <th class="text-end">Total</th>
+          <th class="text-end">Balance Due</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in bills %}
+          {% set is_ovd = b.due_date and b.due_date < today_date and b.balance_due_inr > 0 and b.status != 'void' %}
+          <tr class="{{ 'opacity-50 text-decoration-line-through' if b.status == 'void' else '' }}">
+            <td>
+              <div class="font-mono fw-semibold">{{ b.bill_number }}</div>
+              {% if b.supplier_bill_no %}<div class="crm-table-sub font-mono">Vendor: {{ b.supplier_bill_no }}</div>{% endif %}
+            </td>
+            <td style="font-weight:500;">{{ b.supplier.name if b.supplier else '-' }}</td>
+            <td class="font-mono" style="font-size:0.75rem;">
+              <div>{{ b.bill_date }}</div>
+              <div class="crm-table-sub">Due: {{ b.due_date or '-' }}</div>
+            </td>
+            <td class="text-end font-mono" style="font-size:0.75rem;">{{ b.subtotal_inr|inr }} + {{ b.gst_amount_inr|inr }}</td>
+            <td class="text-end font-mono">{{ b.total_amount_inr|inr }}</td>
+            <td class="text-end font-mono fw-bold">{{ b.balance_due_inr|inr }}</td>
+            <td>
+              <span class="adm-pill {% if is_ovd %}adm-pill-danger{% elif b.status == 'paid' %}adm-pill-success{% elif b.status == 'void' %}crm-pill-slate{% else %}adm-pill-warn{% endif %}">
+                <span class="adm-dot"></span>{{ 'Overdue' if is_ovd else b.status|replace('_',' ')|title }}
+              </span>
+            </td>
+            <td class="text-end">
+              {% if can_approve and b.status != 'void' and b.paid_amount_inr == 0 %}
+              <form method="post" class="d-inline" data-confirm="Void supplier bill {{ b.bill_number }}?">
+                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                <input type="hidden" name="action" value="void_supplier_bill" />
+                <input type="hidden" name="bill_id" value="{{ b.id }}" />
+                <button class="adm-btn adm-btn-sm adm-btn-danger">Void</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="8" class="text-center py-4" style="color:var(--adm-text-muted);">No supplier bills logged yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- 2. Supplier Payments & Aging Split -->
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Supplier Payments ({{ payments|length }})</h2>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Pay #</th><th>Date</th><th>Supplier</th><th>Mode / Ref</th><th class="text-end">Amount</th></tr></thead>
+          <tbody>
+            {% for sp in payments %}
+            <tr>
+              <td class="font-mono fw-semibold">{{ sp.payment_number }}</td>
+              <td class="font-mono" style="font-size:0.75rem;">{{ sp.payment_date }}</td>
+              <td>{{ sp.supplier.name if sp.supplier else '-' }}</td>
+              <td style="font-size:0.76rem;">{{ sp.payment_mode|replace('_',' ')|title }} <span class="font-mono text-muted">{{ sp.reference_no }}</span></td>
+              <td class="text-end font-mono fw-semibold text-success">{{ sp.amount_inr|inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center py-4" style="color:var(--adm-text-muted);">No supplier payments disbursed yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Supplier Payables Aging</h2>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Supplier</th><th class="text-end">Current</th><th class="text-end">1-30d</th><th class="text-end">31-60d</th><th class="text-end">60+d</th><th class="text-end">Total Due</th></tr></thead>
+          <tbody>
+            {% for a in aging_rows %}
+            <tr>
+              <td class="fw-medium">{{ a.supplier.name if a.supplier else '-' }}</td>
+              <td class="text-end font-mono">{{ a.current_inr|inr }}</td>
+              <td class="text-end font-mono">{{ a.d1_30_inr|inr }}</td>
+              <td class="text-end font-mono">{{ a.d31_60_inr|inr }}</td>
+              <td class="text-end font-mono text-danger">{{ a.d61_plus_inr|inr }}</td>
+              <td class="text-end font-mono fw-bold">{{ a.total_due_inr|inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center py-4" style="color:var(--adm-text-muted);">No open payables.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if can_manage or can_approve %}
+<!-- Drawer 1: Log Supplier Bill -->
+<aside id="logBillDrawer" class="adm-drawer adm-drawer-lg">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 class="adm-panel-title">Log Supplier Bill</h3>
+      <p class="adm-section-desc">Record vendor tax invoice linked to a PO and/or GRN for 3-way match.</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="logBillDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="d-flex flex-column flex-grow-1 overflow-hidden">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="create_supplier_bill" />
+    <div class="adm-drawer-body">
+      <div class="row g-3">
+        <div class="col-md-7"><label class="crm-field-label">Supplier <span class="crm-req">*</span></label><select name="supplier_id" class="adm-select" required>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-5"><label class="crm-field-label">Vendor Invoice #</label><input type="text" name="supplier_bill_no" class="adm-input font-mono" placeholder="INV-8821" /></div>
+        <div class="col-md-6"><label class="crm-field-label">Taxable Subtotal (INR) <span class="crm-req">*</span></label><input type="number" step="0.01" name="subtotal_inr" class="adm-input font-mono" required /></div>
+        <div class="col-md-6"><label class="crm-field-label">GST Amount (INR)</label><input type="number" step="0.01" name="gst_amount_inr" value="0" class="adm-input font-mono" /></div>
+        <div class="col-md-6"><label class="crm-field-label">Linked PO (Optional)</label><select name="po_id" class="adm-select"><option value="">-- Optional --</option>{% for po in pos %}<option value="{{ po.id }}">{{ po.po_number }}</option>{% endfor %}</select></div>
+        <div class="col-md-6"><label class="crm-field-label">Linked GRN (3-Way Match)</label><select name="grn_id" class="adm-select"><option value="">-- Optional --</option>{% for g in grns %}<option value="{{ g.id }}">{{ g.grn_number }} ({{ g.total_value_inr|inr }})</option>{% endfor %}</select></div>
+        <div class="col-md-6"><label class="crm-field-label">Bill Date</label><input type="date" name="bill_date" class="adm-input" /></div>
+        <div class="col-md-6"><label class="crm-field-label">Due Date</label><input type="date" name="due_date" class="adm-input" /></div>
+        <div class="col-12"><label class="crm-field-label">Notes</label><textarea name="notes" rows="2" class="adm-textarea"></textarea></div>
+      </div>
+    </div>
+    <div class="adm-drawer-foot">
+      <button type="button" class="adm-btn" data-adm-drawer-close="logBillDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary">Post Supplier Bill</button>
+    </div>
+  </form>
+</aside>
+
+<!-- Drawer 2: Pay Supplier Bill -->
+<aside id="payBillDrawer" class="adm-drawer">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 class="adm-panel-title">Pay Supplier Bill</h3>
+      <p class="adm-section-desc">Record vendor settlement against bank or cash account.</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="payBillDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="d-flex flex-column flex-grow-1 overflow-hidden">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="record_supplier_payment" />
+    <div class="adm-drawer-body">
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="crm-field-label">Open Supplier Bill <span class="crm-req">*</span></label>
+          <select name="bill_id" class="adm-select" required>{% for b in bills if b.balance_due_inr > 0 and b.status != 'void' %}<option value="{{ b.id }}">{{ b.bill_number }} - {{ b.supplier.name if b.supplier else '' }} (Due {{ b.balance_due_inr|inr }})</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-6"><label class="crm-field-label">Payment Amount (INR) <span class="crm-req">*</span></label><input type="number" step="0.01" name="amount_inr" class="adm-input font-mono" required /></div>
+        <div class="col-md-6"><label class="crm-field-label">Payment Mode</label><select name="payment_mode" class="adm-select">{% for v, l in payment_modes %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-6"><label class="crm-field-label">Bank / Cash Account</label><select name="bank_account_id" class="adm-select"><option value="">-- Select Account --</option>{% for ba in bank_accounts %}<option value="{{ ba.id }}">{{ ba.account_name }}</option>{% endfor %}</select></div>
+        <div class="col-md-6"><label class="crm-field-label">UTR / Reference #</label><input type="text" name="reference_no" class="adm-input font-mono" /></div>
+        <div class="col-12"><label class="crm-field-label">Payment Date</label><input type="date" name="payment_date" class="adm-input" /></div>
+      </div>
+    </div>
+    <div class="adm-drawer-foot">
+      <button type="button" class="adm-btn" data-adm-drawer-close="payBillDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary">Record Supplier Payment</button>
+    </div>
+  </form>
+</aside>
+{% endif %}
+{% endblock %}

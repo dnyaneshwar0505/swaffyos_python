@@ -1,4 +1,4 @@
-"""Argon2 password hashing, Flask-JWT-Extended session loading, and RBAC matrix/guards."""
+"""Argon2 password hashing, Flask-JWT-Extended session loading, and 3-tier Granular RBAC."""
 from __future__ import annotations
 
 import base64
@@ -9,8 +9,8 @@ import secrets
 import struct
 import time
 import uuid
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from functools import wraps
 from typing import Callable, Iterable
 from urllib.parse import quote
@@ -32,7 +32,8 @@ from flask_jwt_extended import (
 from flask_jwt_extended.exceptions import CSRFError
 
 from .extensions import db
-from .models import Company, CompanyMembership, User, UserSession
+from .models import Company, CompanyMembership, Role, User, UserSession
+from .portals import PAGE_REGISTRY, PORTAL_METADATA, SYSTEM_PORTAL_PAGES, TENANT_PORTAL_KEYS
 
 _ph = PasswordHasher()
 
@@ -73,8 +74,8 @@ ROLE_LABELS: dict[str, str] = {
 }
 
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
-    "owner": frozenset(PERMISSIONS),
-    "company_admin": frozenset(PERMISSIONS) - {"company:manage_billing", "company:transfer_ownership", "team:manage_admins"},
+    "owner": frozenset(PERMISSIONS) | frozenset({"all"}),
+    "company_admin": (frozenset(PERMISSIONS) - {"company:manage_billing", "company:transfer_ownership", "team:manage_admins"}) | frozenset({"admin:*", "crm:*", "operations:*", "inventory:*", "finance:*", "hr:*", "support:*"}),
     "sales_manager": frozenset({
         "company:read", "team:read", "marketing:read", "marketing:manage",
         "leads:read_assigned", "leads:read_all", "leads:create", "leads:update_assigned", "leads:update_all", "leads:assign",
@@ -125,6 +126,81 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "service": frozenset({"company:read", "customers:read_assigned", "projects:read_assigned", "service:read", "service:manage_tickets"}),
 }
 
+# Build reverse lookup: legacy permission -> canonical 3-part keys
+LEGACY_TO_CANONICAL: dict[str, set[str]] = {}
+for _pkey, _pdata in SYSTEM_PORTAL_PAGES.items():
+    for _grp in _pdata["groups"]:
+        for _pg in _grp["pages"]:
+            for _lkey in _pg.get("legacy_read", ()):
+                LEGACY_TO_CANONICAL.setdefault(_lkey, set()).add(_pg["read_key"])
+            for _lkey in _pg.get("legacy_write", ()):
+                LEGACY_TO_CANONICAL.setdefault(_lkey, set()).add(_pg["write_key"])
+
+
+def _has_granular_keys_in_portal(granted: frozenset[str], portal: str) -> bool:
+    prefix = f"{portal}:"
+    for k in granted:
+        if k.startswith(prefix) and k.count(":") == 2:
+            return True
+    return False
+
+
+def matches_permission(granted: Iterable[str], required: str, *, is_super_admin: bool = False) -> bool:
+    """Evaluate 3-part canonical keys + wildcards + backward-compatible legacy keys."""
+    gset = frozenset(str(x).strip() for x in granted if x)
+    req = (required or "").strip()
+    if not req:
+        return False
+
+    # Platform permissions require verified super admin
+    if req.startswith("platform:"):
+        return bool(is_super_admin)
+
+    # Full tenant wildcard ("all" or "*")
+    if "all" in gset or "*" in gset:
+        # Owner still shouldn't bypass explicit transfer/billing exclusions if omitted,
+        # but for tenant admin/owner "all" grants everything within tenant.
+        return True
+
+    if req in gset:
+        return True
+
+    parts = req.split(":")
+    if len(parts) == 3:
+        portal, page, action = parts
+        if f"{portal}:*" in gset or f"{portal}:{page}:*" in gset:
+            return True
+        if action == "read" and f"{portal}:{page}:write" in gset:
+            return True
+        # Check legacy coarse keys ONLY if user doesn't have granular 3-part keys in this portal
+        if not _has_granular_keys_in_portal(gset, portal):
+            pg = PAGE_REGISTRY.get((portal, page))
+            if not pg:
+                for (_pk, _pgk), _meta in PAGE_REGISTRY.items():
+                    if _pk == portal and _meta["read_key"] == req:
+                        pg = _meta
+                        break
+                    if _pk == portal and _meta["write_key"] == req:
+                        pg = _meta
+                        break
+            if pg:
+                if action == "read" and any(lk in gset for lk in pg.get("legacy_read", ())):
+                    return True
+                if action in ("write", "approve", "export") and any(lk in gset for lk in pg.get("legacy_write", ())):
+                    return True
+        return False
+
+    # Legacy 2-part key check (e.g. "leads:read_all", "finance:manage_invoices", "hr:read")
+    # Only bridge from canonical 3-part keys or <portal>:* wildcards (never legacy-to-legacy cross-promotion)
+    mapped_canon = LEGACY_TO_CANONICAL.get(req, set())
+    for ckey in mapped_canon:
+        cportal = ckey.split(":")[0]
+        if f"{cportal}:*" in gset:
+            return True
+        if _has_granular_keys_in_portal(gset, cportal) and matches_permission(gset, ckey, is_super_admin=is_super_admin):
+            return True
+    return False
+
 
 class AuthorizationError(Exception):
     status_code = 403
@@ -139,13 +215,105 @@ class WorkspaceAuthorizationContext:
     business_type: str
     role: str
     status: str
+    permissions: frozenset[str] = field(default_factory=frozenset)
+    enabled_portals: frozenset[str] = field(default_factory=lambda: frozenset(TENANT_PORTAL_KEYS))
+    allowed_portals: frozenset[str] | None = None
+    hidden_portals: frozenset[str] = field(default_factory=frozenset)
+    hidden_pages: frozenset[str] = field(default_factory=frozenset)
+    is_super_admin: bool = False
+    is_custom_override: bool = False
+
+    def _effective_perms(self) -> frozenset[str]:
+        if self.permissions:
+            return self.permissions
+        return ROLE_PERMISSIONS.get(self.role, frozenset())
 
     def has(self, permission: str) -> bool:
-        return self.status == "active" and permission in ROLE_PERMISSIONS.get(self.role, frozenset())
+        if self.status != "active":
+            return False
+        return matches_permission(self._effective_perms(), permission, is_super_admin=self.is_super_admin)
 
     def has_any(self, permissions: Iterable[str]) -> bool:
-        allowed = ROLE_PERMISSIONS.get(self.role, frozenset())
-        return self.status == "active" and any(p in allowed for p in permissions)
+        if self.status != "active":
+            return False
+        perms = self._effective_perms()
+        return any(matches_permission(perms, p, is_super_admin=self.is_super_admin) for p in permissions)
+
+    def can_access_portal(self, portal_key: str) -> bool:
+        if portal_key == "platform":
+            return self.is_super_admin
+        if self.status != "active":
+            return False
+        if portal_key not in self.enabled_portals:
+            return False
+        if portal_key in self.hidden_portals:
+            return False
+        if self.allowed_portals is not None and portal_key not in self.allowed_portals:
+            return False
+        pdata = SYSTEM_PORTAL_PAGES.get(portal_key)
+        if not pdata:
+            return False
+        for grp in pdata["groups"]:
+            for pg in grp["pages"]:
+                if self.can_access_page(portal_key, pg["key"]):
+                    return True
+        return False
+
+    def can_access_page(self, portal_key: str, page_key: str) -> bool:
+        if portal_key == "platform":
+            return self.is_super_admin
+        if self.status != "active":
+            return False
+        if portal_key not in self.enabled_portals or portal_key in self.hidden_portals:
+            return False
+        if self.allowed_portals is not None and portal_key not in self.allowed_portals:
+            return False
+        if page_key in self.hidden_pages or f"{portal_key}:{page_key}" in self.hidden_pages:
+            return False
+        pg = PAGE_REGISTRY.get((portal_key, page_key))
+        if not pg:
+            return False
+        if self.has(pg["read_key"]):
+            return True
+        # Check legacy read only if user does NOT have granular keys in this portal
+        perms = self._effective_perms()
+        if not self.is_custom_override and not _has_granular_keys_in_portal(perms, portal_key):
+            return self.has_any(pg.get("legacy_read", ()))
+        return False
+
+    def can_write_page(self, portal_key: str, page_key: str) -> bool:
+        if not self.can_access_page(portal_key, page_key):
+            return False
+        if portal_key == "platform":
+            return self.is_super_admin
+        pg = PAGE_REGISTRY.get((portal_key, page_key))
+        if not pg:
+            return False
+        if self.has(pg["write_key"]):
+            return True
+        perms = self._effective_perms()
+        if not self.is_custom_override and not _has_granular_keys_in_portal(perms, portal_key):
+            return self.has_any(pg.get("legacy_write", ()))
+        return False
+
+    def is_page_read_only(self, portal_key: str, page_key: str) -> bool:
+        return self.can_access_page(portal_key, page_key) and not self.can_write_page(portal_key, page_key)
+
+
+def get_user_effective_permissions(
+    membership: CompanyMembership,
+    user: User | None = None,
+    role_obj: Role | None = None,
+) -> tuple[frozenset[str], bool]:
+    """Resolve effective permissions for a membership (override -> role row -> built-in role)."""
+    if membership.permissions_json is not None:
+        return frozenset(str(p) for p in membership.permissions_json if p), True
+    r_obj = role_obj
+    if r_obj is None and membership.role_id:
+        r_obj = db.session.get(Role, membership.role_id)
+    if r_obj and not r_obj.is_deleted and r_obj.permissions_json:
+        return frozenset(str(p) for p in r_obj.permissions_json if p), False
+    return ROLE_PERMISSIONS.get(membership.role, frozenset()), False
 
 
 def hash_password(password: str) -> str:
@@ -162,12 +330,12 @@ def verify_password(password_hash: str, candidate: str) -> bool:
 
 
 def has_permission(role: str, permission: str) -> bool:
-    return permission in ROLE_PERMISSIONS.get(role, frozenset())
+    return matches_permission(ROLE_PERMISSIONS.get(role, frozenset()), permission)
 
 
 def has_any_permission(role: str, permissions: Iterable[str]) -> bool:
     allowed = ROLE_PERMISSIONS.get(role, frozenset())
-    return any(p in allowed for p in permissions)
+    return any(matches_permission(allowed, p) for p in permissions)
 
 
 def can_manage_target_role(actor_role: str, target_role: str) -> bool:
@@ -231,11 +399,18 @@ def issue_auth_cookies(
     active_company_id: str | None = None,
     *,
     reuse_sid: str | None = None,
+    active_role: str | None = None,
 ) -> tuple[str, str]:
     sid = _create_or_reuse_user_session(user, reuse_sid=reuse_sid)
-    claims: dict[str, str] = {"sid": sid}
+    claims: dict[str, object] = {
+        "sid": sid,
+        "is_super_admin": bool(getattr(user, "is_super_admin", False)),
+    }
     if active_company_id:
         claims["company_id"] = active_company_id
+        claims["tenant_id"] = active_company_id
+    if active_role:
+        claims["role"] = active_role
     access_token = create_access_token(identity=str(user.id), additional_claims=claims)
     refresh_token = create_refresh_token(identity=str(user.id), additional_claims=claims)
     set_access_cookies(response, access_token)
@@ -377,12 +552,13 @@ def load_request_workspace_context():
     g.current_user = None
     g.workspace_ctx = None
     g.active_company = None
+    g.active_membership = None
     g.available_memberships = []
     g.jwt_csrf_token = ""
     g.current_session_id = ""
 
     if (
-        request.path.startswith("/static/")
+        (request.path.startswith("/static/") and not request.path.startswith("/static/uploads/"))
         or request.path.startswith("/api/public/")
         or request.path.startswith("/api/integrations/")
         or request.path == "/api/auth/refresh"
@@ -406,16 +582,16 @@ def load_request_workspace_context():
 
     identity = get_jwt_identity()
     if not identity:
-        return
+        return None
 
     try:
         uid = uuid.UUID(str(identity))
     except ValueError:
-        return
+        return None
 
     user = db.session.get(User, uid)
     if not user or not user.is_active:
-        return
+        return None
 
     claims = get_jwt() or {}
     sid_str = str(claims.get("sid") or "")
@@ -425,14 +601,14 @@ def load_request_workspace_context():
         except ValueError:
             sess = None
         if not sess or sess.user_id != user.id or sess.revoked_at is not None:
-            return
+            return None
         g.current_session_id = sid_str
     elif user.session_valid_after is not None:
         iat = claims.get("iat")
         valid_after = user.session_valid_after
         va_ts = (valid_after.replace(tzinfo=timezone.utc) if valid_after.tzinfo is None else valid_after).timestamp()
         if iat is not None and float(iat) < va_ts:
-            return
+            return None
 
     g.current_user = user
     g.jwt_csrf_token = str(claims.get("csrf") or "")
@@ -444,17 +620,31 @@ def load_request_workspace_context():
             CompanyMembership.user_id == user.id,
             CompanyMembership.status == "active",
             Company.is_active.is_(True),
+            Company.status.in_(("active", "trial")),
         )
         .order_by(CompanyMembership.created_at.asc())
+        .execution_options(skip_tenant_scope=True)
         .all()
     )
     g.available_memberships = memberships
     if not memberships:
-        return
+        return None
 
-    requested_cid = request.cookies.get("active_company_id") or claims.get("company_id")
+    requested_cid = request.cookies.get("active_company_id") or claims.get("tenant_id") or claims.get("company_id")
     active = next((m for m in memberships if str(m.company_id) == str(requested_cid)), memberships[0])
     g.active_company = active.company
+    g.active_membership = active
+
+    role_obj = db.session.get(Role, active.role_id) if active.role_id else None
+    eff_perms, is_override = get_user_effective_permissions(active, user, role_obj)
+    raw_enabled = active.company.enabled_portals_json or []
+    enabled_portals = frozenset(raw_enabled) if raw_enabled else frozenset(TENANT_PORTAL_KEYS)
+    allowed_portals = (
+        frozenset(active.portals_json)
+        if active.portals_json is not None
+        else (frozenset(role_obj.portals_json) if (role_obj and role_obj.portals_json) else None)
+    )
+
     g.workspace_ctx = WorkspaceAuthorizationContext(
         user_id=str(user.id),
         company_id=str(active.company_id),
@@ -463,7 +653,15 @@ def load_request_workspace_context():
         business_type=active.company.business_type,
         role=active.role,
         status=active.status,
+        permissions=eff_perms,
+        enabled_portals=enabled_portals,
+        allowed_portals=allowed_portals,
+        hidden_portals=frozenset(active.hidden_portals_json or ()),
+        hidden_pages=frozenset(active.hidden_pages_json or ()),
+        is_super_admin=bool(user.is_super_admin),
+        is_custom_override=is_override,
     )
+    return None
 
 
 def _wants_json() -> bool:
@@ -488,9 +686,41 @@ def workspace_required(fn: Callable):
     def wrapper(*args, **kwargs):
         ctx = getattr(g, "workspace_ctx", None)
         if not ctx or ctx.status != "active":
+            if getattr(g.current_user, "is_super_admin", False) and request.path.startswith("/platform"):
+                return fn(*args, **kwargs)
             if _wants_json():
                 return jsonify({"error": "Active company workspace membership is required."}), 403
             return redirect("/onboarding")
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+tenant_required = workspace_required
+
+
+def tenant_admin_required(fn: Callable):
+    @wraps(fn)
+    @workspace_required
+    def wrapper(*args, **kwargs):
+        ctx = g.workspace_ctx
+        if ctx.role not in ("owner", "company_admin") and not ctx.has("all") and not ctx.has("admin:users:write"):
+            if _wants_json():
+                return jsonify({"error": "Tenant Admin privileges required."}), 403
+            return render_template("core/forbidden.html", message="Tenant Admin privileges are required."), 403
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def super_admin_required(fn: Callable):
+    @wraps(fn)
+    @auth_required
+    def wrapper(*args, **kwargs):
+        if not getattr(g.current_user, "is_super_admin", False):
+            if _wants_json():
+                return jsonify({"error": "Platform Super-Admin privileges required."}), 403
+            return render_template("core/forbidden.html", message="Platform Super-Admin privileges are required."), 403
         return fn(*args, **kwargs)
 
     return wrapper
@@ -505,7 +735,7 @@ def permission_required(permission: str):
                 require_active_workspace_permission(g.workspace_ctx, permission)
             except AuthorizationError as exc:
                 if _wants_json():
-                    return jsonify({"error": str(exc)}), 403
+                    return jsonify({"error": str(exc), "required_permission": permission}), 403
                 return render_template("core/forbidden.html", message=str(exc)), 403
             return fn(*args, **kwargs)
 
@@ -525,7 +755,7 @@ def any_permission_required(permissions: Iterable[str]):
                 require_any_active_workspace_permission(g.workspace_ctx, perms)
             except AuthorizationError as exc:
                 if _wants_json():
-                    return jsonify({"error": str(exc)}), 403
+                    return jsonify({"error": str(exc), "required_permissions": list(perms)}), 403
                 return render_template("core/forbidden.html", message=str(exc)), 403
             return fn(*args, **kwargs)
 
@@ -534,89 +764,68 @@ def any_permission_required(permissions: Iterable[str]):
     return decorator
 
 
-def resolve_nav_groups(role: str) -> list[dict[str, object]]:
-    raw = (
-        (
-            "command",
-            "Command",
-            "bi-grid-1x2",
-            (
-                ("workspace", "Dashboard", "/workspace", "bi-speedometer2", ("company:read",)),
-                ("copilot", "AI Business Copilot", "/copilot", "bi-stars", ("ai:use",)),
-                ("reports", "Executive Reports", "/reports", "bi-bar-chart-line", ("reports:read",)),
-            ),
-        ),
-        (
-            "crm",
-            "CRM & Solar",
-            "bi-sun",
-            (
-                ("leads", "Leads Pipeline", "/leads", "bi-people", ("leads:read_all", "leads:read_assigned")),
-                ("followups", "Follow-Up Queue", "/leads/follow-ups", "bi-telephone-outbound", ("leads:read_all", "leads:read_assigned")),
-                ("surveys", "Site Surveys", "/surveys", "bi-geo-alt", ("surveys:read_all", "surveys:read_assigned")),
-                ("calculator", "Solar Calculator", "/calculator", "bi-calculator", ("calculator:use",)),
-                ("marketing", "Marketing & ROI", "/marketing", "bi-megaphone", ("marketing:read",)),
-                ("integrations", "Lead Webhooks", "/leads/integrations", "bi-plug", ("company:manage_settings", "leads:assign", "marketing:read")),
-            ),
-        ),
-        (
-            "sales",
-            "Sales & Catalog",
-            "bi-bag-check",
-            (
-                ("quotations", "Quotations", "/quotations", "bi-file-earmark-text", ("quotations:read_all", "quotations:read_assigned")),
-                ("sales_orders", "Sales Orders & Returns", "/sales/orders", "bi-bag-plus", ("quotations:read_all", "quotations:read_assigned", "finance:read")),
-                ("customers", "Customers", "/customers", "bi-person-check", ("customers:read_all", "customers:read_assigned")),
-                ("products", "Products", "/products", "bi-box-seam", ("products:read",)),
-                ("suppliers", "Suppliers", "/suppliers", "bi-truck", ("suppliers:read",)),
-            ),
-        ),
-        (
-            "execution",
-            "Projects & Supply",
-            "bi-kanban",
-            (
-                ("projects", "Solar Projects", "/projects", "bi-kanban", ("projects:read_all", "projects:read_assigned")),
-                ("procurement", "Procurement (PO/GRN)", "/procurement", "bi-cart-check", ("procurement:read", "operations:manage_procurement")),
-                ("inventory", "Inventory & Warehouses", "/inventory", "bi-boxes", ("inventory:read_balances",)),
-                ("service", "After-Sales Service", "/service", "bi-tools", ("service:read",)),
-            ),
-        ),
-        (
-            "finance_hr",
-            "Finance & HR",
-            "bi-cash-stack",
-            (
-                ("finance", "Invoice Studio", "/finance/invoices", "bi-receipt", ("finance:read",)),
-                ("accounting", "Accounting & GL", "/finance/accounting", "bi-journal-check", ("finance:read", "finance:manage_accounting")),
-                ("hr", "HR & Payroll", "/hr", "bi-person-workspace", ("hr:read", "hr:manage", "hr:payroll")),
-            ),
-        ),
-    )
+def resolve_portal_nav_groups(ctx: WorkspaceAuthorizationContext | None, portal_key: str) -> list[dict[str, object]]:
+    """Return ONLY the navigation groups & links belonging to the specified portal, filtered by RBAC."""
+    if not ctx:
+        return []
+    pdata = SYSTEM_PORTAL_PAGES.get(portal_key)
+    if not pdata:
+        return []
+    if portal_key == "platform" and not ctx.is_super_admin:
+        return []
     groups = []
-    for g_key, label, g_icon, items in raw:
-        visible = [
-            {"key": k, "label": lbl, "href": href, "icon": icon}
-            for k, lbl, href, icon, req in items
-            if has_any_permission(role, req)
-        ]
+    for grp in pdata["groups"]:
+        visible = []
+        for pg in grp["pages"]:
+            if ctx.can_access_page(portal_key, pg["key"]):
+                visible.append(
+                    {
+                        "key": pg["key"],
+                        "label": pg["label"],
+                        "href": pg["href"],
+                        "icon": pg["icon"],
+                        "read_only": ctx.is_page_read_only(portal_key, pg["key"]),
+                    }
+                )
         if visible:
-            groups.append({"key": g_key, "label": label, "icon": g_icon, "items": visible})
+            groups.append({"key": grp["key"], "label": grp["label"], "icon": grp["icon"], "items": visible})
     return groups
 
 
-def resolve_settings_items(role: str) -> list[dict[str, str]]:
-    raw = (
-        ("settings_calc", "Calculator Settings", "/settings/calculator", "bi-sliders", "Configure residential & C&I solar sizing defaults, tariffs, and subsidies.", ("calculator:use", "calculator:configure")),
-        ("settings_quote", "Quotation & Company", "/settings/quotations", "bi-building-gear", "Company legal name, GSTIN, default terms, and quotation numbering.", ("company:manage_settings", "finance:read", "quotations:read_all", "quotations:read_assigned")),
-        ("settings_letterhead", "Letterhead Studio", "/settings/letterhead", "bi-file-earmark-richtext", "Design A4 stationery, watermarks, bank QR details, and branding presets.", ("company:manage_settings", "finance:read")),
-        ("settings_projects", "Project Milestones", "/settings/projects", "bi-list-check", "Customize residential & C&I installation execution stage templates.", ("company:manage_settings", "projects:read_all")),
-        ("settings_workspace", "Workspace Settings", "/workspace/settings", "bi-gear", "Manage workspace profile, city/state, currency, and timezone.", ("company:manage_settings",)),
-        ("team", "Team & Roles", "/workspace/team", "bi-person-badge", "Invite members, assign RBAC roles, and manage access statuses.", ("team:read",)),
-        ("profile", "My Account & 2FA", "/profile", "bi-person-circle", "Password, TOTP two-factor authentication, and active sessions.", ("company:read",)),
+def resolve_nav_groups(role_or_ctx) -> list[dict[str, object]]:
+    """Backward-compatible helper; when passed a role string, filters using ROLE_PERMISSIONS."""
+    if isinstance(role_or_ctx, WorkspaceAuthorizationContext):
+        out = []
+        for pkey in TENANT_PORTAL_KEYS:
+            if role_or_ctx.can_access_portal(pkey):
+                out.extend(resolve_portal_nav_groups(role_or_ctx, pkey))
+        return out
+    role = str(role_or_ctx or "")
+    dummy = WorkspaceAuthorizationContext(
+        user_id="", company_id="", company_name="", company_slug="",
+        business_type="both", role=role, status="active",
+        permissions=ROLE_PERMISSIONS.get(role, frozenset()),
     )
-    return [
-        {"key": k, "label": lbl, "href": href, "icon": icon, "desc": desc}
-        for k, lbl, href, icon, desc, req in raw
-        if has_any_permission(role, req)
-    ]
+    out = []
+    for pkey in TENANT_PORTAL_KEYS:
+        out.extend(resolve_portal_nav_groups(dummy, pkey))
+    return out
+
+
+def resolve_settings_items(role_or_ctx) -> list[dict[str, str]]:
+    is_ctx = isinstance(role_or_ctx, WorkspaceAuthorizationContext)
+    raw = (
+        ("settings_calc", "Calculator Settings", "/settings/calculator", "bi-sliders", "Configure residential & C&I solar sizing defaults, tariffs, and subsidies.", ("calculator:use", "calculator:configure"), "settings_calc"),
+        ("settings_quote", "Quotation & Company", "/settings/quotations", "bi-building-gear", "Company legal name, GSTIN, default terms, and quotation numbering.", ("company:manage_settings", "finance:read", "quotations:read_all", "quotations:read_assigned"), "settings_quote"),
+        ("settings_letterhead", "Letterhead Studio", "/settings/letterhead", "bi-file-earmark-richtext", "Design A4 stationery, watermarks, bank QR details, and branding presets.", ("company:manage_settings", "finance:read"), "settings_letterhead"),
+        ("settings_projects", "Project Milestones", "/settings/projects", "bi-list-check", "Customize residential & C&I installation execution stage templates.", ("company:manage_settings", "projects:read_all"), "settings_projects"),
+        ("settings_workspace", "Workspace Settings", "/workspace/settings", "bi-gear", "Manage workspace profile, city/state, currency, and timezone.", ("company:manage_settings",), "settings_workspace"),
+        ("team", "Team & Roles", "/workspace/team", "bi-person-badge", "Invite members, assign RBAC roles, and manage access statuses.", ("team:read",), "team"),
+        ("profile", "My Account & 2FA", "/profile", "bi-person-circle", "Password, TOTP two-factor authentication, and active sessions.", ("company:read",), "profile"),
+    )
+    items = []
+    for k, lbl, href, icon, desc, req, pg_key in raw:
+        ok = role_or_ctx.can_access_page("admin", pg_key) if is_ctx else has_any_permission(str(role_or_ctx), req)
+        if ok:
+            items.append({"key": k, "label": lbl, "href": href, "icon": icon, "desc": desc})
+    return items

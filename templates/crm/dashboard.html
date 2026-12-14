@@ -1,0 +1,200 @@
+{% extends "layouts/crm_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Commercial funnel telemetry, follow-up readiness, proposal velocity, and customer growth for {{ workspace_ctx.company_name }}.</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/leads/follow-ups" class="adm-btn">
+  <i class="bi bi-telephone-outbound"></i>Follow-Up Queue
+  {% if overdue_followups %}<span class="badge text-bg-danger ms-1">{{ overdue_followups }}</span>{% endif %}
+</a>
+{% if can_draft_quote %}
+<a href="/quotations/new" class="adm-btn"><i class="bi bi-file-earmark-plus"></i>New Quotation</a>
+{% endif %}
+{% if can_create_lead %}
+<a href="/leads/new" class="adm-btn adm-btn-primary"><i class="bi bi-plus-lg"></i>New Lead</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<!-- 4-Column Metric Strip -->
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Active Leads Pipeline</div>
+    <div class="adm-metric-value">{{ active_leads }} <span style="font-size:0.85rem;font-weight:500;color:var(--adm-text-muted);">/ {{ total_leads }}</span></div>
+    <div class="adm-metric-meta">{{ est_kw_pipeline|round(1) }} kW est. capacity &bull; {{ won_leads }} won</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Follow-Up SLA</div>
+    <div class="adm-metric-value {% if overdue_followups %}text-danger{% endif %}">{{ overdue_followups }} <span style="font-size:0.85rem;font-weight:500;color:var(--adm-text-muted);">overdue</span></div>
+    <div class="adm-metric-meta">{{ due_today_followups }} due today &bull; {{ pending_surveys_count }} surveys pending</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Quoted Pipeline</div>
+    <div class="adm-metric-value font-mono">{{ active_quote_val|inr }}</div>
+    <div class="adm-metric-meta">{{ total_quotes }} total quotes &bull; {{ won_quote_val|inr }} won</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Orders &amp; Accounts</div>
+    <div class="adm-metric-value font-mono">{{ orders_total_val|inr }}</div>
+    <div class="adm-metric-meta">{{ total_orders }} sales orders &bull; {{ total_customers }} active customers</div>
+  </div>
+</div>
+
+<!-- Stage Funnel + Source Attribution Row -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-8">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Pipeline Stage Distribution</h2>
+        <a href="/leads" class="adm-btn adm-btn-sm">Open Pipeline <i class="bi bi-arrow-right"></i></a>
+      </div>
+      <div class="adm-panel-body">
+        {% set max_stage = namespace(val=1) %}
+        {% for st in stage_breakdown %}
+          {% if st.count > max_stage.val %}{% set max_stage.val = st.count %}{% endif %}
+        {% endfor %}
+        <div class="row g-3">
+          {% for st in stage_breakdown %}
+          {% set pct = ((st.count * 100) // max_stage.val) if max_stage.val else 0 %}
+          <div class="col-sm-6 col-md-3">
+            <a href="/leads?status={{ st.key }}" class="d-block p-2 rounded border text-decoration-none"
+              style="border-color:var(--adm-border) !important; background:var(--adm-inset); color:var(--adm-text);">
+              <div class="d-flex justify-content-between align-items-baseline mb-1">
+                <span style="font-size:0.72rem;font-weight:600;color:var(--adm-text-muted);">{{ st.label }}</span>
+                <span class="font-mono fw-bold" style="font-size:0.95rem;">{{ st.count }}</span>
+              </div>
+              <div class="crm-bar-track">
+                <div class="crm-bar-fill" style="width:{{ pct }}%; background:{% if st.key == 'won' %}var(--adm-success){% elif st.key == 'lost' %}var(--adm-danger){% elif st.key == 'quoted' %}#8b5cf6{% else %}var(--crm-accent, #3b82f6){% endif %};"></div>
+              </div>
+            </a>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Lead Sources &amp; Quick Links</h2>
+        <span class="font-mono" style="font-size:0.72rem;color:var(--adm-text-muted);">{{ active_campaigns }} campaigns</span>
+      </div>
+      <div class="d-flex flex-column">
+        {% for src in source_breakdown %}
+        <a href="/leads?source={{ src.key }}" class="adm-role-item text-decoration-none py-2">
+          <span style="font-size:0.79rem;font-weight:500;">{{ src.label }}</span>
+          <span class="adm-pill font-mono">{{ src.count }}</span>
+        </a>
+        {% else %}
+        <div class="p-3 small" style="color:var(--adm-text-muted);">No lead attribution recorded yet.</div>
+        {% endfor %}
+        <a href="/calculator" class="adm-role-item text-decoration-none py-2">
+          <span class="d-flex align-items-center gap-2"><i class="bi bi-calculator text-muted"></i><span style="font-size:0.8rem;font-weight:500;">Solar Sizing Calculator</span></span>
+          <i class="bi bi-chevron-right text-muted" style="font-size:0.74rem;"></i>
+        </a>
+        <a href="/surveys" class="adm-role-item text-decoration-none py-2">
+          <span class="d-flex align-items-center gap-2"><i class="bi bi-geo-alt text-muted"></i><span style="font-size:0.8rem;font-weight:500;">Site Surveys ({{ approved_surveys_count }} approved)</span></span>
+          <i class="bi bi-chevron-right text-muted" style="font-size:0.74rem;"></i>
+        </a>
+        <a href="/leads/integrations" class="adm-role-item text-decoration-none border-bottom-0 py-2">
+          <span class="d-flex align-items-center gap-2"><i class="bi bi-plug text-muted"></i><span style="font-size:0.8rem;font-weight:500;">Webhook Integrations</span></span>
+          <i class="bi bi-chevron-right text-muted" style="font-size:0.74rem;"></i>
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Leads & Recent Quotations Tables -->
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Recent Leads</h2>
+        <a href="/leads" class="adm-btn adm-btn-sm">All Leads <i class="bi bi-arrow-right"></i></a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Customer</th>
+              <th>Segment</th>
+              <th class="text-end">Bill / Est.</th>
+              <th>Status</th>
+              <th>Owner</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ld in recent_leads %}
+            <tr>
+              <td>
+                <a href="/leads/{{ ld.id }}" class="crm-link">{{ ld.customer_name }}</a>
+                <div class="crm-table-sub font-mono">{{ ld.phone }}{% if ld.city %} &bull; {{ ld.city }}{% endif %}</div>
+              </td>
+              <td>
+                <span class="crm-segment-pill is-{{ ld.requirement_type }}">{{ ld.requirement_type }}</span>
+              </td>
+              <td class="text-end font-mono" style="font-size:0.76rem;">
+                {% if ld.monthly_bill_inr %}{{ ld.monthly_bill_inr|inr }}{% else %}-{% endif %}
+                {% if ld.expected_capacity_kw %}<div class="crm-table-sub">{{ ld.expected_capacity_kw }} kW</div>{% endif %}
+              </td>
+              <td>
+                <span class="adm-pill {% if ld.status == 'won' %}adm-pill-success{% elif ld.status == 'lost' %}adm-pill-danger{% elif ld.status in ('qualified','quoted') %}crm-pill-blue{% else %}adm-pill-warn{% endif %}">
+                  <span class="adm-dot"></span>{{ ld.status|replace('_', ' ')|title }}
+                </span>
+              </td>
+              <td style="font-size:0.76rem;color:var(--adm-text-muted);">{{ ld.assigned_to.email.split('@')[0] if ld.assigned_to else '-' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center py-4" style="color:var(--adm-text-muted);">No leads captured yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Recent Quotations</h2>
+        <a href="/quotations" class="adm-btn adm-btn-sm">All Quotes <i class="bi bi-arrow-right"></i></a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Quote #</th>
+              <th>Customer</th>
+              <th class="text-end">Size</th>
+              <th class="text-end">Net Payable</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for q in recent_quotes %}
+            <tr>
+              <td class="font-mono"><a href="/quotations/{{ q.id }}" class="crm-link">{{ q.quotation_number }} R{{ q.revision_number }}</a></td>
+              <td>
+                <div class="fw-medium">{{ q.customer_name }}</div>
+                <div class="crm-table-sub text-truncate" style="max-width:170px;">{{ q.title }}</div>
+              </td>
+              <td class="text-end font-mono">{{ q.system_capacity_kw }} kW</td>
+              <td class="text-end font-mono fw-semibold">{{ q.net_customer_payable_inr|inr }}</td>
+              <td>
+                <span class="adm-pill {% if q.status in ('accepted','converted') %}adm-pill-success{% elif q.status in ('approved','sent') %}crm-pill-blue{% elif q.status == 'rejected' %}adm-pill-danger{% else %}crm-pill-slate{% endif %}">
+                  <span class="adm-dot"></span>{{ q.status|replace('_', ' ')|title }}
+                </span>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center py-4" style="color:var(--adm-text-muted);">No quotations drafted yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

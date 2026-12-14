@@ -1,0 +1,141 @@
+{% extends "layouts/admin_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Multi-tenant provisioning, licensed portal toggles, seat quotas, and tenant lifecycle status.</p>
+{% endblock %}
+{% block page_actions %}
+<button type="button" class="adm-btn adm-btn-primary" data-adm-drawer-open="provisionTenantDrawer">
+  <i class="bi bi-plus-lg"></i>Provision Tenant
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <h2 class="adm-panel-title">Registered Company Tenants ({{ tenants|length }})</h2>
+    <div style="width: 220px;">
+      <input type="text" id="tenantSearchInput" class="adm-input" placeholder="Filter tenants..." />
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Organization</th>
+          <th>Seats</th>
+          <th>Status &amp; Quota</th>
+          <th>Licensed Portals</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tenants %}
+        {% set used_seats = user_counts.get(t.id|string, 0) %}
+        {% set ep = t.enabled_portals_json or tenant_portal_keys %}
+        <tr class="platform-tenant-row" data-search="{{ (t.name ~ ' ' ~ t.slug ~ ' ' ~ (t.hq_location or t.city))|lower }}">
+          <td>
+            <div class="fw-semibold">{{ t.name }}</div>
+            <div class="font-mono" style="font-size:0.72rem;color:var(--adm-text-muted);">{{ t.slug }} &bull; {{ t.hq_location or t.city or 'HQ' }}</div>
+          </td>
+          <td>
+            <div class="font-mono fw-semibold" style="font-size:0.78rem;">{{ used_seats }} / {{ t.max_users }}</div>
+            <div class="progress mt-1" style="height: 4px; width: 72px; background: var(--adm-inset);">
+              <div class="progress-bar" style="width: {{ [100, ((used_seats * 100) // (t.max_users or 1))]|min }}%; background: var(--brand-accent, #fc012e);"></div>
+            </div>
+          </td>
+          <td colspan="3">
+            <form method="post" action="/platform/tenants" class="d-flex align-items-center justify-content-between gap-3 flex-wrap">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="update_tenant" />
+              <input type="hidden" name="tenant_id" value="{{ t.id }}" />
+              <div class="d-flex align-items-center gap-2">
+                <select name="status" class="adm-select" style="width: 112px; height: 28px; font-size:0.75rem;">
+                  <option value="active" {% if t.status == 'active' %}selected{% endif %}>Active</option>
+                  <option value="trial" {% if t.status == 'trial' %}selected{% endif %}>Trial</option>
+                  <option value="suspended" {% if t.status == 'suspended' %}selected{% endif %}>Suspended</option>
+                </select>
+                <input type="number" name="max_users" value="{{ t.max_users }}" min="1" class="adm-input font-mono" style="width: 72px; height: 28px; font-size:0.75rem;" />
+              </div>
+              <div class="d-flex flex-wrap gap-2">
+                {% for pk in tenant_portal_keys %}
+                <label class="d-inline-flex align-items-center gap-1 m-0" style="font-size:0.72rem;color:var(--adm-text-muted);">
+                  <input type="checkbox" class="form-check-input m-0" name="enabled_portals" value="{{ pk }}" {% if pk in ep %}checked{% endif %} />
+                  {{ portal_metadata[pk].label }}
+                </label>
+                {% endfor %}
+              </div>
+              <button type="submit" class="adm-btn adm-btn-sm">Save</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center py-4" style="color:var(--adm-text-muted);">No tenants registered yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Provision Tenant Slide-Over Drawer -->
+<aside id="provisionTenantDrawer" class="adm-drawer">
+  <div class="adm-drawer-head">
+    <h3 class="adm-panel-title">Provision New Company Tenant</h3>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="provisionTenantDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" action="/platform/tenants" class="d-flex flex-column flex-grow-1 overflow-hidden">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="provision" />
+    <div class="adm-drawer-body">
+      <div class="row g-2 mb-3">
+        <div class="col-7"><label class="adm-prop-label mb-1 d-block">Company Name</label><input type="text" name="company_name" class="adm-input" placeholder="Acme Energy Ltd" required /></div>
+        <div class="col-5"><label class="adm-prop-label mb-1 d-block">Workspace Slug</label><input type="text" name="slug" class="adm-input font-mono" placeholder="acme-energy" required /></div>
+        <div class="col-6"><label class="adm-prop-label mb-1 d-block">Contact Email</label><input type="email" name="contact_email" class="adm-input" required /></div>
+        <div class="col-6"><label class="adm-prop-label mb-1 d-block">Contact Phone</label><input type="text" name="contact_phone" class="adm-input" required /></div>
+        <div class="col-5"><label class="adm-prop-label mb-1 d-block">HQ City</label><input type="text" name="hq_location" value="PUNE" class="adm-input" /></div>
+        <div class="col-4"><label class="adm-prop-label mb-1 d-block">Status</label><select name="status" class="adm-select"><option value="active">Active</option><option value="trial">Trial</option><option value="suspended">Suspended</option></select></div>
+        <div class="col-3"><label class="adm-prop-label mb-1 d-block">Max Users</label><input type="number" name="max_users" value="100" min="1" class="adm-input" /></div>
+        <div class="col-8"><label class="adm-prop-label mb-1 d-block">Tagline</label><input type="text" name="tagline" value="CONNECTING TEAMS FASTER" class="adm-input" /></div>
+        <div class="col-4"><label class="adm-prop-label mb-1 d-block">Accent Color</label><input type="color" name="primary_color" value="#fc012e" class="adm-input p-1" /></div>
+      </div>
+
+      <div class="mb-3">
+        <div class="adm-nav-label p-0 mb-2">Licensed Portals</div>
+        <div class="d-flex flex-wrap gap-2">
+          {% for pk in tenant_portal_keys %}
+          <label class="adm-pill" style="cursor:pointer;">
+            <input class="form-check-input m-0" type="checkbox" name="enabled_portals" value="{{ pk }}" checked />
+            {{ portal_metadata[pk].label }}
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="border-top pt-3" style="border-color: var(--adm-border) !important;">
+        <div class="adm-nav-label p-0 mb-2">Initial Tenant Admin Account</div>
+        <div class="row g-2">
+          <div class="col-6"><label class="adm-prop-label mb-1 d-block">Admin Full Name</label><input type="text" name="admin_name" class="adm-input" required /></div>
+          <div class="col-6"><label class="adm-prop-label mb-1 d-block">Admin Email</label><input type="email" name="admin_email" class="adm-input" required /></div>
+          <div class="col-12"><label class="adm-prop-label mb-1 d-block">Initial Password (min 8 chars)</label><input type="password" name="admin_password" minlength="8" class="adm-input" required /></div>
+        </div>
+      </div>
+    </div>
+    <div class="adm-drawer-foot">
+      <button type="button" class="adm-btn" data-adm-drawer-close="provisionTenantDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary">Provision Tenant &amp; Admin</button>
+    </div>
+  </form>
+</aside>
+{% endblock %}
+
+{% block admin_scripts %}
+<script>
+const tsIn = document.getElementById("tenantSearchInput");
+if (tsIn) {
+  tsIn.addEventListener("input", () => {
+    const q = tsIn.value.trim().toLowerCase();
+    document.querySelectorAll(".platform-tenant-row").forEach((r) => {
+      r.classList.toggle("d-none", q && !(r.dataset.search || "").includes(q));
+    });
+  });
+}
+</script>
+{% endblock %}

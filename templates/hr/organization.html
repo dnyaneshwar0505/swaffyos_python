@@ -1,0 +1,200 @@
+{% extends "layouts/hr_shell.html" %}
+{% set active_nav = "hr_organization" %}
+{% set page_title = "Departments, Roles & Productivity" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Organizational structure, department payroll allocation, designation levels, and cross-module productivity metrics.</p>
+{% endblock %}
+
+{% block page_actions %}
+{% if can_manage %}
+<button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-open="addDesigDrawer">
+  <i class="bi bi-award"></i><span>Add Designation</span>
+</button>
+<button type="button" class="adm-btn adm-btn-primary btn-sm" data-adm-drawer-open="addDeptDrawer">
+  <i class="bi bi-building-add"></i><span>Add Department</span>
+</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip adm-metric-strip--3">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Active Departments</div>
+    <div class="adm-metric-value">{{ departments|length }}</div>
+    <div class="adm-metric-meta">Business units</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Job Designations</div>
+    <div class="adm-metric-value">{{ designations|length }}</div>
+    <div class="adm-metric-meta">Role grades</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Active Staff Tracked</div>
+    <div class="adm-metric-value text-success">{{ productivity_rows|length }}</div>
+    <div class="adm-metric-meta">Operational KPI scorecard</div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <!-- Departments Table -->
+  <div class="col-lg-6">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-diagram-3 me-1 text-success"></i>Departments</span>
+        <span class="adm-pill">{{ dept_stats|length }} units</span>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Department Name</th>
+              <th class="text-end">Headcount</th>
+              <th class="text-end">Monthly Gross</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in dept_stats %}
+            <tr>
+              <td class="hr-amt fw-semibold">{{ row.dept.code or '-' }}</td>
+              <td class="fw-semibold small">{{ row.dept.name }}</td>
+              <td class="text-end hr-amt">{{ row.headcount }}</td>
+              <td class="text-end hr-amt fw-semibold">INR {{ row.monthly_gross|inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-4 small">No departments configured yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Designations Table -->
+  <div class="col-lg-6">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-award me-1 text-primary"></i>Designations &amp; Role Levels</span>
+        <span class="adm-pill">{{ designations|length }} titles</span>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Designation Title</th>
+              <th>Level / Grade</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for dg in designations %}
+            <tr>
+              <td class="fw-semibold small">{{ dg.name }}</td>
+              <td><span class="adm-pill">{{ dg.level }}</span></td>
+              <td><span class="adm-pill {{ 'text-success' if dg.is_active else 'text-danger' }}">{{ 'ACTIVE' if dg.is_active else 'INACTIVE' }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="text-center text-muted py-4 small">No designations configured yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Employee Operational Productivity Leaderboard -->
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <span class="adm-panel-title"><i class="bi bi-graph-up-arrow me-1 text-success"></i>Team Operational Productivity</span>
+    <span class="adm-pill">Linked system users</span>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Employee</th>
+          <th>Department / Role</th>
+          <th class="text-end">Site Surveys</th>
+          <th class="text-end">Quotations Won</th>
+          <th class="text-end">Project Stages Done</th>
+          <th class="text-end">Tickets Resolved</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in productivity_rows %}
+        <tr>
+          <td>
+            <a href="/hr/employees/{{ p.employee.id }}" class="fw-semibold text-decoration-none" style="color:inherit;">{{ p.employee.full_name }}</a>
+            <div class="text-muted hr-amt" style="font-size:0.7rem;">{{ p.employee.employee_code }}</div>
+          </td>
+          <td class="small">{{ p.employee.department.name if p.employee.department else '-' }} / {{ p.employee.designation.name if p.employee.designation else '-' }}</td>
+          <td class="text-end hr-amt fw-semibold">{{ p.surveys_completed }}</td>
+          <td class="text-end hr-amt fw-semibold text-success">{{ p.quotes_won }}</td>
+          <td class="text-end hr-amt fw-semibold text-primary">{{ p.stages_completed }}</td>
+          <td class="text-end hr-amt fw-semibold">{{ p.tickets_resolved }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center text-muted py-4 small">No active employees to display.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_manage %}
+<!-- Drawer 1: Add Department -->
+<div id="addDeptDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Add Department</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="addDeptDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="create_department" />
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Department Name *</label><input type="text" name="name" class="form-control form-control-sm" required placeholder="e.g. Solar EPC Field Engineering" /></div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Department Code</label><input type="text" name="code" class="form-control form-control-sm font-mono text-uppercase" placeholder="EPC" /></div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Department Head (Optional)</label>
+      <select name="head_user_id" class="form-select form-select-sm"><option value="">— None —</option>{% for u in company_users %}<option value="{{ u.id }}">{{ u.email }}</option>{% endfor %}</select>
+    </div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="addDeptDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Create Department</button>
+    </div>
+  </form>
+</div>
+
+<!-- Drawer 2: Add Designation -->
+<div id="addDesigDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Add Designation Title</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="addDesigDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="create_designation" />
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Designation Title *</label><input type="text" name="name" class="form-control form-control-sm" required placeholder="e.g. Senior Site Engineer" /></div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Department</label>
+      <select name="department_id" class="form-select form-select-sm"><option value="">— Cross-Department —</option>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select>
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Seniority Level</label>
+      <select name="level" class="form-select form-select-sm">
+        <option value="Executive">Executive</option>
+        <option value="Senior">Senior</option>
+        <option value="Lead">Lead / Supervisor</option>
+        <option value="Manager">Manager</option>
+        <option value="Director">Director / VP</option>
+      </select>
+    </div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="addDesigDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Create Designation</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

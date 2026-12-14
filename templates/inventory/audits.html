@@ -1,53 +1,112 @@
-{% extends "layouts/workspace_shell.html" %}
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Physical warehouse cycle counts, system-to-count variances, and inventory reconciliation adjustments.</p>
+{% endblock %}
+{% block page_actions %}
+{% if can_audit %}
+<button type="button" class="adm-btn adm-btn-primary" data-adm-drawer-open="createAuditDrawer">
+  <i class="bi bi-clipboard-plus"></i>Start Warehouse Audit
+</button>
+{% endif %}
+{% endblock %}
+
 {% block content %}
-{% set inv_tab = 'audits' %}
-{% include "inventory/_subnav.html" %}
-<div class="row g-3">
-  <div class="col-lg-8">
-    {% for a in audits %}
-      <div class="card shadow-sm mb-3">
-        <div class="card-header bg-white d-flex justify-content-between align-items-center">
-          <span><strong>{{ a.audit_number }}</strong> — {{ a.warehouse.code }} ({{ a.audit_date }})</span>
-          <span class="badge text-bg-{{ 'success' if a.status == 'reconciled' else 'warning' }}">{{ a.status }}</span>
-        </div>
-        <form method="post">
-          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="reconcile_audit" /><input type="hidden" name="audit_id" value="{{ a.id }}" />
-          <div class="table-responsive"><table class="table table-sm mb-0 small align-middle">
-            <thead class="table-light"><tr><th>Product</th><th class="text-end">System Qty</th><th class="text-end">Counted Qty</th><th class="text-end">Variance</th></tr></thead>
-            <tbody>
-              {% for ln in a.lines %}
-                <tr>
-                  <td>{{ ln.product.name if ln.product else ln.company_product_id }}</td>
-                  <td class="text-end">{{ ln.system_qty }}</td>
-                  <td class="text-end" style="width:130px;">
-                    {% if a.status == 'in_progress' and can_audit %}
-                      <input type="number" step="0.001" name="count_{{ ln.id }}" value="{{ ln.counted_qty }}" class="form-control form-control-sm text-end" />
-                    {% else %}{{ ln.counted_qty }}{% endif %}
-                  </td>
-                  <td class="text-end fw-semibold {{ 'text-danger' if ln.variance_qty < 0 else ('text-success' if ln.variance_qty > 0 else 'text-muted') }}">{{ ln.variance_qty }}</td>
-                </tr>
-              {% else %}<tr><td colspan="4" class="text-muted">No stock lines in this warehouse.</td></tr>{% endfor %}
-            </tbody>
-          </table></div>
-          {% if a.status == 'in_progress' and can_audit and a.lines %}
-            <div class="card-footer bg-white text-end"><button type="submit" class="btn btn-success btn-sm">Reconcile &amp; Post Adjustments</button></div>
-          {% endif %}
-        </form>
-      </div>
-    {% else %}<div class="alert alert-light border small">No physical stock audits started yet.</div>{% endfor %}
+{% for a in audits %}
+<div class="adm-panel mb-4">
+  <div class="adm-panel-head">
+    <div class="d-flex align-items-center gap-2">
+      <h2 class="adm-panel-title font-mono">{{ a.audit_number }} &mdash; {{ a.warehouse.code }}</h2>
+      <span class="font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ a.audit_date }}</span>
+    </div>
+    <span class="adm-pill {% if a.status == 'reconciled' %}adm-pill-success{% else %}adm-pill-warn{% endif %}">
+      <span class="adm-dot"></span>{{ a.status|replace('_',' ')|title }}
+    </span>
   </div>
-  {% if can_audit %}
-  <div class="col-lg-4">
-    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Start Warehouse Stock Audit</div><div class="card-body">
-      <form method="post" class="row g-2">
-        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_audit" />
-        <div class="col-12"><label class="form-label small">Warehouse</label><select name="warehouse_id" class="form-select form-select-sm" required>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} — {{ w.name }}</option>{% endfor %}</select></div>
-        <div class="col-12"><label class="form-label small">Audit Date</label><input type="date" name="audit_date" class="form-control form-control-sm" /></div>
-        <div class="col-12"><label class="form-label small">Notes</label><input type="text" name="notes" placeholder="Cycle count notes" class="form-control form-control-sm" /></div>
-        <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Create Audit Sheet</button></div>
-      </form>
-    </div></div>
-  </div>
-  {% endif %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="reconcile_audit" />
+    <input type="hidden" name="audit_id" value="{{ a.id }}" />
+    <div class="table-responsive">
+      <table class="adm-table">
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th class="text-end">System Qty</th>
+            <th class="text-end" style="width:150px;">Counted Qty</th>
+            <th class="text-end">Variance</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ln in a.lines %}
+          <tr>
+            <td style="font-weight:500;">{{ ln.product.name if ln.product else ln.company_product_id }}</td>
+            <td class="text-end font-mono">{{ ln.system_qty }}</td>
+            <td class="text-end">
+              {% if a.status == 'in_progress' and can_audit %}
+                <input type="number" step="0.001" name="count_{{ ln.id }}" value="{{ ln.counted_qty }}" class="adm-input font-mono text-end" style="height:28px;" />
+              {% else %}
+                <span class="font-mono">{{ ln.counted_qty }}</span>
+              {% endif %}
+            </td>
+            <td class="text-end font-mono fw-semibold {{ 'text-danger' if ln.variance_qty < 0 else ('text-success' if ln.variance_qty > 0 else 'text-muted') }}">{{ ln.variance_qty }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" class="text-center py-4" style="color:var(--adm-text-muted);">No stock balances in this warehouse.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if a.status == 'in_progress' and can_audit and a.lines %}
+    <div class="adm-section-foot">
+      <button type="submit" class="adm-btn adm-btn-primary"><i class="bi bi-check2-circle"></i>Reconcile &amp; Post Adjustments</button>
+    </div>
+    {% endif %}
+  </form>
 </div>
+{% else %}
+<div class="adm-panel">
+  <div class="adm-panel-body text-center py-5" style="color:var(--adm-text-muted);">
+    No physical stock audits started yet.
+  </div>
+</div>
+{% endfor %}
+
+{% if can_audit %}
+<!-- Slide-Over Drawer: Start Warehouse Stock Audit -->
+<aside id="createAuditDrawer" class="adm-drawer">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 class="adm-panel-title">Start Warehouse Stock Audit</h3>
+      <p class="adm-section-desc">Snapshot current warehouse balances for physical verification.</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="createAuditDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="d-flex flex-column flex-grow-1 overflow-hidden">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="create_audit" />
+    <div class="adm-drawer-body">
+      <div class="d-flex flex-column gap-3">
+        <div>
+          <label class="crm-field-label">Warehouse <span class="crm-req">*</span></label>
+          <select name="warehouse_id" class="adm-select" required>
+            {% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="crm-field-label">Audit Date</label>
+          <input type="date" name="audit_date" class="adm-input" />
+        </div>
+        <div>
+          <label class="crm-field-label">Cycle Count Notes</label>
+          <textarea name="notes" rows="3" class="adm-textarea" placeholder="Quarterly physical verification or bay check"></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="adm-drawer-foot">
+      <button type="button" class="adm-btn" data-adm-drawer-close="createAuditDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary"><i class="bi bi-clipboard-check"></i>Create Audit Sheet</button>
+    </div>
+  </form>
+</aside>
+{% endif %}
 {% endblock %}

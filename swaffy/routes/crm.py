@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
+from decimal import Decimal
 
 from flask import Blueprint, flash, g, redirect, render_template, request
 from sqlalchemy import or_
@@ -21,8 +23,18 @@ from ..constants import (
     SURVEY_STATUSES,
 )
 from ..extensions import db
-from ..models import Campaign, CompanyMembership, Customer, Lead, Quotation, SiteSurvey, SolarCalculation, User
-from ..security import AuthorizationError, any_permission_required, permission_required
+from ..models import (
+    Campaign,
+    CompanyMembership,
+    Customer,
+    Lead,
+    Quotation,
+    SalesOrder,
+    SiteSurvey,
+    SolarCalculation,
+    User,
+)
+from ..security import AuthorizationError, any_permission_required, permission_required, workspace_required
 from ..services.crm_svc import (
     CrmServiceError,
     add_lead_note,
@@ -48,35 +60,150 @@ def _company_users(company_id: str) -> list[User]:
     ).all()
 
 
+@crm_bp.get("/crm")
+@workspace_required
+def crm_dashboard():
+    ctx = g.workspace_ctx
+    cid = uuid.UUID(ctx.company_id)
+    try:
+        all_leads = visible_leads_query(ctx, g.current_user).all()
+    except AuthorizationError:
+        all_leads = db.session.query(Lead).filter_by(company_id=cid).order_by(Lead.created_at.desc()).all() if ctx.can_access_page("crm", "crm_dashboard") else []
+    try:
+        all_surveys = visible_surveys_query(ctx, g.current_user).all()
+    except AuthorizationError:
+        all_surveys = []
+    all_quotes = db.session.query(Quotation).filter_by(company_id=cid).order_by(Quotation.created_at.desc()).all()
+    all_orders = db.session.query(SalesOrder).filter_by(company_id=cid).order_by(SalesOrder.created_at.desc()).all()
+    total_customers = db.session.query(Customer).filter_by(company_id=cid, is_active=True).count()
+    active_campaigns = db.session.query(Campaign).filter_by(company_id=cid, status="active").count()
+
+    now = datetime.now(timezone.utc)
+    today = now.date()
+    overdue_followups = 0
+    due_today_followups = 0
+    stage_counts: dict[str, int] = {k: 0 for k, _ in LEAD_STATUSES}
+    source_counts: dict[str, int] = {}
+    est_kw_pipeline = Decimal("0")
+
+    for ld in all_leads:
+        stage_counts[ld.status] = stage_counts.get(ld.status, 0) + 1
+        src = ld.lead_source or "other"
+        source_counts[src] = source_counts.get(src, 0) + 1
+        if ld.status not in ("lost",):
+            est_kw_pipeline += Decimal(str(ld.expected_capacity_kw or 0))
+        if ld.status not in ("won", "lost") and ld.next_follow_up_at:
+            fdt = ld.next_follow_up_at
+            if fdt.tzinfo is None:
+                fdt = fdt.replace(tzinfo=timezone.utc)
+            if fdt.date() < today or (fdt.date() == today and fdt < now):
+                overdue_followups += 1
+            elif fdt.date() == today:
+                due_today_followups += 1
+
+    active_quote_val = sum((Decimal(str(q.grand_total_inr or 0)) for q in all_quotes if q.status in ("approved", "sent")), Decimal("0.00"))
+    won_quote_val = sum((Decimal(str(q.grand_total_inr or 0)) for q in all_quotes if q.status in ("accepted", "converted")), Decimal("0.00"))
+    orders_total_val = sum((Decimal(str(o.total_amount_inr or 0)) for o in all_orders), Decimal("0.00"))
+
+    pending_surveys = [s for s in all_surveys if s.status in ("scheduled", "in_progress", "completed")]
+    approved_surveys = [s for s in all_surveys if s.status == "approved"]
+
+    stage_breakdown = [
+        {"key": k, "label": lbl, "count": stage_counts.get(k, 0)}
+        for k, lbl in LEAD_STATUSES
+    ]
+    source_labels = dict(LEAD_SOURCES)
+    source_breakdown = sorted(
+        [{"key": k, "label": source_labels.get(k, k.replace("_", " ").title()), "count": v} for k, v in source_counts.items()],
+        key=lambda row: row["count"],
+        reverse=True,
+    )
+
+    return render_template(
+        "crm/dashboard.html",
+        active_nav="crm_dashboard",
+        page_title="Sales & CRM Overview",
+        total_leads=len(all_leads),
+        active_leads=sum(v for k, v in stage_counts.items() if k not in ("won", "lost")),
+        won_leads=stage_counts.get("won", 0),
+        overdue_followups=overdue_followups,
+        due_today_followups=due_today_followups,
+        est_kw_pipeline=est_kw_pipeline,
+        total_surveys=len(all_surveys),
+        pending_surveys_count=len(pending_surveys),
+        approved_surveys_count=len(approved_surveys),
+        total_quotes=len(all_quotes),
+        active_quote_val=active_quote_val,
+        won_quote_val=won_quote_val,
+        total_orders=len(all_orders),
+        orders_total_val=orders_total_val,
+        total_customers=total_customers,
+        active_campaigns=active_campaigns,
+        stage_breakdown=stage_breakdown,
+        source_breakdown=source_breakdown[:6],
+        recent_leads=all_leads[:8],
+        recent_quotes=all_quotes[:8],
+        can_create_lead=ctx.has("leads:create"),
+        can_draft_quote=ctx.has("quotations:draft"),
+    )
+
+
 @crm_bp.get("/leads")
 @any_permission_required(("leads:read_all", "leads:read_assigned"))
 def leads_list():
     ctx = g.workspace_ctx
+    all_visible = visible_leads_query(ctx, g.current_user).all()
     q = visible_leads_query(ctx, g.current_user)
     status_f = (request.args.get("status") or "").strip()
     seg_f = (request.args.get("segment") or "").strip()
+    src_f = (request.args.get("source") or "").strip()
     search = (request.args.get("q") or "").strip()
 
     if status_f:
         q = q.filter(Lead.status == status_f)
     if seg_f in ("residential", "commercial"):
         q = q.filter(Lead.requirement_type == seg_f)
+    if src_f:
+        q = q.filter(Lead.lead_source == src_f)
     if search:
         like = f"%{search}%"
-        q = q.filter(or_(Lead.customer_name.ilike(like), Lead.phone.ilike(like), Lead.city.ilike(like)))
+        q = q.filter(
+            or_(
+                Lead.customer_name.ilike(like),
+                Lead.phone.ilike(like),
+                Lead.email.ilike(like),
+                Lead.city.ilike(like),
+                Lead.commercial_business_name.ilike(like),
+            )
+        )
 
     pg = paginate_query(q, page=parse_page_arg(request.args.get("page")))
+    kpis = {
+        "total": len(all_visible),
+        "new_count": sum(1 for ld in all_visible if ld.status == "new"),
+        "qualified_count": sum(1 for ld in all_visible if ld.status in ("qualified", "survey_scheduled", "survey_completed", "quoted")),
+        "monthly_bill_total": sum((Decimal(str(ld.monthly_bill_inr or 0)) for ld in all_visible if ld.status != "lost"), Decimal("0")),
+    }
     return render_template(
         "crm/leads_list.html",
         active_nav="leads",
-        page_title="Leads",
+        page_title="Leads Pipeline",
         leads=pg.items,
         pagination=pg,
         statuses=LEAD_STATUSES,
+        lead_sources=LEAD_SOURCES,
+        customer_types=LEAD_CUSTOMER_TYPES,
+        requirement_types=LEAD_REQUIREMENT_TYPES,
+        roof_ownerships=ROOF_OWNERSHIP_CHOICES,
+        company_users=_company_users(ctx.company_id),
+        campaigns=db.session.query(Campaign).filter_by(company_id=uuid.UUID(ctx.company_id)).order_by(Campaign.name).all(),
         status_filter=status_f,
         segment_filter=seg_f,
+        source_filter=src_f,
         query=search,
+        kpis=kpis,
         can_create=ctx.has("leads:create"),
+        can_assign=ctx.has("leads:assign"),
     )
 
 

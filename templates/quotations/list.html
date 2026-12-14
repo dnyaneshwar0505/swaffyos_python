@@ -1,117 +1,90 @@
-{% extends "layouts/workspace_shell.html" %}
-{% from "_macros.html" import render_pagination %}
-{% block topbar_actions %}
-  <a href="/settings/letterhead" class="btn btn-outline-secondary btn-sm">
-    <i class="bi bi-file-earmark-richtext me-1"></i>Letterhead Settings
-  </a>
+{% extends "layouts/crm_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Draft, approve, revise, and track commercial solar proposals across GST modes and revisions.</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/settings/letterhead" class="adm-btn"><i class="bi bi-file-earmark-richtext"></i>Letterhead Studio</a>
+<a href="/quotations?status={{ status_filter }}&segment={{ segment_filter }}&search={{ search_filter }}&export=csv" class="adm-btn"><i class="bi bi-filetype-csv"></i>Export CSV</a>
+{% if can_draft %}
+<a href="/quotations/new" class="adm-btn adm-btn-primary"><i class="bi bi-plus-lg"></i>Create Quotation</a>
+{% endif %}
 {% endblock %}
 
 {% block content %}
-<!-- Top Hub Navigation Bar + Actions -->
+<!-- 4-Column Metric Strip -->
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Quoted (This Month)</div>
+    <div class="adm-metric-value font-mono">{{ kpis.month_quoted|inr }}</div>
+    <div class="adm-metric-meta">{{ kpis.month_count }} proposals generated</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Draft &amp; In Review</div>
+    <div class="adm-metric-value font-mono">{{ kpis.pending_total|inr }}</div>
+    <div class="adm-metric-meta">{{ kpis.pending_count }} awaiting sign-off</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Approved &amp; Sent</div>
+    <div class="adm-metric-value font-mono" style="color:var(--crm-accent, #3b82f6);">{{ kpis.pipeline_total|inr }}</div>
+    <div class="adm-metric-meta">{{ kpis.pipeline_count }} live with clients</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Accepted &amp; Won</div>
+    <div class="adm-metric-value font-mono text-success">{{ kpis.accepted_total|inr }}</div>
+    <div class="adm-metric-meta">{{ kpis.accepted_count }} closed proposals</div>
+  </div>
+</div>
+
+<!-- Stage Filter Tabs -->
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-  <div class="nav nav-pills nav-fill gap-1 bg-white border rounded p-1">
-    <a href="/quotations" class="nav-link {% if not status_filter %}active{% endif %} py-1 px-3 small">All Quotations</a>
-    <a href="/quotations?status=pending_group" class="nav-link {% if status_filter == 'pending_group' %}active{% endif %} py-1 px-3 small">Draft &amp; Review</a>
-    <a href="/quotations?status=active_group" class="nav-link {% if status_filter == 'active_group' %}active{% endif %} py-1 px-3 small">Approved &amp; Sent</a>
-    <a href="/quotations?status=won_group" class="nav-link {% if status_filter == 'won_group' %}active{% endif %} py-1 px-3 small">Accepted &amp; Won</a>
-  </div>
-  <div class="d-flex gap-2">
-    <a href="/quotations?status={{ status_filter }}&segment={{ segment_filter }}&search={{ search_filter }}&export=csv" class="btn btn-outline-secondary btn-sm">
-      <i class="bi bi-filetype-csv me-1"></i>Export CSV
-    </a>
-    {% if can_draft %}
-      <a href="/quotations/new" class="btn btn-primary btn-sm">
-        <i class="bi bi-plus-lg me-1"></i>Create Quotation
-      </a>
-    {% endif %}
+  <div class="adm-tabs overflow-auto">
+    <a href="/quotations" class="adm-tab {% if not status_filter %}active{% endif %}">All Quotations</a>
+    <a href="/quotations?status=pending_group" class="adm-tab {% if status_filter == 'pending_group' %}active{% endif %}">Draft &amp; Review</a>
+    <a href="/quotations?status=active_group" class="adm-tab {% if status_filter == 'active_group' %}active{% endif %}">Approved &amp; Sent</a>
+    <a href="/quotations?status=won_group" class="adm-tab {% if status_filter == 'won_group' %}active{% endif %}">Accepted &amp; Won</a>
   </div>
 </div>
 
-<!-- 4-Column Compact KPI Metric Deck -->
-<div class="row g-2 mb-3">
-  <div class="col-6 col-xl-3">
-    <div class="card shadow-sm"><div class="card-body py-2 px-3">
-      <div class="small text-muted text-uppercase" style="font-size:0.68rem;">Total Quoted (This Month)</div>
-      <div class="d-flex align-items-baseline justify-content-between mt-1">
-        <div class="h6 mb-0 fw-bold font-mono">{{ kpis.month_quoted|inr }}</div>
-        <span class="badge text-bg-light border font-mono">{{ kpis.month_count }} quotes</span>
+<!-- Filter Bar + Full-Column Ledger Table -->
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <form method="get" action="/quotations" class="d-flex flex-wrap align-items-center gap-2 w-100">
+      <div style="flex: 1 1 240px; max-width: 340px;">
+        <input type="text" name="search" value="{{ search_filter }}" class="adm-input" placeholder="Search Quotation #, Customer, Phone, Title..." />
       </div>
-    </div></div>
-  </div>
-  <div class="col-6 col-xl-3">
-    <div class="card shadow-sm"><div class="card-body py-2 px-3">
-      <div class="small text-muted text-uppercase" style="font-size:0.68rem;">Draft &amp; Pending Review</div>
-      <div class="d-flex align-items-baseline justify-content-between mt-1">
-        <div class="h6 mb-0 fw-bold text-secondary font-mono">{{ kpis.pending_total|inr }}</div>
-        <span class="small text-muted" style="font-size:0.70rem;">{{ kpis.pending_count }} quotes</span>
-      </div>
-    </div></div>
-  </div>
-  <div class="col-6 col-xl-3">
-    <div class="card shadow-sm"><div class="card-body py-2 px-3">
-      <div class="small text-muted text-uppercase" style="font-size:0.68rem;">Approved &amp; Sent Pipeline</div>
-      <div class="d-flex align-items-baseline justify-content-between mt-1">
-        <div class="h6 mb-0 fw-bold text-primary font-mono">{{ kpis.pipeline_total|inr }}</div>
-        <span class="small text-muted" style="font-size:0.70rem;">{{ kpis.pipeline_count }} active</span>
-      </div>
-    </div></div>
-  </div>
-  <div class="col-6 col-xl-3">
-    <div class="card shadow-sm"><div class="card-body py-2 px-3">
-      <div class="small text-muted text-uppercase" style="font-size:0.68rem;">Accepted &amp; Won</div>
-      <div class="d-flex align-items-baseline justify-content-between mt-1">
-        <div class="h6 mb-0 fw-bold text-success font-mono">{{ kpis.accepted_total|inr }}</div>
-        <span class="small text-muted" style="font-size:0.70rem;">{{ kpis.accepted_count }} won</span>
-      </div>
-    </div></div>
-  </div>
-</div>
-
-<!-- Single-Row Compact Filter Toolbar -->
-<div class="card shadow-sm mb-3">
-  <div class="card-body py-2 px-3">
-    <form method="get" class="row g-2 align-items-center">
-      <div class="col-md-4">
-        <div class="input-group input-group-sm">
-          <span class="input-group-text"><i class="bi bi-search"></i></span>
-          <input type="text" name="search" value="{{ search_filter }}" class="form-control form-control-sm" placeholder="Quotation #, Customer, Phone, Title..." />
-        </div>
-      </div>
-      <div class="col-md-2">
-        <select name="segment" class="form-select form-select-sm">
+      <div style="width: 170px;">
+        <select name="segment" class="adm-select">
           <option value="">All Segments</option>
           <option value="residential" {% if segment_filter == 'residential' %}selected{% endif %}>Residential</option>
-          <option value="commercial" {% if segment_filter == 'commercial' %}selected{% endif %}>Commercial</option>
+          <option value="commercial" {% if segment_filter == 'commercial' %}selected{% endif %}>Commercial &amp; Ind.</option>
         </select>
       </div>
-      <div class="col-md-3">
-        <select name="status" class="form-select form-select-sm">
+      <div style="width: 170px;">
+        <select name="status" class="adm-select">
           <option value="">All Statuses</option>
           {% for v, l in statuses %}<option value="{{ v }}" {% if status_filter == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
         </select>
       </div>
-      <div class="col-md-3 d-flex gap-2">
-        <button type="submit" class="btn btn-outline-primary btn-sm flex-fill">Apply Filters</button>
-        <a href="/quotations" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</a>
-      </div>
+      <button type="submit" class="adm-btn adm-btn-primary">Apply Filters</button>
+      {% if search_filter or segment_filter or status_filter %}
+      <a href="/quotations" class="adm-btn">Reset</a>
+      {% endif %}
+      <span class="ms-auto font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ pagination.total if pagination else quotations|length }} quotations</span>
     </form>
   </div>
-</div>
 
-<!-- Compact Quotation Ledger Table -->
-<div class="card shadow-sm">
   <div class="table-responsive">
-    <table class="table table-hover table-compact mb-0">
-      <thead class="table-light">
+    <table class="adm-table table-compact">
+      <thead>
         <tr>
-          <th>#</th>
           <th>Quotation #</th>
           <th>Customer / Entity</th>
-          <th>Proposal &amp; Scope</th>
-          <th>Segment</th>
+          <th>Proposal &amp; Capacity</th>
+          <th>Segment &amp; Tax</th>
           <th>Valid Until</th>
           <th class="text-end">Taxable + GST</th>
           <th class="text-end">Grand Total</th>
+          <th class="text-end">Subsidy</th>
           <th class="text-end">Net Payable</th>
           <th>Status</th>
           <th class="text-end">Actions</th>
@@ -119,43 +92,57 @@
       </thead>
       <tbody>
         {% for q in quotations %}
-          <tr>
-            <td class="text-muted font-mono">{{ loop.index }}</td>
-            <td>
-              <a href="/quotations/{{ q.id }}" class="fw-semibold font-mono text-decoration-none">{{ q.quotation_number }} R{{ q.revision_number }}</a>
-            </td>
-            <td>
-              <div class="fw-semibold">{{ q.customer_name }}</div>
-              <div class="text-muted font-mono" style="font-size:0.70rem;">{{ q.customer_phone }}{% if q.customer_gstin %} | {{ q.customer_gstin }}{% endif %}</div>
-            </td>
-            <td class="text-truncate" style="max-width:210px;">
-              <div>{{ q.title }}</div>
-              <div class="text-muted font-mono" style="font-size:0.70rem;">{{ q.system_capacity_kw }} kW</div>
-            </td>
-            <td><span class="badge text-bg-light border text-uppercase" style="font-size:0.64rem;">{{ q.segment }}</span></td>
-            <td class="font-mono" style="font-size:0.74rem;">{{ q.valid_until or '-' }}</td>
-            <td class="text-end font-mono">{{ q.taxable_amount_inr|inr(false) }} + {{ q.total_tax_inr|inr(false) }}</td>
-            <td class="text-end font-mono fw-semibold">{{ q.grand_total_inr|inr }}</td>
-            <td class="text-end font-mono fw-bold">{{ q.net_customer_payable_inr|inr }}</td>
-            <td>
-              {% set sc = 'success' if q.status in ('accepted', 'converted') else ('primary' if q.status in ('approved', 'sent') else ('danger' if q.status == 'rejected' else 'secondary')) %}
-              <span class="badge text-bg-{{ sc }} text-uppercase" style="font-size:0.64rem;">{{ q.status|replace('_', ' ') }}</span>
-            </td>
-            <td class="text-end text-nowrap">
-              <div class="btn-group btn-group-sm">
-                <a href="/quotations/{{ q.id }}" class="btn btn-outline-primary btn-sm py-0 px-1" title="Open in Quotation Studio"><i class="bi bi-pencil-square"></i></a>
-                {% if q.status in ('approved', 'sent', 'accepted', 'converted') %}
-                  <a href="/api/quotations/{{ q.id }}/pdf" target="_blank" class="btn btn-outline-dark btn-sm py-0 px-1" title="Download Official PDF"><i class="bi bi-file-earmark-pdf"></i></a>
-                {% endif %}
-              </div>
-            </td>
-          </tr>
+        <tr>
+          <td class="text-nowrap">
+            <a href="/quotations/{{ q.id }}" class="crm-link font-mono">{{ q.quotation_number }} R{{ q.revision_number }}</a>
+            <div class="crm-table-sub font-mono">{{ q.created_at|app_dt }}</div>
+          </td>
+          <td>
+            <div class="fw-medium">{{ q.customer_name }}</div>
+            <div class="crm-table-sub font-mono">{{ q.customer_phone or '-' }}{% if q.customer_gstin %} &bull; {{ q.customer_gstin }}{% endif %}</div>
+          </td>
+          <td style="max-width:210px;">
+            <div class="text-truncate" title="{{ q.title }}">{{ q.title }}</div>
+            <div class="crm-table-sub font-mono">{{ q.system_capacity_kw }} kW</div>
+          </td>
+          <td>
+            <span class="crm-segment-pill is-{{ q.segment }}">{{ q.segment }}</span>
+            <div class="crm-table-sub font-mono">{{ 'IGST' if q.tax_mode == 'inter_state_igst' else 'CGST+SGST' }}</div>
+          </td>
+          <td class="font-mono" style="font-size:0.75rem;">{{ q.valid_until or '-' }}</td>
+          <td class="text-end font-mono" style="font-size:0.75rem;">{{ q.taxable_amount_inr|inr(false) }} + {{ q.total_tax_inr|inr(false) }}</td>
+          <td class="text-end font-mono fw-semibold">{{ q.grand_total_inr|inr }}</td>
+          <td class="text-end font-mono text-success">{{ q.subsidy_inr|inr }}</td>
+          <td class="text-end font-mono fw-bold">{{ q.net_customer_payable_inr|inr }}</td>
+          <td>
+            <span class="adm-pill {% if q.status in ('accepted','converted') %}adm-pill-success{% elif q.status in ('approved','sent') %}crm-pill-blue{% elif q.status == 'rejected' %}adm-pill-danger{% elif q.status == 'in_review' %}adm-pill-warn{% else %}crm-pill-slate{% endif %}">
+              <span class="adm-dot"></span>{{ q.status|replace('_', ' ')|title }}
+            </span>
+          </td>
+          <td class="text-end text-nowrap">
+            <div class="d-inline-flex gap-1">
+              <a href="/quotations/{{ q.id }}" class="adm-btn adm-btn-sm">Studio</a>
+              {% if q.status in ('approved', 'sent', 'accepted', 'converted') %}
+              <a href="/api/quotations/{{ q.id }}/pdf" target="_blank" class="adm-icon-btn" style="height:27px;min-width:27px;" title="Official PDF"><i class="bi bi-file-earmark-pdf"></i></a>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
         {% else %}
-          <tr><td colspan="11" class="text-center text-muted py-4 small">No quotations found matching your filters.</td></tr>
+        <tr><td colspan="11" class="text-center py-5" style="color:var(--adm-text-muted);">No quotations found matching your filters.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-  {% if pagination is defined %}{{ render_pagination(pagination, {'status': status_filter, 'segment': segment_filter, 'search': search_filter}) }}{% endif %}
+
+  {% if pagination is defined and pagination.pages > 1 %}
+  <div class="adm-panel-head border-top border-bottom-0">
+    <span style="font-size:0.76rem;color:var(--adm-text-muted);">Showing {{ quotations|length }} of {{ pagination.total }} (Page {{ pagination.page }} of {{ pagination.pages }})</span>
+    <div class="d-flex gap-1">
+      {% if pagination.has_prev %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page - 1 }}&status={{ status_filter }}&segment={{ segment_filter }}&search={{ search_filter }}">Previous</a>{% endif %}
+      {% if pagination.has_next %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page + 1 }}&status={{ status_filter }}&segment={{ segment_filter }}&search={{ search_filter }}">Next</a>{% endif %}
+    </div>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

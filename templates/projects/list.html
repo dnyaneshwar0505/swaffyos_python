@@ -1,16 +1,148 @@
-{% extends "layouts/workspace_shell.html" %}
-{% from "_macros.html" import render_pagination %}
+{% extends "layouts/ops_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Track EPC solar site execution, milestone completion, BOM allocations, quality inspections, and DISCOM commissioning.</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/quotations" class="adm-btn"><i class="bi bi-file-earmark-text"></i>Convert Accepted Quote</a>
+<a href="/settings/projects" class="adm-btn"><i class="bi bi-list-check"></i>Stage Templates</a>
+{% endblock %}
+
 {% block content %}
-<div class="card shadow-sm"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">
-  <thead class="table-light"><tr><th>Project</th><th>Customer</th><th>Capacity</th><th class="text-end">Contract Value</th><th>Status</th><th>PM</th></tr></thead>
-  <tbody>
-    {% for p in projects %}
-      <tr><td><a href="/projects/{{ p.id }}" class="fw-semibold">{{ p.project_number }}</a><div class="small text-muted">{{ p.project_name }}</div></td><td>{{ p.customer_name }}</td><td>{{ p.system_capacity_kw }} kW</td><td class="text-end">{{ p.contract_value_inr|inr }}</td><td><span class="badge text-bg-light border">{{ p.status }}</span></td><td>{{ p.assigned_pm.email if p.assigned_pm else "-" }}</td></tr>
-    {% else %}
-      <tr><td colspan="6" class="text-muted small">No projects yet. Accept a quotation and convert it.</td></tr>
+<!-- 4-Column Metric Strip -->
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Solar Projects</div>
+    <div class="adm-metric-value">{{ kpis.total if kpis else projects|length }}</div>
+    <div class="adm-metric-meta">{{ (kpis.capacity_kw if kpis else 0)|round(1) }} kW total portfolio</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Active Execution</div>
+    <div class="adm-metric-value" style="color:var(--ops-accent, #8b5cf6);">{{ kpis.active if kpis else 0 }}</div>
+    <div class="adm-metric-meta">Currently under installation</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Completed &amp; Commissioned</div>
+    <div class="adm-metric-value text-success">{{ kpis.completed if kpis else 0 }}</div>
+    <div class="adm-metric-meta">{{ kpis.delayed if kpis else 0 }} delayed / on hold</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Contract Portfolio Value</div>
+    <div class="adm-metric-value font-mono">{{ (kpis.contract_total if kpis else 0)|inr }}</div>
+    <div class="adm-metric-meta">Non-cancelled contract aggregate</div>
+  </div>
+</div>
+
+<!-- Status Tabs -->
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div class="adm-tabs overflow-auto">
+    <a href="/projects" class="adm-tab {% if not status_filter %}active{% endif %}">All Projects</a>
+    {% for v, l in statuses %}
+    <a href="/projects?status={{ v }}{% if query %}&q={{ query }}{% endif %}" class="adm-tab {% if status_filter == v %}active{% endif %}">{{ l }}</a>
     {% endfor %}
-  </tbody>
-</table></div>
-{% if pagination is defined %}{{ render_pagination(pagination, {'status': status_filter}) }}{% endif %}
+  </div>
+</div>
+
+<!-- Filter Bar & Full-Column Projects Table -->
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <form method="get" action="/projects" class="d-flex flex-wrap align-items-center gap-2 w-100">
+      <div style="flex: 1 1 240px; max-width: 340px;">
+        <input type="text" name="q" value="{{ query|default('') }}" class="adm-input" placeholder="Search Project #, Name, Customer, or City..." />
+      </div>
+      <div style="width: 170px;">
+        <select name="status" class="adm-select">
+          <option value="">All Statuses</option>
+          {% for v, l in statuses %}
+          <option value="{{ v }}" {% if status_filter == v %}selected{% endif %}>{{ l }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="adm-btn adm-btn-primary">Filter</button>
+      {% if query or status_filter %}
+      <a href="/projects" class="adm-btn">Reset</a>
+      {% endif %}
+      <span class="ms-auto font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ pagination.total if pagination else projects|length }} projects</span>
+    </form>
+  </div>
+
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Project # &amp; Title</th>
+          <th>Customer &amp; Site</th>
+          <th>Segment &amp; Size</th>
+          <th class="text-end">Contract Value</th>
+          <th>Schedule</th>
+          <th>Stage Progress</th>
+          <th>Project Manager</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in projects %}
+        {% set st_total = p.stages|length %}
+        {% set st_done = (p.stages|selectattr('status', 'equalto', 'completed')|list)|length %}
+        {% set st_pct = ((st_done * 100) // st_total) if st_total else 0 %}
+        <tr>
+          <td>
+            <a href="/projects/{{ p.id }}" class="crm-link font-mono">{{ p.project_number }}</a>
+            <div class="crm-table-sub fw-medium text-truncate" style="max-width:200px;" title="{{ p.project_name }}">{{ p.project_name }}</div>
+          </td>
+          <td>
+            <div class="fw-medium">{{ p.customer_name }}</div>
+            <div class="crm-table-sub font-mono">{{ p.customer_phone }}{% if p.site_city %} &bull; {{ p.site_city }}{% endif %}</div>
+          </td>
+          <td>
+            <span class="crm-segment-pill is-{{ p.segment }}">{{ p.segment }}</span>
+            <div class="crm-table-sub font-mono">{{ p.system_capacity_kw }} kW</div>
+          </td>
+          <td class="text-end font-mono">
+            <div class="fw-semibold">{{ p.contract_value_inr|inr }}</div>
+            {% if p.budget_inr %}<div class="crm-table-sub">Budget {{ p.budget_inr|inr }}</div>{% endif %}
+          </td>
+          <td class="font-mono" style="font-size:0.74rem;">
+            <div>Start: {{ p.target_start_date or '-' }}</div>
+            <div class="crm-table-sub">Target: {{ p.expected_completion_date or '-' }}</div>
+          </td>
+          <td style="min-width:130px;">
+            <div class="d-flex justify-content-between font-mono mb-1" style="font-size:0.7rem;">
+              <span>{{ st_done }}/{{ st_total }} stages</span>
+              <span>{{ st_pct }}%</span>
+            </div>
+            <div class="crm-bar-track">
+              <div class="crm-bar-fill" style="width:{{ st_pct }}%; background:var(--ops-accent, #8b5cf6);"></div>
+            </div>
+          </td>
+          <td style="font-size:0.78rem;color:var(--adm-text-muted);">{{ p.assigned_pm.email if p.assigned_pm else '-' }}</td>
+          <td>
+            <span class="adm-pill {% if p.status == 'completed' %}adm-pill-success{% elif p.status in ('delayed', 'cancelled') %}adm-pill-danger{% elif p.status == 'on_hold' %}adm-pill-warn{% elif p.status == 'active' %}crm-pill-purple{% else %}crm-pill-slate{% endif %}">
+              <span class="adm-dot"></span>{{ p.status|replace('_',' ')|title }}
+            </span>
+          </td>
+          <td class="text-end text-nowrap">
+            <div class="d-inline-flex gap-1">
+              <a href="/projects/{{ p.id }}" class="adm-btn adm-btn-sm">Execute</a>
+              <a href="/api/projects/{{ p.id }}/commissioning-pdf" target="_blank" class="adm-icon-btn" style="height:27px;min-width:27px;" title="Commissioning PDF"><i class="bi bi-file-earmark-pdf"></i></a>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="text-center py-5" style="color:var(--adm-text-muted);">No solar projects yet. Accept a quotation and convert it to a project.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pagination is defined and pagination.pages > 1 %}
+  <div class="adm-panel-head border-top border-bottom-0">
+    <span style="font-size:0.76rem;color:var(--adm-text-muted);">Showing {{ projects|length }} of {{ pagination.total }} (Page {{ pagination.page }} of {{ pagination.pages }})</span>
+    <div class="d-flex gap-1">
+      {% if pagination.has_prev %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page - 1 }}&status={{ status_filter }}&q={{ query|default('') }}">Previous</a>{% endif %}
+      {% if pagination.has_next %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page + 1 }}&status={{ status_filter }}&q={{ query|default('') }}">Next</a>{% endif %}
+    </div>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

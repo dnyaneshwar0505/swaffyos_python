@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import calendar
+import csv
 import io
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -22,11 +23,14 @@ from ..extensions import db
 from ..models import (
     AttendanceRecord,
     BankCashAccount,
+    CompanyHoliday,
     CompanyHrCounter,
     Department,
     Designation,
     EmployeeDocument,
     EmployeeProfile,
+    HrCandidate,
+    HrJobOpening,
     LeaveRequest,
     PayrollRun,
     PayrollSlip,
@@ -104,6 +108,7 @@ def create_employee_profile(*, ctx: WorkspaceAuthorizationContext, data: dict[st
         emp = EmployeeProfile(
             company_id=cid,
             user_id=data.get("user_id"),
+            reporting_manager_id=data.get("reporting_manager_id"),
             employee_code=_next_emp_code(cid),
             full_name=full_name,
             phone=str(data.get("phone") or "").strip()[:20],
@@ -117,6 +122,9 @@ def create_employee_profile(*, ctx: WorkspaceAuthorizationContext, data: dict[st
             allowances_inr=max(Decimal("0.00"), _r2(data.get("allowances_inr") or 0)),
             pf_deduction_inr=max(Decimal("0.00"), _r2(data.get("pf_deduction_inr") or 0)),
             pan=str(data.get("pan") or "").strip().upper()[:16],
+            uan_number=str(data.get("uan_number") or "").strip()[:24],
+            esi_number=str(data.get("esi_number") or "").strip()[:24],
+            aadhaar_last4=str(data.get("aadhaar_last4") or "").strip()[:4],
             bank_account=str(data.get("bank_account") or "").strip()[:32],
             ifsc=str(data.get("ifsc") or "").strip().upper()[:16],
             emergency_contact=str(data.get("emergency_contact") or "").strip()[:80],
@@ -124,6 +132,51 @@ def create_employee_profile(*, ctx: WorkspaceAuthorizationContext, data: dict[st
         )
         db.session.add(emp)
     return emp
+
+
+def update_employee_profile(
+    *,
+    ctx: WorkspaceAuthorizationContext,
+    employee: EmployeeProfile,
+    data: dict[str, Any],
+) -> EmployeeProfile:
+    require_any_active_workspace_permission(ctx, ("hr:manage", "hr:employees:write"))
+    if str(employee.company_id) != ctx.company_id:
+        raise HrServiceError("Employee not found.")
+    full_name = str(data.get("full_name") or employee.full_name).strip()[:120]
+    if len(full_name) < 2:
+        raise HrServiceError("Employee full name is required.")
+    emp_type = str(data.get("employment_type") or employee.employment_type or "full_time")
+    if emp_type not in dict(EMPLOYMENT_TYPES):
+        emp_type = "full_time"
+    status_val = str(data.get("status") or employee.status or "active")
+    if status_val not in ("active", "inactive", "on_notice", "exited"):
+        status_val = "active"
+    with portable_atomic():
+        employee.full_name = full_name
+        employee.phone = str(data.get("phone") or "").strip()[:20]
+        employee.email = str(data.get("email") or "").strip().lower()[:254]
+        employee.user_id = data.get("user_id")
+        employee.reporting_manager_id = data.get("reporting_manager_id")
+        employee.department_id = data.get("department_id")
+        employee.designation_id = data.get("designation_id")
+        if data.get("joining_date"):
+            employee.joining_date = data["joining_date"]
+        employee.exit_date = data.get("exit_date")
+        employee.employment_type = emp_type
+        employee.base_salary_inr = max(Decimal("0.00"), _r2(data.get("base_salary_inr") or 0))
+        employee.hra_inr = max(Decimal("0.00"), _r2(data.get("hra_inr") or 0))
+        employee.allowances_inr = max(Decimal("0.00"), _r2(data.get("allowances_inr") or 0))
+        employee.pf_deduction_inr = max(Decimal("0.00"), _r2(data.get("pf_deduction_inr") or 0))
+        employee.pan = str(data.get("pan") or "").strip().upper()[:16]
+        employee.uan_number = str(data.get("uan_number") or "").strip()[:24]
+        employee.esi_number = str(data.get("esi_number") or "").strip()[:24]
+        employee.aadhaar_last4 = str(data.get("aadhaar_last4") or "").strip()[:4]
+        employee.bank_account = str(data.get("bank_account") or "").strip()[:32]
+        employee.ifsc = str(data.get("ifsc") or "").strip().upper()[:16]
+        employee.emergency_contact = str(data.get("emergency_contact") or "").strip()[:80]
+        employee.status = status_val
+    return employee
 
 
 def mark_attendance(
@@ -134,9 +187,11 @@ def mark_attendance(
     work_date: date,
     status: str = "present",
     project: Project | None = None,
+    hours_worked: Decimal | None = None,
+    overtime_hours: Decimal | None = None,
     notes: str = "",
 ) -> AttendanceRecord:
-    require_any_active_workspace_permission(ctx, ("hr:manage", "projects:manage"))
+    require_any_active_workspace_permission(ctx, ("hr:manage", "hr:attendance:write", "projects:manage"))
     if str(employee.company_id) != ctx.company_id:
         raise HrServiceError("Employee not found.")
     if status not in dict(ATTENDANCE_STATUSES):
@@ -149,9 +204,47 @@ def mark_attendance(
             db.session.add(rec)
         rec.status = status
         rec.project_id = project.id if project and project.company_id == cid else None
+        if hours_worked is not None:
+            rec.hours_worked = max(Decimal("0.00"), _r2(hours_worked))
+        if overtime_hours is not None:
+            rec.overtime_hours = max(Decimal("0.00"), _r2(overtime_hours))
         rec.notes = notes.strip()[:300]
         rec.marked_by_id = actor.id
     return rec
+
+
+def bulk_mark_attendance(
+    *,
+    ctx: WorkspaceAuthorizationContext,
+    actor: User,
+    work_date: date,
+    rows: list[dict[str, Any]],
+) -> int:
+    require_any_active_workspace_permission(ctx, ("hr:manage", "hr:attendance:write", "projects:manage"))
+    cid = uuid.UUID(ctx.company_id)
+    updated = 0
+    with portable_atomic():
+        for r in rows:
+            emp = db.session.query(EmployeeProfile).filter_by(id=r.get("employee_id"), company_id=cid).first()
+            if not emp:
+                continue
+            status_val = str(r.get("status") or "present")
+            if status_val not in dict(ATTENDANCE_STATUSES):
+                status_val = "present"
+            rec = db.session.query(AttendanceRecord).filter_by(company_id=cid, employee_id=emp.id, work_date=work_date).first()
+            if not rec:
+                rec = AttendanceRecord(company_id=cid, employee_id=emp.id, work_date=work_date)
+                db.session.add(rec)
+            rec.status = status_val
+            rec.project_id = r.get("project_id")
+            if r.get("hours_worked") is not None:
+                rec.hours_worked = max(Decimal("0.00"), _r2(r["hours_worked"]))
+            if r.get("overtime_hours") is not None:
+                rec.overtime_hours = max(Decimal("0.00"), _r2(r["overtime_hours"]))
+            rec.notes = str(r.get("notes") or "").strip()[:300]
+            rec.marked_by_id = actor.id
+            updated += 1
+    return updated
 
 
 def submit_leave_request(
@@ -346,8 +439,9 @@ def add_employee_document(
     title: str,
     file_url: str = "",
     file_storage=None,
+    expires_on: date | None = None,
 ) -> EmployeeDocument:
-    require_active_workspace_permission(ctx, "hr:manage")
+    require_any_active_workspace_permission(ctx, ("hr:manage", "hr:documents:write"))
     if str(employee.company_id) != ctx.company_id or not title.strip():
         raise HrServiceError("Employee and document title required.")
     saved_url = file_url.strip()[:500]
@@ -368,10 +462,44 @@ def add_employee_document(
             doc_type=doc_type.strip()[:40] or "id_proof",
             title=title.strip()[:160],
             file_url=saved_url,
+            expires_on=expires_on,
             uploaded_by_id=actor.id,
         )
         db.session.add(doc)
     return doc
+
+
+def delete_employee_document(*, ctx: WorkspaceAuthorizationContext, doc_id: uuid.UUID | None) -> None:
+    require_any_active_workspace_permission(ctx, ("hr:manage", "hr:documents:write"))
+    cid = uuid.UUID(ctx.company_id)
+    with portable_atomic():
+        doc = db.session.query(EmployeeDocument).filter_by(id=doc_id, company_id=cid).first() if doc_id else None
+        if not doc:
+            raise HrServiceError("Document not found.")
+        db.session.delete(doc)
+
+
+def build_payroll_bank_csv(run: PayrollRun) -> str:
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Pay Month", "Employee Code", "Employee Name", "Department", "Bank Account", "IFSC", "PAN", "Payable Days", "Gross (INR)", "Deductions (INR)", "Net Pay (INR)", "Status"])
+    for slip in run.slips:
+        emp = slip.employee
+        w.writerow([
+            run.pay_month,
+            emp.employee_code if emp else "",
+            emp.full_name if emp else "",
+            emp.department.name if (emp and emp.department) else "",
+            emp.bank_account if emp else "",
+            emp.ifsc if emp else "",
+            emp.pan if emp else "",
+            str(slip.payable_days),
+            f"{Decimal(str(slip.gross_inr or 0)):.2f}",
+            f"{Decimal(str(slip.deductions_inr or 0)):.2f}",
+            f"{Decimal(str(slip.net_pay_inr or 0)):.2f}",
+            run.status,
+        ])
+    return buf.getvalue()
 
 
 def compute_employee_productivity(cid: uuid.UUID) -> list[dict[str, Any]]:
@@ -432,4 +560,290 @@ def render_payslip_pdf_bytes(slip: PayrollSlip) -> bytes:
     c.setFont("Helvetica-Bold", 12)
     c.drawString(36, y, f"Net Pay: INR {slip.net_pay_inr:,.2f}")
     c.save()
+    return buf.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# Recruitment (Job Openings & Candidates), Holidays & Reports
+# ---------------------------------------------------------------------------
+def create_job_opening(*, ctx: WorkspaceAuthorizationContext, actor: User, data: dict[str, Any]) -> HrJobOpening:
+    require_any_active_workspace_permission(ctx, ("hr:manage", "hr:recruitment:write"))
+    title = str(data.get("title") or "").strip()[:160]
+    if len(title) < 2:
+        raise HrServiceError("Job title is required.")
+    cid = uuid.UUID(ctx.company_id)
+    with portable_atomic():
+        cnt = db.session.query(HrJobOpening).filter_by(company_id=cid).count() + 1
+        code = str(data.get("job_code") or f"JOB-{cnt:04d}").strip().upper()[:40]
+        if db.session.query(HrJobOpening).filter_by(company_id=cid, job_code=code).first():
+            code = f"JOB-{cnt:04d}-{uuid.uuid4().hex[:3].upper()}"
+        job = HrJobOpening(
+            company_id=cid,
+            job_code=code,
+            title=title,
+            department_id=data.get("department_id"),
+            employment_type=str(data.get("employment_type") or "full_time")[:24],
+            location=str(data.get("location") or "").strip()[:120],
+            openings_count=max(1, int(data.get("openings_count") or 1)),
+            min_salary_inr=max(Decimal("0.00"), _r2(data.get("min_salary_inr") or 0)),
+            max_salary_inr=max(Decimal("0.00"), _r2(data.get("max_salary_inr") or 0)),
+            status="open",
+            notes=str(data.get("notes") or "").strip()[:500],
+            created_by_id=actor.id,
+        )
+        db.session.add(job)
+    return job
+
+
+def update_job_opening_status(*, ctx: WorkspaceAuthorizationContext, job_id: uuid.UUID | None, status: str) -> HrJobOpening:
+    require_any_active_workspace_permission(ctx, ("hr:manage", "hr:recruitment:write"))
+    if status not in ("open", "paused", "closed"):
+        raise HrServiceError("Invalid job status.")
+    cid = uuid.UUID(ctx.company_id)
+    with portable_atomic():
+        job = db.session.query(HrJobOpening).filter_by(id=job_id, company_id=cid).first() if job_id else None
+        if not job:
+            raise HrServiceError("Job opening not found.")
+        job.status = status
+    return job
+
+
+def add_candidate(*, ctx: WorkspaceAuthorizationContext, actor: User, job_opening: HrJobOpening, data: dict[str, Any]) -> HrCandidate:
+    require_any_active_workspace_permission(ctx, ("hr:manage", "hr:recruitment:write"))
+    if str(job_opening.company_id) != ctx.company_id:
+        raise HrServiceError("Job opening not found.")
+    full_name = str(data.get("full_name") or "").strip()[:120]
+    if len(full_name) < 2:
+        raise HrServiceError("Candidate name is required.")
+    with portable_atomic():
+        cand = HrCandidate(
+            company_id=job_opening.company_id,
+            job_opening_id=job_opening.id,
+            full_name=full_name,
+            email=str(data.get("email") or "").strip().lower()[:254],
+            phone=str(data.get("phone") or "").strip()[:20],
+            stage="applied",
+            experience_years=max(Decimal("0.0"), Decimal(str(data.get("experience_years") or 0)).quantize(Decimal("0.1"))),
+            expected_ctc_inr=max(Decimal("0.00"), _r2(data.get("expected_ctc_inr") or 0)),
+            source=str(data.get("source") or "direct").strip()[:60],
+            interview_date=data.get("interview_date"),
+            notes=str(data.get("notes") or "").strip()[:500],
+            created_by_id=actor.id,
+        )
+        db.session.add(cand)
+    return cand
+
+
+def update_candidate_stage(
+    *,
+    ctx: WorkspaceAuthorizationContext,
+    candidate: HrCandidate,
+    stage: str,
+    interview_date: date | None = None,
+    notes: str | None = None,
+) -> HrCandidate:
+    require_any_active_workspace_permission(ctx, ("hr:manage", "hr:recruitment:write"))
+    if str(candidate.company_id) != ctx.company_id or stage not in ("applied", "screening", "interview", "offer", "hired", "rejected"):
+        raise HrServiceError("Invalid candidate or stage.")
+    with portable_atomic():
+        candidate.stage = stage
+        if interview_date is not None:
+            candidate.interview_date = interview_date
+        if notes is not None and notes.strip():
+            candidate.notes = notes.strip()[:500]
+    return candidate
+
+
+def convert_candidate_to_employee(
+    *,
+    ctx: WorkspaceAuthorizationContext,
+    candidate: HrCandidate,
+    base_salary_inr: Decimal = Decimal("0.00"),
+) -> EmployeeProfile:
+    require_any_active_workspace_permission(ctx, ("hr:manage", "hr:recruitment:write", "hr:employees:write"))
+    if str(candidate.company_id) != ctx.company_id:
+        raise HrServiceError("Candidate not found.")
+    if candidate.hired_employee_id:
+        existing = db.session.query(EmployeeProfile).filter_by(id=candidate.hired_employee_id, company_id=candidate.company_id).first()
+        if existing:
+            return existing
+    cid = candidate.company_id
+    job = candidate.job_opening
+    with portable_atomic():
+        emp = EmployeeProfile(
+            company_id=cid,
+            employee_code=_next_emp_code(cid),
+            full_name=candidate.full_name,
+            phone=candidate.phone,
+            email=candidate.email,
+            department_id=job.department_id if job else None,
+            joining_date=datetime.now(timezone.utc).date(),
+            employment_type=job.employment_type if job else "full_time",
+            base_salary_inr=max(Decimal("0.00"), _r2(base_salary_inr or candidate.expected_ctc_inr or 0)),
+            hra_inr=Decimal("0.00"),
+            allowances_inr=Decimal("0.00"),
+            pf_deduction_inr=Decimal("0.00"),
+            status="active",
+        )
+        db.session.add(emp)
+        db.session.flush()
+        candidate.stage = "hired"
+        candidate.hired_employee_id = emp.id
+    return emp
+
+
+def create_company_holiday(
+    *,
+    ctx: WorkspaceAuthorizationContext,
+    actor: User,
+    holiday_date: date,
+    name: str,
+    holiday_type: str = "public",
+    notes: str = "",
+) -> CompanyHoliday:
+    require_any_active_workspace_permission(ctx, ("hr:manage", "hr:holidays:write"))
+    clean = name.strip()[:120]
+    if not clean:
+        raise HrServiceError("Holiday name is required.")
+    if holiday_type not in ("public", "company", "optional"):
+        holiday_type = "public"
+    cid = uuid.UUID(ctx.company_id)
+    with portable_atomic():
+        if db.session.query(CompanyHoliday).filter_by(company_id=cid, holiday_date=holiday_date, name=clean).first():
+            raise HrServiceError(f"Holiday '{clean}' on {holiday_date.isoformat()} already exists.")
+        hol = CompanyHoliday(
+            company_id=cid,
+            holiday_date=holiday_date,
+            name=clean,
+            holiday_type=holiday_type,
+            notes=notes.strip()[:300],
+            created_by_id=actor.id,
+        )
+        db.session.add(hol)
+    return hol
+
+
+def delete_company_holiday(*, ctx: WorkspaceAuthorizationContext, holiday_id: uuid.UUID | None) -> None:
+    require_any_active_workspace_permission(ctx, ("hr:manage", "hr:holidays:write"))
+    cid = uuid.UUID(ctx.company_id)
+    with portable_atomic():
+        hol = db.session.query(CompanyHoliday).filter_by(id=holiday_id, company_id=cid).first() if holiday_id else None
+        if not hol:
+            raise HrServiceError("Holiday not found.")
+        db.session.delete(hol)
+
+
+def compute_hr_reports_data(cid: uuid.UUID, pay_month: str) -> dict[str, Any]:
+    clean_month = (pay_month or date.today().strftime("%Y-%m")).strip()[:7]
+    year_num, mon_num = int(clean_month[:4]), int(clean_month[5:7])
+    month_start = date(year_num, mon_num, 1)
+    month_end = date(year_num + (1 if mon_num == 12 else 0), 1 if mon_num == 12 else mon_num + 1, 1)
+
+    employees = db.session.query(EmployeeProfile).filter_by(company_id=cid).order_by(EmployeeProfile.employee_code).all()
+    att_rows = (
+        db.session.query(AttendanceRecord)
+        .filter(AttendanceRecord.company_id == cid, AttendanceRecord.work_date >= month_start, AttendanceRecord.work_date < month_end)
+        .all()
+    )
+    att_by_emp: dict[uuid.UUID, list[AttendanceRecord]] = {}
+    for a in att_rows:
+        att_by_emp.setdefault(a.employee_id, []).append(a)
+
+    muster_rows: list[dict[str, Any]] = []
+    statutory_rows: list[dict[str, Any]] = []
+    dept_rollup: dict[str, dict[str, Any]] = {}
+
+    for emp in employees:
+        recs = att_by_emp.get(emp.id, [])
+        muster_rows.append(
+            {
+                "employee": emp,
+                "present": sum(1 for r in recs if r.status == "present"),
+                "wfh": sum(1 for r in recs if r.status == "wfh"),
+                "half_day": sum(1 for r in recs if r.status == "half_day"),
+                "absent": sum(1 for r in recs if r.status == "absent"),
+                "on_leave": sum(1 for r in recs if r.status == "on_leave"),
+                "hours": sum((Decimal(str(r.hours_worked or 0)) for r in recs), Decimal("0.00")),
+                "overtime": sum((Decimal(str(r.overtime_hours or 0)) for r in recs), Decimal("0.00")),
+            }
+        )
+        missing_fields = []
+        if not (emp.pan or "").strip():
+            missing_fields.append("PAN")
+        if not (emp.uan_number or "").strip():
+            missing_fields.append("UAN")
+        if not (emp.bank_account or "").strip() or not (emp.ifsc or "").strip():
+            missing_fields.append("Bank/IFSC")
+        statutory_rows.append({"employee": emp, "missing": missing_fields, "compliant": len(missing_fields) == 0})
+
+        if emp.status == "active":
+            dname = emp.department.name if emp.department else "Unassigned"
+            bucket = dept_rollup.setdefault(
+                dname,
+                {"department": dname, "headcount": 0, "base": Decimal("0.00"), "hra": Decimal("0.00"), "allowances": Decimal("0.00"), "pf": Decimal("0.00"), "gross": Decimal("0.00")},
+            )
+            b_val = Decimal(str(emp.base_salary_inr or 0))
+            h_val = Decimal(str(emp.hra_inr or 0))
+            a_val = Decimal(str(emp.allowances_inr or 0))
+            p_val = Decimal(str(emp.pf_deduction_inr or 0))
+            bucket["headcount"] += 1
+            bucket["base"] += b_val
+            bucket["hra"] += h_val
+            bucket["allowances"] += a_val
+            bucket["pf"] += p_val
+            bucket["gross"] += b_val + h_val + a_val
+
+    return {
+        "pay_month": clean_month,
+        "muster_rows": muster_rows,
+        "statutory_rows": statutory_rows,
+        "dept_rollup": list(dept_rollup.values()),
+        "compliant_count": sum(1 for r in statutory_rows if r["compliant"]),
+        "total_employees": len(employees),
+    }
+
+
+def build_attendance_muster_csv(cid: uuid.UUID, pay_month: str) -> str:
+    rep = compute_hr_reports_data(cid, pay_month)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Month", "Emp Code", "Employee Name", "Department", "Present", "WFH", "Half Day", "Absent", "On Leave", "Hours", "Overtime Hours"])
+    for row in rep["muster_rows"]:
+        e = row["employee"]
+        w.writerow([
+            rep["pay_month"],
+            e.employee_code,
+            e.full_name,
+            e.department.name if e.department else "",
+            row["present"],
+            row["wfh"],
+            row["half_day"],
+            row["absent"],
+            row["on_leave"],
+            str(row["hours"]),
+            str(row["overtime"]),
+        ])
+    return buf.getvalue()
+
+
+def build_statutory_compliance_csv(cid: uuid.UUID) -> str:
+    rep = compute_hr_reports_data(cid, date.today().strftime("%Y-%m"))
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Emp Code", "Employee Name", "Department", "Status", "PAN", "UAN", "ESI", "Aadhaar Last 4", "Bank Account", "IFSC", "Missing Fields"])
+    for row in rep["statutory_rows"]:
+        e = row["employee"]
+        w.writerow([
+            e.employee_code,
+            e.full_name,
+            e.department.name if e.department else "",
+            e.status,
+            e.pan,
+            e.uan_number,
+            e.esi_number,
+            e.aadhaar_last4,
+            e.bank_account,
+            e.ifsc,
+            "; ".join(row["missing"]),
+        ])
     return buf.getvalue()

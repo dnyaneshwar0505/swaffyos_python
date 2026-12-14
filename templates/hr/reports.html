@@ -1,0 +1,174 @@
+{% extends "layouts/hr_shell.html" %}
+{% set active_nav = "hr_reports" %}
+{% set page_title = "HR & Statutory Compliance Reports" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Monthly attendance muster summary, department payroll cost allocation, and PAN/UAN/Bank KYC readiness audit.</p>
+{% endblock %}
+
+{% block page_actions %}
+<a href="/api/hr/reports/attendance.csv?month={{ report.pay_month }}" class="adm-btn adm-btn-ghost btn-sm">
+  <i class="bi bi-filetype-csv"></i><span>Attendance CSV ({{ report.pay_month }})</span>
+</a>
+<a href="/api/hr/reports/statutory.csv" class="adm-btn adm-btn-primary btn-sm">
+  <i class="bi bi-shield-check"></i><span>Statutory Audit CSV</span>
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Reporting Month</div>
+    <div class="adm-metric-value hr-amt">{{ report.pay_month }}</div>
+    <div class="adm-metric-meta">{{ report.total_employees }} employee profiles</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Active Monthly Payroll Cost</div>
+    <div class="adm-metric-value hr-amt">INR {{ total_gross|inr }}</div>
+    <div class="adm-metric-meta">{{ report.dept_rollup|length }} active departments</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">KYC &amp; Bank Ready</div>
+    <div class="adm-metric-value text-success">{{ report.compliant_count }} <span style="font-size:0.85rem;font-weight:500;color:var(--adm-text-muted);">/ {{ report.total_employees }}</span></div>
+    <div class="adm-metric-meta">PAN + UAN + Bank/IFSC complete</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Action Needed</div>
+    <div class="adm-metric-value {{ 'text-warning' if (report.total_employees - report.compliant_count) > 0 else 'text-success' }}">{{ report.total_employees - report.compliant_count }}</div>
+    <div class="adm-metric-meta">Missing statutory details</div>
+  </div>
+</div>
+
+<form method="get" class="adm-panel mb-3">
+  <div class="p-2 px-3 d-flex flex-wrap align-items-center gap-2">
+    <span class="small fw-semibold text-muted">Attendance Muster Month:</span>
+    <input type="month" name="month" value="{{ report.pay_month }}" class="adm-input hr-amt" style="width:170px;" />
+    <button type="submit" class="adm-btn adm-btn-primary btn-sm">Load Report</button>
+  </div>
+</form>
+
+<!-- Monthly Attendance Muster -->
+<div class="adm-panel mb-3">
+  <div class="adm-panel-head">
+    <span class="adm-panel-title"><i class="bi bi-calendar-check me-1 text-primary"></i>Monthly Attendance Muster ({{ report.pay_month }})</span>
+    <span class="adm-pill">{{ report.muster_rows|length }} employees</span>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Employee Name</th>
+          <th>Department</th>
+          <th class="text-end">Present</th>
+          <th class="text-end">WFH</th>
+          <th class="text-end">Half Day</th>
+          <th class="text-end">Absent</th>
+          <th class="text-end">On Leave</th>
+          <th class="text-end">Work Hrs</th>
+          <th class="text-end">OT Hrs</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in report.muster_rows %}
+        <tr>
+          <td class="hr-amt fw-semibold">{{ row.employee.employee_code }}</td>
+          <td><a href="/hr/employees/{{ row.employee.id }}" class="fw-semibold text-decoration-none" style="color:inherit;">{{ row.employee.full_name }}</a></td>
+          <td class="small">{{ row.employee.department.name if row.employee.department else '-' }}</td>
+          <td class="text-end hr-amt text-success">{{ row.present }}</td>
+          <td class="text-end hr-amt">{{ row.wfh }}</td>
+          <td class="text-end hr-amt text-warning">{{ row.half_day }}</td>
+          <td class="text-end hr-amt text-danger">{{ row.absent }}</td>
+          <td class="text-end hr-amt">{{ row.on_leave }}</td>
+          <td class="text-end hr-amt">{{ row.hours }}</td>
+          <td class="text-end hr-amt">{{ row.overtime }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10" class="text-center text-muted py-4 small">No employees recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Row 2: Department Cost Allocation + Statutory KYC Audit -->
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-cash-stack me-1 text-success"></i>Department Salary Cost Allocation</span>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Department</th>
+              <th class="text-end">Staff</th>
+              <th class="text-end">Base + HRA</th>
+              <th class="text-end">PF</th>
+              <th class="text-end">Gross Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for d in report.dept_rollup %}
+            <tr>
+              <td class="fw-semibold small">{{ d.department }}</td>
+              <td class="text-end hr-amt">{{ d.headcount }}</td>
+              <td class="text-end hr-amt">{{ (d.base + d.hra)|inr }}</td>
+              <td class="text-end hr-amt text-warning">{{ d.pf|inr }}</td>
+              <td class="text-end hr-amt fw-semibold">INR {{ d.gross|inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-4 small">No active payroll cost data.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-shield-check me-1"></i>Statutory &amp; Bank Readiness Audit</span>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>PAN</th>
+              <th>UAN</th>
+              <th>Bank / IFSC</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in report.statutory_rows %}
+            {% set e = row.employee %}
+            <tr>
+              <td>
+                <a href="/hr/employees/{{ e.id }}" class="fw-semibold small text-decoration-none" style="color:inherit;">{{ e.full_name }}</a>
+                <div class="text-muted hr-amt" style="font-size:0.69rem;">{{ e.employee_code }}</div>
+              </td>
+              <td class="hr-amt small">{{ e.pan or 'Missing' }}</td>
+              <td class="hr-amt small">{{ e.uan_number or 'Missing' }}</td>
+              <td class="hr-amt small">{{ e.bank_account or 'Missing' }}</td>
+              <td>
+                {% if row.compliant %}
+                <span class="adm-pill text-success">READY</span>
+                {% else %}
+                <span class="adm-pill text-warning">Missing {{ row.missing|join(', ') }}</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-4 small">No employee profiles.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

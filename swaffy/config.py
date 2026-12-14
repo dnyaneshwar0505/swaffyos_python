@@ -48,7 +48,16 @@ class BaseConfig:
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=24)
     JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=14)
     JWT_SESSION_COOKIE = False
-    TIMEZONE = "Asia/Kolkata"
+    TIMEZONE = os.environ.get("APP_TIMEZONE", "Asia/Kolkata")
+    APP_TIMEZONE = TIMEZONE
+    APP_VERSION = os.environ.get("APP_VERSION", "v1.0.0")
+    PLATFORM_BRAND_NAME = os.environ.get("PLATFORM_BRAND_NAME", "SWAFFY SOLAR OS")
+    PLATFORM_SUBTITLE = os.environ.get("PLATFORM_SUBTITLE", "OPERATIONS PLATFORM")
+    PLATFORM_HQ_CITY = os.environ.get("PLATFORM_HQ_CITY", "PUNE")
+    PLATFORM_TAGLINE = os.environ.get("PLATFORM_TAGLINE", "CONNECTING TEAMS FASTER")
+    PLATFORM_PRIMARY_COLOR = os.environ.get("PLATFORM_PRIMARY_COLOR", "#fc012e")
+    SUPER_ADMIN_EMAIL = os.environ.get("SUPER_ADMIN_EMAIL", "").strip().lower()
+    SUPER_ADMIN_PASSWORD = os.environ.get("SUPER_ADMIN_PASSWORD", "")
     RATELIMIT_ENABLED = os.environ.get("RATELIMIT_ENABLED", "1") == "1"
 
     SQLALCHEMY_TRACK_MODIFICATIONS = False

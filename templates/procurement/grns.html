@@ -1,0 +1,112 @@
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Goods Receipt Notes (GRN), inward serial number batches, transporter challans, and PO receiving queue.</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/procurement" class="adm-btn"><i class="bi bi-cart-check"></i>Purchase Orders</a>
+{% endblock %}
+
+{% block content %}
+{% set open_pos = pos|selectattr('status', 'in', ['approved', 'partially_received'])|list %}
+{% set total_grn_val = grns|sum(attribute='total_value_inr') %}
+
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Completed GRNs</div>
+    <div class="adm-metric-value">{{ grns|length }}</div>
+    <div class="adm-metric-meta">Inward warehouse receipts</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Received Value</div>
+    <div class="adm-metric-value font-mono">{{ total_grn_val|inr }}</div>
+    <div class="adm-metric-meta">Posted to inventory valuation</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">POs Pending Receipt</div>
+    <div class="adm-metric-value text-warning">{{ open_pos|length }}</div>
+    <div class="adm-metric-meta">Approved orders awaiting GRN</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Receiving Warehouses</div>
+    <div class="adm-metric-value">{{ warehouses|length }}</div>
+    <div class="adm-metric-meta">Active inbound destinations</div>
+  </div>
+</div>
+
+{% if can_manage and open_pos %}
+<div class="adm-panel mb-4">
+  <div class="adm-panel-head">
+    <h2 class="adm-panel-title">Receive Approved Purchase Orders ({{ open_pos|length }})</h2>
+  </div>
+  <div class="adm-panel-body d-flex flex-column gap-3">
+    {% for po in open_pos %}
+    <form method="post" class="crm-inline-box">
+      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+      <input type="hidden" name="action" value="receive_grn" />
+      <input type="hidden" name="po_id" value="{{ po.id }}" />
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <div class="small">
+          <strong class="font-mono">{{ po.po_number }}</strong> &mdash; {{ po.supplier.name if po.supplier else '-' }}
+          <span class="adm-pill font-mono ms-1">{{ po.warehouse.code if po.warehouse else '-' }}</span>
+        </div>
+        <span class="adm-pill adm-pill-warn">{{ po.status|replace('_',' ')|title }}</span>
+      </div>
+      {% for ln in po.lines %}
+        {% set rem = ln.ordered_qty - ln.received_qty %}
+        {% if rem > 0 %}
+        <div class="row g-2 mb-2 align-items-center">
+          <input type="hidden" name="po_line_id" value="{{ ln.id }}" />
+          <div class="col-md-4 small fw-medium">{{ ln.product.name if ln.product else 'Item' }} <span class="font-mono text-muted">(Rem: {{ rem }})</span></div>
+          <div class="col-md-3"><input type="number" step="0.001" name="received_qty" value="{{ rem }}" max="{{ rem }}" class="adm-input font-mono" /></div>
+          <div class="col-md-5"><input type="text" name="serial_numbers" placeholder="{% if ln.product and ln.product.is_serial_tracked %}Serial numbers comma/newline separated{% else %}Optional batch notes{% endif %}" class="adm-input font-mono" /></div>
+        </div>
+        {% endif %}
+      {% endfor %}
+      <div class="row g-2 mt-1">
+        <div class="col-md-3"><input type="text" name="challan_number" placeholder="Supplier Challan #" class="adm-input" /></div>
+        <div class="col-md-3"><input type="text" name="vehicle_number" placeholder="Vehicle #" class="adm-input" /></div>
+        <div class="col-md-3"><input type="date" name="receipt_date" class="adm-input" /></div>
+        <div class="col-md-3"><button type="submit" class="adm-btn adm-btn-primary w-100"><i class="bi bi-check2"></i>Post GRN to Stock</button></div>
+      </div>
+    </form>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <h2 class="adm-panel-title">Goods Receipt Notes Ledger ({{ grns|length }})</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>GRN #</th>
+          <th>PO #</th>
+          <th>Supplier</th>
+          <th>Warehouse</th>
+          <th>Challan / Vehicle</th>
+          <th>Receipt Date</th>
+          <th class="text-end">Total Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for g in grns %}
+        <tr>
+          <td class="font-mono fw-semibold">{{ g.grn_number }}</td>
+          <td class="font-mono">{{ g.po.po_number if g.po else '-' }}</td>
+          <td>{{ g.supplier.name if g.supplier else '-' }}</td>
+          <td class="font-mono">{{ g.warehouse.code if g.warehouse else '-' }}</td>
+          <td class="font-mono" style="font-size:0.76rem;">{{ g.challan_number or '-' }}{% if g.vehicle_number %} &bull; {{ g.vehicle_number }}{% endif %}</td>
+          <td class="font-mono" style="font-size:0.76rem;">{{ g.receipt_date }}</td>
+          <td class="text-end font-mono fw-semibold">{{ g.total_value_inr|inr }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center py-5" style="color:var(--adm-text-muted);">No GRNs received yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

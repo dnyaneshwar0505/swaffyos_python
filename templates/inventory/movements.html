@@ -1,37 +1,77 @@
-{% extends "layouts/workspace_shell.html" %}
-{% from "_macros.html" import render_pagination %}
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Immutable stock movement audit trail across warehouses, GRNs, projects, damages, and transfers.</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/inventory/operations" class="adm-btn adm-btn-primary"><i class="bi bi-sliders2-vertical"></i>Stock Operations</a>
+{% endblock %}
+
 {% block content %}
-{% set inv_tab = 'movements' %}
-{% include "inventory/_subnav.html" %}
-<form method="get" class="card shadow-sm mb-3">
-  <div class="card-body py-2 px-3 row g-2 align-items-center small">
-    <div class="col-md-5"><select name="warehouse_id" class="form-select form-select-sm"><option value="">All Warehouses</option>{% for w in warehouses %}<option value="{{ w.id }}" {{ 'selected' if wh_filter == (w.id|string) else '' }}>{{ w.code }} — {{ w.name }}</option>{% endfor %}</select></div>
-    <div class="col-md-5"><input type="text" name="movement_type" value="{{ mv_type }}" placeholder="Movement type e.g. grn_receipt, project_issue..." class="form-control form-control-sm" /></div>
-    <div class="col-md-2"><button type="submit" class="btn btn-outline-secondary btn-sm w-100">Filter</button></div>
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <form method="get" action="/inventory/movements" class="d-flex flex-wrap align-items-center gap-2 w-100">
+      <div style="width:220px;">
+        <select name="warehouse_id" class="adm-select">
+          <option value="">All Warehouses</option>
+          {% for w in warehouses %}<option value="{{ w.id }}" {{ 'selected' if wh_filter == (w.id|string) else '' }}>{{ w.code }} - {{ w.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div style="flex: 1 1 220px; max-width: 320px;">
+        <input type="text" name="movement_type" value="{{ mv_type }}" placeholder="Movement type e.g. grn_receipt, project_issue..." class="adm-input" />
+      </div>
+      <button type="submit" class="adm-btn adm-btn-primary">Filter</button>
+      {% if wh_filter or mv_type %}
+      <a href="/inventory/movements" class="adm-btn">Reset</a>
+      {% endif %}
+      <span class="ms-auto font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ pagination.total if pagination else movements|length }} movements</span>
+    </form>
   </div>
-</form>
-<div class="card shadow-sm"><div class="table-responsive"><table class="table table-sm mb-0 align-middle small">
-  <thead class="table-light"><tr><th>Date</th><th>Warehouse</th><th>Product</th><th>Type</th><th class="text-end">Qty Delta</th><th class="text-end">Dmg Delta</th><th class="text-end">Cost Impact</th><th>Actor</th><th>Reason</th></tr></thead>
-  <tbody>
-    {% for m in movements %}
-      {% set mc = cost_map.get(m.id) %}
-      {% set u = users_map.get(m.actor_user_id) %}
-      <tr>
-        <td>{{ m.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
-        <td>{{ m.warehouse.code }}</td>
-        <td>{{ m.company_product.name }}</td>
-        <td><span class="badge text-bg-light border">{{ m.movement_type }}</span></td>
-        <td class="text-end font-mono">{{ m.qty_delta }}</td>
-        <td class="text-end font-mono">{{ m.damaged_qty_delta }}</td>
-        <td class="text-end font-mono">{{ mc.total_cost_inr|inr if mc else '-' }}</td>
-        <td class="text-muted">{{ u.email if u else '-' }}</td>
-        <td>{{ m.reason }}</td>
-      </tr>
-    {% else %}
-      <tr><td colspan="9" class="text-muted small">No movements recorded yet.</td></tr>
-    {% endfor %}
-  </tbody>
-</table></div>
-{% if pagination is defined %}{{ render_pagination(pagination, {'warehouse_id': wh_filter, 'movement_type': mv_type}) }}{% endif %}
+
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Warehouse</th>
+          <th>Product</th>
+          <th>Movement Type</th>
+          <th class="text-end">Qty Delta</th>
+          <th class="text-end">Dmg Delta</th>
+          <th class="text-end">Cost Impact</th>
+          <th>Actor</th>
+          <th>Reason</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in movements %}
+          {% set mc = cost_map.get(m.id) %}
+          {% set u = users_map.get(m.actor_user_id) %}
+          <tr>
+            <td class="font-mono text-nowrap" style="font-size:0.73rem;color:var(--adm-text-muted);">{{ m.created_at|app_dt }}</td>
+            <td class="font-mono">{{ m.warehouse.code }}</td>
+            <td style="font-weight:500;">{{ m.company_product.name }}</td>
+            <td><span class="adm-pill font-mono" style="font-size:0.68rem;">{{ m.movement_type }}</span></td>
+            <td class="text-end font-mono fw-semibold {% if m.qty_delta < 0 %}text-danger{% elif m.qty_delta > 0 %}text-success{% endif %}">{{ m.qty_delta }}</td>
+            <td class="text-end font-mono {% if m.damaged_qty_delta > 0 %}text-danger{% endif %}">{{ m.damaged_qty_delta }}</td>
+            <td class="text-end font-mono">{{ mc.total_cost_inr|inr if mc else '-' }}</td>
+            <td style="font-size:0.76rem;color:var(--adm-text-muted);">{{ u.email if u else '-' }}</td>
+            <td style="font-size:0.78rem;">{{ m.reason or '-' }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="9" class="text-center py-5" style="color:var(--adm-text-muted);">No stock movements match the filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pagination is defined and pagination.pages > 1 %}
+  <div class="adm-panel-head border-top border-bottom-0">
+    <span style="font-size:0.76rem;color:var(--adm-text-muted);">Showing {{ movements|length }} of {{ pagination.total }} (Page {{ pagination.page }} of {{ pagination.pages }})</span>
+    <div class="d-flex gap-1">
+      {% if pagination.has_prev %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page - 1 }}&warehouse_id={{ wh_filter }}&movement_type={{ mv_type }}">Previous</a>{% endif %}
+      {% if pagination.has_next %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page + 1 }}&warehouse_id={{ wh_filter }}&movement_type={{ mv_type }}">Next</a>{% endif %}
+    </div>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

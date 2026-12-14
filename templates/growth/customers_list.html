@@ -1,29 +1,123 @@
-{% extends "layouts/workspace_shell.html" %}
-{% from "_macros.html" import render_pagination %}
-{% block topbar_actions %}{% if can_manage %}<a href="/customers/new" class="btn btn-primary btn-sm">+ New Customer</a>{% endif %}{% endblock %}
+{% extends "layouts/crm_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Registered solar customer accounts, GST identities, credit terms, and account owners.</p>
+{% endblock %}
+{% block page_actions %}
+{% if can_manage %}
+<a href="/customers/new" class="adm-btn adm-btn-primary"><i class="bi bi-plus-lg"></i>New Customer</a>
+{% endif %}
+{% endblock %}
+
 {% block content %}
-<div class="card shadow-sm mb-3"><div class="card-body">
-  <form method="get" class="row g-2 align-items-end">
-    <div class="col-md-10"><input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Search customer code, name, or phone..." /></div>
-    <div class="col-md-2"><button type="submit" class="btn btn-outline-secondary btn-sm w-100">Search</button></div>
-  </form>
-</div></div>
-<div class="card shadow-sm"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">
-  <thead class="table-light"><tr><th>Code</th><th>Customer</th><th>Segment</th><th>Location</th><th>Status</th></tr></thead>
-  <tbody>
-    {% for c in customers %}
-      <tr>
-        <td><code>{{ c.customer_code }}</code></td>
-        <td><a href="/customers/{{ c.id }}" class="fw-semibold">{{ c.customer_name }}</a><div class="small text-muted">{{ c.phone }}</div></td>
-        <td>{{ c.segment|title }} ({{ c.customer_type }})</td>
-        <td>{{ c.city }}{% if c.state %}, {{ c.state }}{% endif %}</td>
-        <td>{% if c.is_active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</td>
-      </tr>
-    {% else %}
-      <tr><td colspan="5" class="text-muted small">No customers yet. Customers are auto-created when an accepted quotation converts into a project.</td></tr>
-    {% endfor %}
-  </tbody>
-</table></div>
-{% if pagination is defined %}{{ render_pagination(pagination, {'q': query}) }}{% endif %}
+<!-- 4-Column Metric Strip -->
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Customers</div>
+    <div class="adm-metric-value">{{ kpis.total if kpis else customers|length }}</div>
+    <div class="adm-metric-meta">Registered tenant accounts</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Active Accounts</div>
+    <div class="adm-metric-value text-success">{{ kpis.active if kpis else 0 }}</div>
+    <div class="adm-metric-meta">Eligible for projects &amp; billing</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Commercial &amp; Ind.</div>
+    <div class="adm-metric-value" style="color:var(--crm-accent, #3b82f6);">{{ kpis.commercial if kpis else 0 }}</div>
+    <div class="adm-metric-meta">B2B / institutional clients</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Residential Accounts</div>
+    <div class="adm-metric-value">{{ kpis.residential if kpis else 0 }}</div>
+    <div class="adm-metric-meta">Homeowner / society rooftops</div>
+  </div>
+</div>
+
+<!-- Filter Toolbar + Customers Directory Table -->
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <form method="get" action="/customers" class="d-flex flex-wrap align-items-center gap-2 w-100">
+      <div style="flex: 1 1 240px; max-width: 340px;">
+        <input type="text" name="q" value="{{ query }}" class="adm-input" placeholder="Search customer code, name, phone, email, GSTIN..." />
+      </div>
+      <div style="width: 170px;">
+        <select name="segment" class="adm-select">
+          <option value="">All Segments</option>
+          <option value="residential" {% if segment_filter == 'residential' %}selected{% endif %}>Residential</option>
+          <option value="commercial" {% if segment_filter == 'commercial' %}selected{% endif %}>Commercial &amp; Ind.</option>
+        </select>
+      </div>
+      <div style="width: 140px;">
+        <select name="status" class="adm-select">
+          <option value="">All Statuses</option>
+          <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+          <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive</option>
+        </select>
+      </div>
+      <button type="submit" class="adm-btn adm-btn-primary">Search</button>
+      {% if query or segment_filter or status_filter %}
+      <a href="/customers" class="adm-btn">Reset</a>
+      {% endif %}
+      <span class="ms-auto font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ pagination.total if pagination else customers|length }} accounts</span>
+    </form>
+  </div>
+
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Customer &amp; Contact</th>
+          <th>Segment &amp; Type</th>
+          <th>GSTIN / PAN</th>
+          <th>Location</th>
+          <th>Owner</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in customers %}
+        <tr>
+          <td class="font-mono"><a href="/customers/{{ c.id }}" class="crm-link">{{ c.customer_code }}</a></td>
+          <td>
+            <a href="/customers/{{ c.id }}" class="crm-link">{{ c.customer_name }}</a>
+            <div class="crm-table-sub font-mono">{{ c.phone }}{% if c.email %} &bull; {{ c.email }}{% endif %}</div>
+          </td>
+          <td>
+            <span class="crm-segment-pill is-{{ c.segment }}">{{ c.segment }}</span>
+            <div class="crm-table-sub">{{ c.customer_type|replace('_',' ')|title }}</div>
+          </td>
+          <td class="font-mono" style="font-size:0.76rem;">
+            <div>{{ c.gstin or '-' }}</div>
+            {% if c.pan %}<div class="crm-table-sub">{{ c.pan }}</div>{% endif %}
+          </td>
+          <td style="font-size:0.79rem;">{{ c.city or '-' }}{% if c.state %}, {{ c.state }}{% endif %}</td>
+          <td style="font-size:0.78rem;color:var(--adm-text-muted);">{{ c.assigned_to.email if c.assigned_to else '-' }}</td>
+          <td>
+            <span class="adm-pill {% if c.is_active %}adm-pill-success{% else %}crm-pill-slate{% endif %}">
+              <span class="adm-dot"></span>{{ 'Active' if c.is_active else 'Inactive' }}
+            </span>
+          </td>
+          <td class="text-end">
+            <a href="/customers/{{ c.id }}" class="adm-btn adm-btn-sm">Customer 360</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center py-5" style="color:var(--adm-text-muted);">No customers yet. Customers are auto-created when an accepted quotation converts into a project.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pagination is defined and pagination.pages > 1 %}
+  <div class="adm-panel-head border-top border-bottom-0">
+    <span style="font-size:0.76rem;color:var(--adm-text-muted);">Showing {{ customers|length }} of {{ pagination.total }} (Page {{ pagination.page }} of {{ pagination.pages }})</span>
+    <div class="d-flex gap-1">
+      {% if pagination.has_prev %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page - 1 }}&q={{ query }}&segment={{ segment_filter }}&status={{ status_filter }}">Previous</a>{% endif %}
+      {% if pagination.has_next %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page + 1 }}&q={{ query }}&segment={{ segment_filter }}&status={{ status_filter }}">Next</a>{% endif %}
+    </div>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

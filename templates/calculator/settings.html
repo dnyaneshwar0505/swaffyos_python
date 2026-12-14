@@ -1,31 +1,109 @@
-{% extends "layouts/workspace_shell.html" %}
+{% extends "layouts/admin_shell.html" %}
+{% block main_width_class %}adm-main-narrow{% endblock %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Engineering sizing assumptions, tariff rates, and benchmark costs used in the Solar Calculator.</p>
+{% endblock %}
+
 {% block content %}
-<div class="card shadow-sm"><div class="card-body">
-  <form method="post">
-    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
-    <div class="row g-4">
-      {% if workspace_ctx.business_type in ('residential', 'both') %}
-      <div class="col-md-6">
-        <h2 class="h6 fw-bold mb-3">Residential Benchmarks</h2>
-        <div class="mb-2"><label class="form-label small text-muted mb-0">Energy Tariff (₹/kWh)</label><input type="number" step="0.1" name="res_tariff" value="{{ res_defaults.energyTariffPerKwh }}" class="form-control form-control-sm" /></div>
-        <div class="mb-2"><label class="form-label small text-muted mb-0">Generation Factor (kWh/kW/month)</label><input type="number" name="res_gen" value="{{ res_defaults.generationFactorKwhPerKwMonth }}" class="form-control form-control-sm" /></div>
-        <div class="mb-2"><label class="form-label small text-muted mb-0">Benchmark Cost (₹/kW)</label><input type="number" step="500" name="res_cost" value="{{ res_defaults.costPerKwInr }}" class="form-control form-control-sm" /></div>
-        <div class="mb-2"><label class="form-label small text-muted mb-0">Roof Area (sq.ft./kW)</label><input type="number" name="res_area" value="{{ res_defaults.roofAreaPerKwSqft }}" class="form-control form-control-sm" /></div>
-        <div class="mb-2"><label class="form-label small text-muted mb-0">Panel Wattage (Wp)</label><input type="number" name="res_watt" value="{{ res_defaults.panelWattageW }}" class="form-control form-control-sm" /></div>
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+
+  {% if workspace_ctx.business_type in ('residential', 'both') %}
+  <section class="adm-section">
+    <div class="adm-section-head">
+      <div>
+        <h2 class="adm-section-title">Residential Solar Benchmarks</h2>
+        <p class="adm-section-desc">Default sizing parameters for residential rooftop proposals.</p>
       </div>
-      {% endif %}
-      {% if workspace_ctx.business_type in ('commercial', 'both') %}
-      <div class="col-md-6">
-        <h2 class="h6 fw-bold mb-3">Commercial &amp; Industrial Benchmarks</h2>
-        <div class="mb-2"><label class="form-label small text-muted mb-0">Energy Tariff (₹/kWh)</label><input type="number" step="0.1" name="com_tariff" value="{{ com_defaults.energyTariffPerKwh }}" class="form-control form-control-sm" /></div>
-        <div class="mb-2"><label class="form-label small text-muted mb-0">Generation Factor (kWh/kW/month)</label><input type="number" name="com_gen" value="{{ com_defaults.generationFactorKwhPerKwMonth }}" class="form-control form-control-sm" /></div>
-        <div class="mb-2"><label class="form-label small text-muted mb-0">Benchmark Cost (₹/kW)</label><input type="number" step="500" name="com_cost" value="{{ com_defaults.costPerKwInr }}" class="form-control form-control-sm" /></div>
-        <div class="mb-2"><label class="form-label small text-muted mb-0">Roof Area (sq.ft./kW)</label><input type="number" name="com_area" value="{{ com_defaults.roofAreaPerKwSqft }}" class="form-control form-control-sm" /></div>
-        <div class="mb-2"><label class="form-label small text-muted mb-0">Default Self-Consumption (%)</label><input type="number" name="com_self_cons" value="{{ com_defaults.defaultSelfConsumptionPct }}" class="form-control form-control-sm" /></div>
-      </div>
-      {% endif %}
     </div>
-    {% if can_edit %}<button type="submit" class="btn btn-primary btn-sm mt-3">Save Calculator Defaults</button>{% endif %}
-  </form>
-</div></div>
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Energy Tariff</div>
+      <div class="input-group input-group-sm" style="max-width: 260px;">
+        <input type="number" step="0.1" name="res_tariff" value="{{ res_defaults.energyTariffPerKwh }}" class="adm-input font-mono" />
+        <span class="input-group-text" style="font-size:0.74rem;">&#8377;/kWh</span>
+      </div>
+    </div>
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Generation Factor</div>
+      <div class="input-group input-group-sm" style="max-width: 260px;">
+        <input type="number" name="res_gen" value="{{ res_defaults.generationFactorKwhPerKwMonth }}" class="adm-input font-mono" />
+        <span class="input-group-text" style="font-size:0.74rem;">kWh/kW/mo</span>
+      </div>
+    </div>
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Benchmark Cost</div>
+      <div class="input-group input-group-sm" style="max-width: 260px;">
+        <input type="number" step="500" name="res_cost" value="{{ res_defaults.costPerKwInr }}" class="adm-input font-mono" />
+        <span class="input-group-text" style="font-size:0.74rem;">&#8377;/kW</span>
+      </div>
+    </div>
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Roof Area Required</div>
+      <div class="input-group input-group-sm" style="max-width: 260px;">
+        <input type="number" name="res_area" value="{{ res_defaults.roofAreaPerKwSqft }}" class="adm-input font-mono" />
+        <span class="input-group-text" style="font-size:0.74rem;">sq.ft./kW</span>
+      </div>
+    </div>
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Default Panel Wattage</div>
+      <div class="input-group input-group-sm" style="max-width: 260px;">
+        <input type="number" name="res_watt" value="{{ res_defaults.panelWattageW }}" class="adm-input font-mono" />
+        <span class="input-group-text" style="font-size:0.74rem;">Wp</span>
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if workspace_ctx.business_type in ('commercial', 'both') %}
+  <section class="adm-section">
+    <div class="adm-section-head">
+      <div>
+        <h2 class="adm-section-title">Commercial &amp; Industrial Benchmarks</h2>
+        <p class="adm-section-desc">Default sizing parameters for C&amp;I projects.</p>
+      </div>
+    </div>
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Energy Tariff</div>
+      <div class="input-group input-group-sm" style="max-width: 260px;">
+        <input type="number" step="0.1" name="com_tariff" value="{{ com_defaults.energyTariffPerKwh }}" class="adm-input font-mono" />
+        <span class="input-group-text" style="font-size:0.74rem;">&#8377;/kWh</span>
+      </div>
+    </div>
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Generation Factor</div>
+      <div class="input-group input-group-sm" style="max-width: 260px;">
+        <input type="number" name="com_gen" value="{{ com_defaults.generationFactorKwhPerKwMonth }}" class="adm-input font-mono" />
+        <span class="input-group-text" style="font-size:0.74rem;">kWh/kW/mo</span>
+      </div>
+    </div>
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Benchmark Cost</div>
+      <div class="input-group input-group-sm" style="max-width: 260px;">
+        <input type="number" step="500" name="com_cost" value="{{ com_defaults.costPerKwInr }}" class="adm-input font-mono" />
+        <span class="input-group-text" style="font-size:0.74rem;">&#8377;/kW</span>
+      </div>
+    </div>
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Roof Area Required</div>
+      <div class="input-group input-group-sm" style="max-width: 260px;">
+        <input type="number" name="com_area" value="{{ com_defaults.roofAreaPerKwSqft }}" class="adm-input font-mono" />
+        <span class="input-group-text" style="font-size:0.74rem;">sq.ft./kW</span>
+      </div>
+    </div>
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Default Self-Consumption</div>
+      <div class="input-group input-group-sm" style="max-width: 260px;">
+        <input type="number" name="com_self_cons" value="{{ com_defaults.defaultSelfConsumptionPct }}" class="adm-input font-mono" />
+        <span class="input-group-text" style="font-size:0.74rem;">%</span>
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if can_edit %}
+  <div class="d-flex justify-content-end">
+    <button type="submit" class="adm-btn adm-btn-primary">Save Calculator Defaults</button>
+  </div>
+  {% endif %}
+</form>
 {% endblock %}

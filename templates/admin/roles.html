@@ -1,0 +1,296 @@
+{% extends "layouts/admin_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Manage custom tenant roles and inspect baseline RBAC templates.</p>
+{% endblock %}
+{% block page_actions %}
+<button type="button" id="newCustomRoleBtn" class="adm-btn adm-btn-primary">
+  <i class="bi bi-plus-lg"></i>New Custom Role
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="adm-split">
+  <!-- Left Master Rail: Role Directory -->
+  <div class="adm-panel">
+    <div class="adm-panel-head">
+      <input type="text" id="roleListSearch" class="adm-input" placeholder="Filter roles..." />
+    </div>
+
+    <div style="max-height: 640px; overflow-y: auto;">
+      <div class="adm-nav-label px-3 pt-2 pb-1" style="background: var(--adm-inset); border-bottom: 1px solid var(--adm-border);">
+        Custom Tenant Roles ({{ tenant_roles|length }})
+      </div>
+      {% for r in tenant_roles %}
+      <div class="adm-role-item role-selector-item" data-role-kind="custom"
+        data-role='{{ {"id": r.id|string, "name": r.name, "description": r.description, "color": r.color, "permissions": r.permissions_json, "isSystem": false}|tojson }}'>
+        <div class="min-w-0">
+          <div class="d-flex align-items-center gap-2">
+            <span class="adm-dot" style="background: {{ r.color }};"></span>
+            <span class="fw-semibold text-truncate" style="font-size:0.81rem;">{{ r.name }}</span>
+          </div>
+          <div class="text-truncate" style="font-size:0.72rem;color:var(--adm-text-muted);">{{ r.description or 'Custom role' }}</div>
+        </div>
+        <span class="adm-pill font-mono" style="font-size:0.68rem;">{{ r.permissions_json|length }}</span>
+      </div>
+      {% else %}
+      <div class="px-3 py-3 small" style="color:var(--adm-text-muted); border-bottom: 1px solid var(--adm-border);">
+        No custom roles yet. Select a template below to clone or click New Custom Role.
+      </div>
+      {% endfor %}
+
+      <div class="adm-nav-label px-3 pt-2 pb-1" style="background: var(--adm-inset); border-bottom: 1px solid var(--adm-border);">
+        System Templates ({{ system_roles|length }})
+      </div>
+      {% for r in system_roles %}
+      <div class="adm-role-item role-selector-item" data-role-kind="system"
+        data-role='{{ {"id": r.id|string, "name": r.name, "description": r.description, "color": r.color, "permissions": r.permissions_json, "isSystem": true}|tojson }}'>
+        <div class="min-w-0">
+          <div class="d-flex align-items-center gap-2">
+            <span class="adm-dot" style="background: {{ r.color }};"></span>
+            <span class="fw-semibold text-truncate" style="font-size:0.81rem;">{{ r.name }}</span>
+          </div>
+          <div class="text-truncate" style="font-size:0.72rem;color:var(--adm-text-muted);">{{ r.description }}</div>
+        </div>
+        <i class="bi bi-lock text-muted" style="font-size:0.75rem;" title="Read-only system template"></i>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Right Detail Inspector -->
+  <div class="adm-panel">
+    <form method="post" action="/admin/roles" id="roleEditorForm">
+      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+      <input type="hidden" name="action" id="roleFormAction" value="create_role" />
+      <input type="hidden" name="role_id" id="roleFormId" value="" />
+
+      <div class="adm-panel-head">
+        <div class="d-flex align-items-center gap-2">
+          <h2 class="adm-panel-title" id="roleFormHeader">Create Custom Tenant Role</h2>
+          <span id="roleSystemBadge" class="adm-pill d-none"><i class="bi bi-lock"></i>System Template</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" id="roleCloneBtn" class="adm-btn adm-btn-sm d-none"><i class="bi bi-copy"></i>Clone to Custom</button>
+          <button type="button" id="roleDeleteBtn" class="adm-btn adm-btn-sm adm-btn-danger d-none"><i class="bi bi-trash"></i>Delete</button>
+          <button type="submit" id="roleFormSubmitBtn" class="adm-btn adm-btn-sm adm-btn-primary">Save Role</button>
+        </div>
+      </div>
+
+      <div class="adm-panel-body">
+        <div class="row g-3 mb-3">
+          <div class="col-md-5">
+            <label class="adm-prop-label mb-1 d-block">Role Name</label>
+            <input type="text" name="name" id="roleNameInput" class="adm-input" placeholder="e.g. Regional Finance Reviewer" required />
+          </div>
+          <div class="col-md-5">
+            <label class="adm-prop-label mb-1 d-block">Description</label>
+            <input type="text" name="description" id="roleDescInput" class="adm-input" placeholder="Scope of responsibilities" />
+          </div>
+          <div class="col-md-2">
+            <label class="adm-prop-label mb-1 d-block">Color</label>
+            <input type="color" name="color" id="roleColorInput" value="#0ea5e9" class="adm-input p-1" />
+          </div>
+        </div>
+
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <span class="adm-nav-label p-0">Per-Portal Permission Matrix</span>
+          <span class="font-mono" style="font-size:0.72rem;color:var(--adm-text-muted);" id="roleCheckedCount">0 permissions selected</span>
+        </div>
+
+        <div class="row g-3">
+          {% for pkey in enabled_portals %}
+            {% set pdata = portal_pages.get(pkey) %}
+            {% set pmeta = portal_metadata.get(pkey) %}
+            {% if pdata and pmeta %}
+            <div class="col-md-6">
+              <div class="adm-panel">
+                <div class="adm-panel-head py-2">
+                  <span class="fw-semibold d-flex align-items-center gap-2" style="font-size:0.78rem;">
+                    <i class="bi {{ pmeta.icon }}" style="color: {{ pmeta.color }};"></i>{{ pmeta.label }}
+                  </span>
+                  <div class="d-flex gap-2">
+                    <button type="button" class="adm-btn adm-btn-sm py-0" style="height:22px;font-size:0.68rem;" data-role-check-all="{{ pkey }}" data-kind="read">All R</button>
+                    <button type="button" class="adm-btn adm-btn-sm py-0" style="height:22px;font-size:0.68rem;" data-role-check-all="{{ pkey }}" data-kind="write">All W</button>
+                  </div>
+                </div>
+                <table class="adm-table">
+                  <thead><tr><th>Page</th><th class="text-center">Read</th><th class="text-center">Write</th></tr></thead>
+                  <tbody>
+                    {% for grp in pdata.groups %}
+                      {% for pg in grp.pages %}
+                      <tr>
+                        <td style="font-size:0.78rem;">{{ pg.label }}</td>
+                        <td class="text-center"><input class="form-check-input role-perm-chk" type="checkbox" name="perm_keys" value="{{ pg.read_key }}" data-portal="{{ pkey }}" data-kind="read" /></td>
+                        <td class="text-center"><input class="form-check-input role-perm-chk" type="checkbox" name="perm_keys" value="{{ pg.write_key }}" data-portal="{{ pkey }}" data-kind="write" /></td>
+                      </tr>
+                      {% endfor %}
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+    </form>
+
+    <form method="post" action="/admin/roles" id="roleDeleteForm" class="d-none" data-confirm="Delete this custom tenant role?">
+      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+      <input type="hidden" name="action" value="delete_role" />
+      <input type="hidden" name="role_id" id="roleDeleteId" value="" />
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block admin_scripts %}
+<script>
+(() => {
+  const form = document.getElementById("roleEditorForm");
+  const actionIn = document.getElementById("roleFormAction");
+  const idIn = document.getElementById("roleFormId");
+  const nameIn = document.getElementById("roleNameInput");
+  const descIn = document.getElementById("roleDescInput");
+  const colorIn = document.getElementById("roleColorInput");
+  const headerEl = document.getElementById("roleFormHeader");
+  const sysBadge = document.getElementById("roleSystemBadge");
+  const cloneBtn = document.getElementById("roleCloneBtn");
+  const delBtn = document.getElementById("roleDeleteBtn");
+  const delForm = document.getElementById("roleDeleteForm");
+  const delIdIn = document.getElementById("roleDeleteId");
+  const submitBtn = document.getElementById("roleFormSubmitBtn");
+  const countEl = document.getElementById("roleCheckedCount");
+  const searchIn = document.getElementById("roleListSearch");
+
+  let activeRole = null;
+
+  const updateCount = () => {
+    const cnt = document.querySelectorAll(".role-perm-chk:checked").length;
+    if (countEl) countEl.textContent = `${cnt} permission${cnt === 1 ? "" : "s"} selected`;
+  };
+
+  const setCheckboxes = (perms, disabled) => {
+    const pset = new Set(perms || []);
+    document.querySelectorAll(".role-perm-chk").forEach((chk) => {
+      const val = chk.value;
+      const portal = val.split(":")[0];
+      chk.checked = pset.has("all") || pset.has("*") || pset.has(portal + ":*") || pset.has(val);
+      chk.disabled = Boolean(disabled);
+    });
+    updateCount();
+  };
+
+  const resetToCreate = () => {
+    activeRole = null;
+    document.querySelectorAll(".role-selector-item").forEach((el) => el.classList.remove("active"));
+    form.reset();
+    actionIn.value = "create_role";
+    idIn.value = "";
+    nameIn.disabled = false;
+    descIn.disabled = false;
+    colorIn.disabled = false;
+    setCheckboxes([], false);
+    headerEl.textContent = "Create Custom Tenant Role";
+    sysBadge.classList.add("d-none");
+    cloneBtn.classList.add("d-none");
+    delBtn.classList.add("d-none");
+    submitBtn.classList.remove("d-none");
+    submitBtn.textContent = "Save Role";
+    nameIn.focus();
+  };
+
+  document.getElementById("newCustomRoleBtn").addEventListener("click", resetToCreate);
+
+  document.querySelectorAll(".role-perm-chk").forEach((chk) => {
+    chk.addEventListener("change", updateCount);
+  });
+
+  document.querySelectorAll("[data-role-check-all]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (activeRole && activeRole.isSystem) return;
+      const portal = btn.getAttribute("data-role-check-all");
+      const kind = btn.getAttribute("data-kind");
+      const boxes = document.querySelectorAll(`.role-perm-chk[data-portal="${portal}"][data-kind="${kind}"]`);
+      const allChecked = Array.from(boxes).every((b) => b.checked);
+      boxes.forEach((b) => { b.checked = !allChecked; });
+      updateCount();
+    });
+  });
+
+  document.querySelectorAll(".role-selector-item").forEach((item) => {
+    item.addEventListener("click", () => {
+      document.querySelectorAll(".role-selector-item").forEach((el) => el.classList.remove("active"));
+      item.classList.add("active");
+      const d = JSON.parse(item.getAttribute("data-role"));
+      activeRole = d;
+      nameIn.value = d.name;
+      descIn.value = d.description || "";
+      colorIn.value = d.color || "#0ea5e9";
+      if (d.isSystem) {
+        actionIn.value = "create_role";
+        idIn.value = "";
+        nameIn.disabled = true;
+        descIn.disabled = true;
+        colorIn.disabled = true;
+        setCheckboxes(d.permissions, true);
+        headerEl.textContent = d.name;
+        sysBadge.classList.remove("d-none");
+        cloneBtn.classList.remove("d-none");
+        delBtn.classList.add("d-none");
+        submitBtn.classList.add("d-none");
+      } else {
+        actionIn.value = "update_role";
+        idIn.value = d.id;
+        delIdIn.value = d.id;
+        nameIn.disabled = false;
+        descIn.disabled = false;
+        colorIn.disabled = false;
+        setCheckboxes(d.permissions, false);
+        headerEl.textContent = "Edit: " + d.name;
+        sysBadge.classList.add("d-none");
+        cloneBtn.classList.remove("d-none");
+        delBtn.classList.remove("d-none");
+        submitBtn.classList.remove("d-none");
+        submitBtn.textContent = "Update Role";
+      }
+    });
+  });
+
+  cloneBtn.addEventListener("click", () => {
+    if (!activeRole) return;
+    const perms = activeRole.permissions || [];
+    actionIn.value = "create_role";
+    idIn.value = "";
+    nameIn.disabled = false;
+    descIn.disabled = false;
+    colorIn.disabled = false;
+    nameIn.value = activeRole.name + " (Custom)";
+    descIn.value = activeRole.description || "";
+    colorIn.value = activeRole.color || "#0ea5e9";
+    setCheckboxes(perms, false);
+    activeRole = null;
+    headerEl.textContent = "Clone as Custom Role";
+    sysBadge.classList.add("d-none");
+    cloneBtn.classList.add("d-none");
+    delBtn.classList.add("d-none");
+    submitBtn.classList.remove("d-none");
+    submitBtn.textContent = "Save Custom Role";
+    nameIn.focus();
+  });
+
+  delBtn.addEventListener("click", () => {
+    if (delIdIn.value && delForm) delForm.requestSubmit();
+  });
+
+  if (searchIn) {
+    searchIn.addEventListener("input", () => {
+      const q = searchIn.value.trim().toLowerCase();
+      document.querySelectorAll(".role-selector-item").forEach((el) => {
+        el.classList.toggle("d-none", q && !el.textContent.toLowerCase().includes(q));
+      });
+    });
+  }
+})();
+</script>
+{% endblock %}

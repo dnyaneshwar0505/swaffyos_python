@@ -1,0 +1,187 @@
+{% extends "layouts/sup_shell.html" %}
+{% set active_nav = "support_warranties" %}
+{% set page_title = "Equipment Warranties" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Installed inverter, panel &amp; battery warranty registry, serial number tracking, and expiry monitoring.</p>
+{% endblock %}
+
+{% block page_actions %}
+{% if can_manage %}
+<button type="button" class="adm-btn adm-btn-primary btn-sm" data-adm-drawer-open="registerWarrantyDrawer">
+  <i class="bi bi-plus-lg"></i><span>Register Warranty</span>
+</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Registered Equipment</div>
+    <div class="adm-metric-value">{{ total_cnt }}</div>
+    <div class="adm-metric-meta">Total warranty assets</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Active Under Warranty</div>
+    <div class="adm-metric-value text-success">{{ active_cnt }}</div>
+    <div class="adm-metric-meta">Valid coverage</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Expiring Within 90 Days</div>
+    <div class="adm-metric-value {{ 'text-warning' if expiring_cnt > 0 else '' }}">{{ expiring_cnt }}</div>
+    <div class="adm-metric-meta"><a href="/service/warranties?status=expiring" class="text-decoration-none">AMC renewal candidates</a></div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Expired Warranties</div>
+    <div class="adm-metric-value {{ 'text-danger' if expired_cnt > 0 else '' }}">{{ expired_cnt }}</div>
+    <div class="adm-metric-meta"><a href="/service/warranties?status=expired" class="text-decoration-none">View expired</a></div>
+  </div>
+</div>
+
+<form method="get" class="adm-panel mb-3">
+  <div class="p-2 px-3 d-flex flex-wrap align-items-center gap-2">
+    <input type="text" name="q" value="{{ search_q }}" class="adm-input" style="width:230px;" placeholder="Product, serial #, customer..." />
+    <select name="status" class="adm-select" style="width:170px;">
+      <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Warranties</option>
+      <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+      <option value="expiring" {% if status_filter == 'expiring' %}selected{% endif %}>Expiring in 90d</option>
+      <option value="expired" {% if status_filter == 'expired' %}selected{% endif %}>Expired</option>
+    </select>
+    <button type="submit" class="adm-btn adm-btn-primary btn-sm">Filter</button>
+    <a href="/service/warranties" class="adm-btn adm-btn-ghost btn-sm">Reset</a>
+  </div>
+</form>
+
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <span class="adm-panel-title"><i class="bi bi-patch-check me-1 text-success"></i>Equipment Warranty Register</span>
+    <span class="adm-pill">{{ warranties|length }} records</span>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Equipment / Product</th>
+          <th>Serial #</th>
+          <th>Customer &amp; Project</th>
+          <th>Tenure</th>
+          <th>Coverage Window</th>
+          <th>Status</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for w in warranties %}
+        <tr>
+          <td class="fw-semibold small">{{ w.product_name }}</td>
+          <td class="sup-mono small">{{ w.serial_number or '-' }}</td>
+          <td>
+            <div class="fw-semibold small">{{ w.customer.customer_name if w.customer else '-' }}</div>
+            {% if w.project %}<div class="text-muted" style="font-size:0.71rem;">{{ w.project.project_number }}</div>{% endif %}
+          </td>
+          <td class="sup-mono small">{{ w.warranty_months }} mos</td>
+          <td class="sup-mono small">{{ w.starts_on.isoformat() }} &rarr; {{ w.expires_on.isoformat() }}</td>
+          <td>
+            {% if w.expires_on < today_dt %}
+              <span class="adm-pill text-danger">EXPIRED</span>
+            {% elif w.expires_on <= soon_dt %}
+              <span class="adm-pill text-warning">EXPIRING SOON</span>
+            {% else %}
+              <span class="adm-pill text-success">{{ w.status|upper }}</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            {% if can_manage %}
+            <button type="button" class="adm-btn adm-btn-ghost btn-sm js-file-claim" data-wid="{{ w.id }}" data-label="{{ w.product_name }} ({{ w.serial_number or 'No SN' }})">
+              File Claim
+            </button>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center text-muted py-4 small">No equipment warranties registered yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_manage %}
+<div id="registerWarrantyDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Register Equipment Warranty</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="registerWarrantyDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="create_warranty" />
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Customer *</label>
+      <select name="customer_id" class="form-select form-select-sm" required>
+        <option value="">— Select Customer —</option>
+        {% for c in customers %}<option value="{{ c.id }}">{{ c.customer_name }} ({{ c.phone }})</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Linked Project (Optional)</label>
+      <select name="project_id" class="form-select form-select-sm">
+        <option value="">— Optional —</option>
+        {% for p in projects %}<option value="{{ p.id }}">{{ p.project_number }} &mdash; {{ p.project_name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Equipment / Inverter / Panel Model *</label><input type="text" name="product_name" class="form-control form-control-sm" required placeholder="e.g. Sungrow 10kW 3-Phase Inverter" /></div>
+    <div class="row g-2 mb-3">
+      <div class="col-6"><label class="form-label fw-semibold mb-1">Serial Number</label><input type="text" name="serial_number" class="form-control form-control-sm font-mono" /></div>
+      <div class="col-3"><label class="form-label fw-semibold mb-1">Months *</label><input type="number" min="1" name="warranty_months" value="60" class="form-control form-control-sm sup-mono" required /></div>
+      <div class="col-3"><label class="form-label fw-semibold mb-1">Start Date</label><input type="date" name="starts_on" value="{{ today_iso }}" class="form-control form-control-sm" /></div>
+    </div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Notes</label><input type="text" name="notes" class="form-control form-control-sm" /></div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="registerWarrantyDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Save Warranty</button>
+    </div>
+  </form>
+</div>
+
+<div id="quickClaimDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Submit Warranty Claim</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="quickClaimDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" action="/service/claims" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="create_claim" />
+    <input type="hidden" name="warranty_id" id="wcWarrantyId" />
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Selected Warranty Equipment</label>
+      <input type="text" id="wcWarrantyLabel" class="form-control form-control-sm" readonly />
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Claim Type</label>
+      <select name="claim_type" class="form-select form-select-sm">
+        {% for v, l in claim_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Fault Description *</label><textarea name="fault_description" rows="4" class="form-control form-control-sm" required></textarea></div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="quickClaimDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Submit Claim</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block sup_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll(".js-file-claim").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("wcWarrantyId").value = btn.dataset.wid || "";
+      document.getElementById("wcWarrantyLabel").value = btn.dataset.label || "";
+      window.AdminDrawer?.open("quickClaimDrawer");
+    });
+  });
+});
+</script>
+{% endblock %}

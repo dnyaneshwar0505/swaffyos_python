@@ -1,0 +1,115 @@
+{% extends "layouts/admin_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Immutable security, RBAC, and tenant mutation event ledger scoped strictly to {{ workspace_ctx.company_name }}.</p>
+{% endblock %}
+
+{% block content %}
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <form method="get" action="/admin/audit-logs" class="d-flex flex-wrap align-items-center gap-2 w-100">
+      <div style="flex: 1 1 220px; max-width: 300px;">
+        <input type="text" name="q" value="{{ search_q }}" class="adm-input" placeholder="Search actor email or summary..." />
+      </div>
+      <div style="width: 170px;">
+        <select name="entity_type" class="adm-select">
+          <option value="">All Entities</option>
+          {% for et in entity_types %}
+          <option value="{{ et }}" {% if entity_filter == et %}selected{% endif %}>{{ et }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div style="width: 150px;">
+        <input type="text" name="action" value="{{ action_filter }}" class="adm-input" placeholder="Action (e.g. login)" />
+      </div>
+      <button type="submit" class="adm-btn adm-btn-primary">Filter</button>
+      {% if entity_filter or action_filter or search_q %}
+      <a href="/admin/audit-logs" class="adm-btn">Reset</a>
+      {% endif %}
+      <span class="ms-auto font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ pagination.total if pagination else logs|length }} events</span>
+    </form>
+  </div>
+
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Actor</th>
+          <th>Entity</th>
+          <th>Action</th>
+          <th>Summary</th>
+          <th>IP</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td class="font-mono text-nowrap" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ log.created_at|app_dt }}</td>
+          <td style="font-size:0.79rem;">{{ log.actor_email or 'System' }}</td>
+          <td><span class="adm-pill font-mono" style="font-size:0.7rem;">{{ log.entity_type }}</span></td>
+          <td><span class="adm-pill adm-pill-info font-mono" style="font-size:0.7rem;"><span class="adm-dot"></span>{{ log.action }}</span></td>
+          <td style="font-size:0.8rem;">{{ log.summary }}</td>
+          <td class="font-mono" style="font-size:0.73rem;color:var(--adm-text-muted);">{{ log.ip_address or '-' }}</td>
+          <td class="text-end">
+            <button type="button" class="adm-btn adm-btn-sm"
+              data-audit-inspect='{{ {"timestamp": log.created_at|app_dt, "actor": log.actor_email or "System", "entity": log.entity_type, "entityId": log.entity_id, "action": log.action, "summary": log.summary, "ip": log.ip_address or "-", "details": log.details}|tojson }}'>Inspect</button>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center py-4" style="color:var(--adm-text-muted);">No audit records match the selected filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pagination and pagination.pages > 1 %}
+  <div class="adm-panel-head border-top border-bottom-0">
+    <span style="font-size:0.76rem;color:var(--adm-text-muted);">Showing {{ logs|length }} of {{ pagination.total }} (Page {{ pagination.page }} of {{ pagination.pages }})</span>
+    <div class="d-flex gap-1">
+      {% if pagination.has_prev %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page - 1 }}&entity_type={{ entity_filter }}&action={{ action_filter }}&q={{ search_q }}">Previous</a>{% endif %}
+      {% if pagination.has_next %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page + 1 }}&entity_type={{ entity_filter }}&action={{ action_filter }}&q={{ search_q }}">Next</a>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Audit Payload Slide-Over Drawer -->
+<aside id="auditDetailDrawer" class="adm-drawer">
+  <div class="adm-drawer-head">
+    <h3 class="adm-panel-title">Audit Event Details</h3>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="auditDetailDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <div class="adm-drawer-body small">
+    <div class="mb-3">
+      <div class="adm-nav-label p-0 mb-1">Summary</div>
+      <div id="adSummary" class="fw-semibold"></div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-6"><div class="adm-nav-label p-0">Timestamp</div><div id="adTime" class="font-mono"></div></div>
+      <div class="col-6"><div class="adm-nav-label p-0">Actor</div><div id="adActor"></div></div>
+      <div class="col-6"><div class="adm-nav-label p-0">Entity / ID</div><div id="adEntity" class="font-mono"></div></div>
+      <div class="col-6"><div class="adm-nav-label p-0">IP Address</div><div id="adIp" class="font-mono"></div></div>
+    </div>
+    <div class="adm-nav-label p-0 mb-1">JSON Metadata</div>
+    <pre id="adDetailsJson" class="p-3 rounded border font-mono mb-0" style="background: var(--adm-inset); border-color: var(--adm-border) !important; font-size:0.75rem; white-space: pre-wrap;"></pre>
+  </div>
+</aside>
+{% endblock %}
+
+{% block admin_scripts %}
+<script>
+document.addEventListener("click", (evt) => {
+  const btn = evt.target.closest("[data-audit-inspect]");
+  if (!btn) return;
+  const d = JSON.parse(btn.getAttribute("data-audit-inspect"));
+  document.getElementById("adSummary").textContent = d.summary;
+  document.getElementById("adTime").textContent = d.timestamp;
+  document.getElementById("adActor").textContent = d.actor;
+  document.getElementById("adEntity").textContent = `${d.entity}:${d.action} (${d.entityId || '-'})`;
+  document.getElementById("adIp").textContent = d.ip;
+  document.getElementById("adDetailsJson").textContent = JSON.stringify(d.details || {}, null, 2);
+  window.AdminDrawer.open("auditDetailDrawer");
+});
+</script>
+{% endblock %}

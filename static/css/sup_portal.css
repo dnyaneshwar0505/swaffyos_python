@@ -1,0 +1,46 @@
+/* SwaffyOS Support Desk & Service Portal — Minimal Precision Extension (Obsidian & Chalk) */
+.sup-shell {
+  --sup-accent: #f97316;
+}
+
+.sup-mono {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sup-prio-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.14rem 0.5rem;
+  border-radius: 5px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-inset);
+}
+
+.sup-prio-urgent,
+.sup-prio-high {
+  color: #dc2626;
+  border-color: color-mix(in srgb, #dc2626 30%, var(--adm-border));
+  background: color-mix(in srgb, #dc2626 9%, transparent);
+}
+
+.sup-prio-medium {
+  color: #d97706;
+  border-color: color-mix(in srgb, #d97706 30%, var(--adm-border));
+  background: color-mix(in srgb, #d97706 9%, transparent);
+}
+
+.sup-prio-low {
+  color: var(--adm-text-muted);
+}
+
+.sup-csat-stars {
+  color: #f59e0b;
+  letter-spacing: 0.06em;
+  font-size: 0.78rem;
+}

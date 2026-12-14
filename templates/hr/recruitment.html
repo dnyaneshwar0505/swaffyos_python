@@ -1,0 +1,255 @@
+{% extends "layouts/hr_shell.html" %}
+{% set active_nav = "hr_recruitment" %}
+{% set page_title = "Recruitment & Applicant Tracking" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Job requisitions, candidate interview stages, and one-click hiring conversion to Employee Directory.</p>
+{% endblock %}
+
+{% block page_actions %}
+{% if can_manage %}
+{% if jobs %}
+<button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-open="addCandidateDrawer">
+  <i class="bi bi-person-plus"></i><span>Add Candidate</span>
+</button>
+{% endif %}
+<button type="button" class="adm-btn adm-btn-primary btn-sm" data-adm-drawer-open="newJobDrawer">
+  <i class="bi bi-plus-lg"></i><span>Post Job Opening</span>
+</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Open Requisitions</div>
+    <div class="adm-metric-value text-primary">{{ open_jobs_cnt }}</div>
+    <div class="adm-metric-meta">{{ jobs|length }} total job postings</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Headcount Openings</div>
+    <div class="adm-metric-value">{{ total_positions }}</div>
+    <div class="adm-metric-meta">Target active vacancies</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Active Candidates</div>
+    <div class="adm-metric-value text-warning">{{ active_cands_cnt }}</div>
+    <div class="adm-metric-meta">In screening / interview / offer</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Hired &amp; Onboarded</div>
+    <div class="adm-metric-value text-success">{{ hired_cnt }}</div>
+    <div class="adm-metric-meta">Converted to HR profiles</div>
+  </div>
+</div>
+
+<!-- Job Requisitions Panel -->
+<div class="adm-panel mb-3">
+  <div class="adm-panel-head">
+    <span class="adm-panel-title"><i class="bi bi-briefcase me-1 text-primary"></i>Job Requisitions</span>
+    <span class="adm-pill">{{ jobs|length }} roles</span>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Job Code</th>
+          <th>Role Title &amp; Location</th>
+          <th>Department</th>
+          <th class="text-end">Salary Band (INR)</th>
+          <th class="text-end">Openings</th>
+          <th class="text-end">Candidates</th>
+          <th>Status</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for j in jobs %}
+        <tr>
+          <td class="hr-amt fw-semibold">{{ j.job_code }}</td>
+          <td>
+            <div class="fw-semibold small">{{ j.title }}</div>
+            <div class="text-muted" style="font-size:0.71rem;">{{ j.location or 'Head Office / Site' }} &bull; {{ j.employment_type|replace('_',' ')|title }}</div>
+          </td>
+          <td class="small">{{ j.department.name if j.department else 'General' }}</td>
+          <td class="text-end hr-amt small">{{ j.min_salary_inr|inr }} &ndash; {{ j.max_salary_inr|inr }}</td>
+          <td class="text-end hr-amt">{{ j.openings_count }}</td>
+          <td class="text-end hr-amt fw-semibold">{{ j.candidates|length }}</td>
+          <td><span class="adm-pill {{ 'text-success' if j.status == 'open' else 'text-muted' }}">{{ j.status|upper }}</span></td>
+          <td class="text-end text-nowrap">
+            <a href="/hr/recruitment?job_id={{ j.id }}" class="adm-btn adm-btn-ghost btn-sm">Pipeline</a>
+            {% if can_manage %}
+            <form method="post" class="d-inline m-0">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="update_job_status" />
+              <input type="hidden" name="job_id" value="{{ j.id }}" />
+              <button name="status" value="{{ 'closed' if j.status == 'open' else 'open' }}" class="adm-btn adm-btn-ghost btn-sm">
+                {{ 'Close' if j.status == 'open' else 'Reopen' }}
+              </button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-4 small">No job openings posted yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Candidate Pipeline Filter & Table -->
+<div class="adm-panel">
+  <div class="adm-panel-head flex-wrap gap-2">
+    <span class="adm-panel-title"><i class="bi bi-people me-1 text-success"></i>Candidate Pipeline</span>
+    <form method="get" class="d-flex flex-wrap gap-2 align-items-center m-0">
+      <select name="job_id" class="adm-select" style="width:200px;">
+        <option value="">All Job Openings</option>
+        {% for j in jobs %}<option value="{{ j.id }}" {% if job_filter == (j.id|string) %}selected{% endif %}>{{ j.job_code }} &mdash; {{ j.title }}</option>{% endfor %}
+      </select>
+      <select name="stage" class="adm-select" style="width:150px;">
+        <option value="all" {% if stage_filter == 'all' %}selected{% endif %}>All Stages</option>
+        {% for st in ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'] %}
+        <option value="{{ st }}" {% if stage_filter == st %}selected{% endif %}>{{ st|title }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Filter</button>
+      <a href="/hr/recruitment" class="adm-btn adm-btn-ghost btn-sm">Reset</a>
+    </form>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Candidate</th>
+          <th>Applied Role</th>
+          <th class="text-end">Exp</th>
+          <th class="text-end">Expected CTC</th>
+          <th>Interview</th>
+          <th>Stage</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in candidates %}
+        <tr>
+          <td>
+            <div class="fw-semibold small">{{ c.full_name }}</div>
+            <div class="text-muted" style="font-size:0.71rem;">{{ c.phone or '-' }}{% if c.email %} &bull; {{ c.email }}{% endif %}</div>
+          </td>
+          <td class="small">{{ c.job_opening.title if c.job_opening else '-' }}</td>
+          <td class="text-end hr-amt small">{{ c.experience_years }} yrs</td>
+          <td class="text-end hr-amt small">INR {{ c.expected_ctc_inr|inr }}</td>
+          <td class="hr-amt small">{{ c.interview_date.isoformat() if c.interview_date else '-' }}</td>
+          <td>
+            {% if can_manage and not c.hired_employee_id %}
+            <form method="post" class="d-inline-flex gap-1 align-items-center m-0">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="update_candidate_stage" />
+              <input type="hidden" name="candidate_id" value="{{ c.id }}" />
+              <select name="stage" class="form-select form-select-sm" style="width:120px;" onchange="this.form.submit()">
+                {% for st in ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected'] %}
+                <option value="{{ st }}" {% if c.stage == st %}selected{% endif %}>{{ st|title }}</option>
+                {% endfor %}
+              </select>
+            </form>
+            {% else %}
+            <span class="adm-pill text-success">{{ c.stage|upper }}</span>
+            {% endif %}
+          </td>
+          <td class="text-end text-nowrap">
+            {% if c.hired_employee_id %}
+            <a href="/hr/employees/{{ c.hired_employee_id }}" class="adm-btn adm-btn-ghost btn-sm text-success">Employee 360</a>
+            {% elif can_manage and c.stage != 'rejected' %}
+            <form method="post" class="d-inline m-0">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="hire_candidate" />
+              <input type="hidden" name="candidate_id" value="{{ c.id }}" />
+              <input type="hidden" name="base_salary_inr" value="{{ c.expected_ctc_inr }}" />
+              <button type="submit" class="adm-btn adm-btn-primary btn-sm">Hire &amp; Onboard</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center text-muted py-4 small">No candidates in this pipeline view.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_manage %}
+<!-- Drawer 1: Post Job Opening -->
+<div id="newJobDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Post New Job Requisition</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="newJobDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="create_job" />
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Role / Position Title *</label><input type="text" name="title" class="form-control form-control-sm" required placeholder="e.g. Solar EPC Site Engineer" /></div>
+    <div class="row g-2 mb-3">
+      <div class="col-6">
+        <label class="form-label fw-semibold mb-1">Department</label>
+        <select name="department_id" class="form-select form-select-sm"><option value="">— Optional —</option>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select>
+      </div>
+      <div class="col-6">
+        <label class="form-label fw-semibold mb-1">Employment Type</label>
+        <select name="employment_type" class="form-select form-select-sm">{% for v, l in employment_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+      </div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-8"><label class="form-label fw-semibold mb-1">Location / Site</label><input type="text" name="location" class="form-control form-control-sm" placeholder="Pune / Nagpur / Field" /></div>
+      <div class="col-4"><label class="form-label fw-semibold mb-1">Openings</label><input type="number" min="1" name="openings_count" value="1" class="form-control form-control-sm hr-amt" /></div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-6"><label class="form-label fw-semibold mb-1">Min Monthly Salary (INR)</label><input type="number" step="0.01" min="0" name="min_salary_inr" value="25000" class="form-control form-control-sm hr-amt" /></div>
+      <div class="col-6"><label class="form-label fw-semibold mb-1">Max Monthly Salary (INR)</label><input type="number" step="0.01" min="0" name="max_salary_inr" value="45000" class="form-control form-control-sm hr-amt" /></div>
+    </div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Role Scope / Requirements</label><textarea name="notes" rows="3" class="form-control form-control-sm"></textarea></div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="newJobDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Open Requisition</button>
+    </div>
+  </form>
+</div>
+
+<!-- Drawer 2: Add Candidate -->
+{% if jobs %}
+<div id="addCandidateDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Add Job Candidate</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="addCandidateDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="add_candidate" />
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Job Opening *</label>
+      <select name="job_opening_id" class="form-select form-select-sm" required>
+        {% for j in jobs %}<option value="{{ j.id }}">{{ j.job_code }} &mdash; {{ j.title }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Candidate Name *</label><input type="text" name="full_name" class="form-control form-control-sm" required /></div>
+    <div class="row g-2 mb-3">
+      <div class="col-6"><label class="form-label fw-semibold mb-1">Phone</label><input type="text" name="phone" class="form-control form-control-sm" /></div>
+      <div class="col-6"><label class="form-label fw-semibold mb-1">Email</label><input type="email" name="email" class="form-control form-control-sm" /></div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-4"><label class="form-label fw-semibold mb-1">Exp (Years)</label><input type="number" step="0.5" min="0" name="experience_years" value="2" class="form-control form-control-sm hr-amt" /></div>
+      <div class="col-4"><label class="form-label fw-semibold mb-1">Expected Monthly</label><input type="number" step="0.01" min="0" name="expected_ctc_inr" value="30000" class="form-control form-control-sm hr-amt" /></div>
+      <div class="col-4"><label class="form-label fw-semibold mb-1">Interview Date</label><input type="date" name="interview_date" class="form-control form-control-sm" /></div>
+    </div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Source</label><input type="text" name="source" value="LinkedIn / Referral" class="form-control form-control-sm" /></div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Screening Notes</label><textarea name="notes" rows="3" class="form-control form-control-sm"></textarea></div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="addCandidateDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Save Candidate</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,170 @@
+{% extends "layouts/hr_shell.html" %}
+{% set active_nav = "hr_payroll" %}
+{% set page_title = "Payroll Runs & Payslips" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Attendance-linked monthly payroll generation, PF deductions, PDF payslips, bank salary advice CSV, and GL posting.</p>
+{% endblock %}
+
+{% block page_actions %}
+{% if selected_run %}
+<a href="/api/hr/payroll/{{ selected_run.id }}/csv" class="adm-btn adm-btn-ghost btn-sm">
+  <i class="bi bi-filetype-csv"></i><span>Bank Advice CSV ({{ selected_run.pay_month }})</span>
+</a>
+{% endif %}
+{% if can_payroll %}
+<button type="button" class="adm-btn adm-btn-primary btn-sm" data-adm-drawer-open="runPayrollDrawer">
+  <i class="bi bi-play-circle"></i><span>Run Monthly Payroll</span>
+</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Payroll Cycles Run</div>
+    <div class="adm-metric-value">{{ payroll_runs|length }}</div>
+    <div class="adm-metric-meta">{{ active_emp_count }} active employees</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Disbursed (Paid)</div>
+    <div class="adm-metric-value hr-amt text-success">INR {{ total_disbursed|inr }}</div>
+    <div class="adm-metric-meta">Posted to GL Salaries A/c 5400</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Selected Run ({{ selected_run.pay_month if selected_run else current_month }})</div>
+    <div class="adm-metric-value hr-amt">INR {{ (selected_run.total_net_inr if selected_run else 0)|inr }}</div>
+    <div class="adm-metric-meta">{% if selected_run %}Gross INR {{ selected_run.total_gross_inr|inr }} &bull; {{ selected_run.status|upper }}{% else %}No payroll run yet{% endif %}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">PF / Deductions</div>
+    <div class="adm-metric-value hr-amt text-warning">INR {{ (selected_run.total_deductions_inr if selected_run else 0)|inr }}</div>
+    <div class="adm-metric-meta">{{ selected_run.slips|length if selected_run else 0 }} payslips</div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <!-- Left: Run Selector List -->
+  <div class="col-lg-4">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-calendar-range me-1 text-primary"></i>Monthly Payroll Cycles</span>
+      </div>
+      <div>
+        {% for r in payroll_runs %}
+        <a href="/hr/payroll?run_id={{ r.id }}" class="hr-run-item {% if selected_run and selected_run.id == r.id %}active{% endif %}">
+          <div>
+            <div class="fw-semibold hr-amt">{{ r.pay_month }}</div>
+            <div class="text-muted" style="font-size:0.72rem;">{{ r.slips|length }} payslips &bull; Gross INR {{ r.total_gross_inr|inr }}</div>
+          </div>
+          <div class="text-end">
+            <div class="hr-amt fw-semibold small">INR {{ r.total_net_inr|inr }}</div>
+            <span class="adm-pill {{ 'text-success' if r.status == 'paid' else 'text-warning' }}">{{ r.status|upper }}</span>
+          </div>
+        </a>
+        {% else %}
+        <div class="text-center text-muted py-5 small">No payroll runs processed yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Selected Payroll Run Slips & Disbursement -->
+  <div class="col-lg-8">
+    {% if selected_run %}
+    <div class="adm-panel">
+      <div class="adm-panel-head flex-wrap gap-2">
+        <div>
+          <span class="adm-panel-title">Payroll Register &mdash; <span class="hr-amt">{{ selected_run.pay_month }}</span></span>
+          <span class="adm-pill ms-2 {{ 'text-success' if selected_run.status == 'paid' else 'text-warning' }}">{{ selected_run.status|upper }}</span>
+        </div>
+        {% if can_payroll and selected_run.status != 'paid' %}
+        <form method="post" class="d-flex flex-wrap gap-2 align-items-center m-0">
+          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+          <input type="hidden" name="action" value="pay_payroll" />
+          <input type="hidden" name="payroll_run_id" value="{{ selected_run.id }}" />
+          {% if bank_accounts %}
+          <select name="bank_account_id" class="adm-select" style="width:190px;">
+            {% for ba in bank_accounts %}<option value="{{ ba.id }}">{{ ba.account_name }} ({{ ba.account_kind|upper }})</option>{% endfor %}
+          </select>
+          {% endif %}
+          <button type="submit" class="adm-btn adm-btn-primary btn-sm">Mark Paid &amp; Post GL</button>
+        </form>
+        {% endif %}
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>Bank / PAN</th>
+              <th class="text-end">Payable Days</th>
+              <th class="text-end">Gross (INR)</th>
+              <th class="text-end">PF / Ded</th>
+              <th class="text-end">Net Pay</th>
+              <th class="text-end">Payslip</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in selected_run.slips %}
+            <tr>
+              <td>
+                <a href="/hr/employees/{{ s.employee_id }}" class="fw-semibold text-decoration-none" style="color:inherit;">{{ s.employee.full_name if s.employee else '-' }}</a>
+                <div class="text-muted hr-amt" style="font-size:0.7rem;">{{ s.employee.employee_code if s.employee else '' }}</div>
+              </td>
+              <td class="hr-amt small">
+                <div>{{ s.employee.bank_account or 'No Bank' }}</div>
+                <div class="text-muted" style="font-size:0.69rem;">{{ s.employee.ifsc or '' }}</div>
+              </td>
+              <td class="text-end hr-amt small">{{ s.payable_days }} / {{ s.working_days }}</td>
+              <td class="text-end hr-amt">{{ s.gross_inr|inr }}</td>
+              <td class="text-end hr-amt text-warning">{{ s.deductions_inr|inr }}</td>
+              <td class="text-end hr-amt fw-semibold text-success">INR {{ s.net_pay_inr|inr }}</td>
+              <td class="text-end"><a href="/api/hr/payslip/{{ s.id }}/pdf" target="_blank" class="adm-btn adm-btn-ghost btn-sm">PDF</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-center text-muted py-4 small">No payslips in this run.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% else %}
+    <div class="adm-panel p-5 text-center text-muted small">Select or run a monthly payroll cycle to inspect payslips and disburse salaries.</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Run Monthly Payroll Drawer -->
+{% if can_payroll %}
+<div id="runPayrollDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div>
+      <div class="adm-drawer-title">Process Monthly Payroll</div>
+      <div class="text-muted" style="font-size:0.74rem;">Computes LOP deductions from attendance &amp; unpaid leaves for {{ active_emp_count }} active employees</div>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="runPayrollDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="run_payroll" />
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Pay Month (YYYY-MM) *</label>
+      <input type="month" name="pay_month" value="{{ current_month }}" class="form-control form-control-sm hr-amt" required />
+    </div>
+    <div class="p-3 rounded border mb-3" style="background: var(--adm-inset);">
+      <div class="fw-semibold mb-1">Pre-Run Checklist</div>
+      <ul class="mb-0 ps-3 text-muted">
+        <li>Verify daily attendance &amp; half-days on the Attendance Roster.</li>
+        <li>Approve or reject pending unpaid/LOP leave requests.</li>
+        <li>Confirm active employee salary structures &amp; PF deductions.</li>
+      </ul>
+    </div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="runPayrollDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Generate Payroll Slips</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

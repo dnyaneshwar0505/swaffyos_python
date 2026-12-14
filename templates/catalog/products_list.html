@@ -1,35 +1,104 @@
-{% extends "layouts/workspace_shell.html" %}
-{% from "_macros.html" import render_pagination %}
-{% block topbar_actions %}{% if can_manage %}<div class="d-flex gap-2"><a href="/products/shared" class="btn btn-outline-secondary btn-sm">Shared Catalog</a><a href="/products/new" class="btn btn-primary btn-sm">+ New Product</a></div>{% endif %}{% endblock %}
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Solar equipment SKU master, HSN tax codes, serial tracking configuration, and stock availability.</p>
+{% endblock %}
+{% block page_actions %}
+{% if can_manage %}
+<a href="/products/shared" class="adm-btn"><i class="bi bi-cloud-download"></i>Shared Catalog</a>
+<a href="/products/new" class="adm-btn adm-btn-primary"><i class="bi bi-plus-lg"></i>New Product</a>
+{% endif %}
+{% endblock %}
+
 {% block content %}
-<div class="card shadow-sm mb-3"><div class="card-body">
-  <form method="get" class="row g-2 align-items-end">
-    <div class="col-md-4"><input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Search name, brand, SKU..." /></div>
-    <div class="col-md-3"><select name="category" class="form-select form-select-sm"><option value="">All categories</option>{% for v, l in categories %}<option value="{{ v }}" {% if category_filter == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-    <div class="col-md-3"><select name="status" class="form-select form-select-sm"><option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active Only</option><option value="archived" {% if status_filter == 'archived' %}selected{% endif %}>Archived</option><option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Statuses</option></select></div>
-    <div class="col-md-2"><button type="submit" class="btn btn-outline-secondary btn-sm w-100">Filter</button></div>
-  </form>
-</div></div>
-<div class="card shadow-sm"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">
-  <thead class="table-light"><tr><th>Product</th><th>SKU / HSN</th><th>Category</th><th>Serial Tracked</th><th class="text-end">Available Stock</th><th class="text-end">Selling Price</th><th class="text-end">GST %</th><th>Status</th></tr></thead>
-  <tbody>
-    {% for p in products %}
-      {% set st = stock_map.get(p.id, {}) %}
-      <tr>
-        <td><a href="/products/{{ p.id }}" class="fw-semibold">{{ p.name }}</a><div class="small text-muted">{{ p.brand }} {{ p.model_number }}</div></td>
-        <td class="small font-mono">{{ p.sku or '-' }}<div class="text-muted">{{ p.hsn_code or '-' }}</div></td>
-        <td>{{ category_labels.get(p.category, p.category) }}</td>
-        <td>{% if p.is_serial_tracked %}<span class="badge text-bg-info">Yes</span>{% else %}No{% endif %}</td>
-        <td class="text-end font-mono">{{ st.get('available', 0) }} <span class="text-muted small">{{ p.unit_of_measure }}</span></td>
-        <td class="text-end">{{ p.base_selling_price_inr|inr }}</td>
-        <td class="text-end">{{ p.gst_rate_pct }}%</td>
-        <td><span class="badge text-bg-{{ 'success' if p.is_active else 'secondary' }}">{{ 'Active' if p.is_active else 'Archived' }}</span></td>
-      </tr>
-    {% else %}
-      <tr><td colspan="8" class="text-muted small">No products yet.</td></tr>
-    {% endfor %}
-  </tbody>
-</table></div>
-{% if pagination is defined %}{{ render_pagination(pagination, {'q': query, 'category': category_filter, 'status': status_filter}) }}{% endif %}
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <form method="get" action="/products" class="d-flex flex-wrap align-items-center gap-2 w-100">
+      <div style="flex: 1 1 220px; max-width: 300px;">
+        <input type="text" name="q" value="{{ query }}" class="adm-input" placeholder="Search name, brand, model, or SKU..." />
+      </div>
+      <div style="width: 190px;">
+        <select name="category" class="adm-select">
+          <option value="">All Categories</option>
+          {% for v, l in categories %}<option value="{{ v }}" {% if category_filter == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select>
+      </div>
+      <div style="width: 160px;">
+        <select name="status" class="adm-select">
+          <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active Only</option>
+          <option value="archived" {% if status_filter == 'archived' %}selected{% endif %}>Archived</option>
+          <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Statuses</option>
+        </select>
+      </div>
+      <button type="submit" class="adm-btn adm-btn-primary">Filter</button>
+      {% if query or category_filter or status_filter != 'active' %}
+      <a href="/products" class="adm-btn">Reset</a>
+      {% endif %}
+      <span class="ms-auto font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ pagination.total if pagination else products|length }} SKUs</span>
+    </form>
+  </div>
+
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Product &amp; Brand</th>
+          <th>SKU / HSN</th>
+          <th>Category</th>
+          <th>Serial Tracked</th>
+          <th class="text-end">Available Stock</th>
+          <th class="text-end">Selling Price</th>
+          <th class="text-end">GST %</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in products %}
+          {% set st = stock_map.get(p.id, {}) %}
+          <tr>
+            <td>
+              <a href="/products/{{ p.id }}" class="crm-link">{{ p.name }}</a>
+              <div class="crm-table-sub">{{ p.brand or '-' }} {{ p.model_number or '' }}</div>
+            </td>
+            <td class="font-mono" style="font-size:0.76rem;">
+              <div>{{ p.sku or '-' }}</div>
+              <div class="crm-table-sub">HSN: {{ p.hsn_code or '-' }}</div>
+            </td>
+            <td style="font-size:0.79rem;">{{ category_labels.get(p.category, p.category) }}</td>
+            <td>
+              {% if p.is_serial_tracked %}
+                <span class="adm-pill crm-pill-blue font-mono" style="font-size:0.68rem;">Tracked</span>
+              {% else %}
+                <span class="adm-pill crm-pill-slate" style="font-size:0.68rem;">Bulk</span>
+              {% endif %}
+            </td>
+            <td class="text-end font-mono fw-semibold">{{ st.get('available', 0) }} <span class="crm-table-sub d-inline">{{ p.unit_of_measure }}</span></td>
+            <td class="text-end font-mono">{{ p.base_selling_price_inr|inr }}</td>
+            <td class="text-end font-mono">{{ p.gst_rate_pct }}%</td>
+            <td>
+              <span class="adm-pill {% if p.is_active %}adm-pill-success{% else %}crm-pill-slate{% endif %}">
+                <span class="adm-dot"></span>{{ 'Active' if p.is_active else 'Archived' }}
+              </span>
+            </td>
+            <td class="text-end">
+              <a href="/products/{{ p.id }}" class="adm-btn adm-btn-sm">Configure</a>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="9" class="text-center py-5" style="color:var(--adm-text-muted);">No products in workspace catalog yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pagination is defined and pagination.pages > 1 %}
+  <div class="adm-panel-head border-top border-bottom-0">
+    <span style="font-size:0.76rem;color:var(--adm-text-muted);">Showing {{ products|length }} of {{ pagination.total }} (Page {{ pagination.page }} of {{ pagination.pages }})</span>
+    <div class="d-flex gap-1">
+      {% if pagination.has_prev %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page - 1 }}&q={{ query }}&category={{ category_filter }}&status={{ status_filter }}">Previous</a>{% endif %}
+      {% if pagination.has_next %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page + 1 }}&q={{ query }}&category={{ category_filter }}&status={{ status_filter }}">Next</a>{% endif %}
+    </div>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

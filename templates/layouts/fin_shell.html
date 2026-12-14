@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title|default("Finance & Accounting") }} &mdash; {{ brand_name }}{% endblock %}
+{% block head_extra %}
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet"
+  href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_portal.css') }}?v={{ asset_v|default('1') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/crm_portal.css') }}?v={{ asset_v|default('1') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/fin_portal.css') }}?v={{ asset_v|default('1') }}" />
+{% block fin_head %}{% endblock %}
+{% endblock %}
+
+{% block body %}
+{% set cur_portal = active_portal|default('finance') %}
+{% set cur_portal_meta = active_portal_meta|default({'label': 'Finance', 'icon': 'bi-cash-stack', 'color': '#0ea5e9'}) %}
+<div class="adm-shell fin-shell" data-portal="{{ cur_portal }}"
+  style="--swaffy-primary: {{ brand_primary_color }}; --swaffy-primary-hover: {{ brand_primary_color }};">
+  <div id="sidebar-backdrop" class="swaffy-sidebar-backdrop d-lg-none"></div>
+
+  <!-- Minimalist Finance Rail Sidebar -->
+  <aside id="workspace-sidebar" class="adm-rail d-print-none">
+    <div class="adm-rail-top">
+      <a href="/select-portal" class="adm-brand-lockup" title="{{ brand_name }} — Switch Portal">
+        {% if brand_logo_url %}
+          <img src="{{ brand_logo_url }}" alt="{{ brand_name }}" class="adm-brand-mark" />
+        {% else %}
+          <span class="adm-brand-initial">{{ (brand_name[:2] if brand_name else 'CO')|upper }}</span>
+        {% endif %}
+        <span class="fw-semibold text-truncate adm-hide-collapsed" style="font-size: 0.84rem;">{{ brand_name }}</span>
+      </a>
+      <button id="sidebarCollapseBtn" type="button" class="adm-icon-btn d-none d-lg-inline-flex border-0"
+        title="Collapse / Expand Rail" style="width: 26px; height: 26px;">
+        <i class="bi bi-chevron-double-left" id="sidebarCollapseIcon"></i>
+      </button>
+    </div>
+
+    <nav class="adm-rail-nav" id="swaffyAccordionNav">
+      {% for group in portal_nav_groups %}
+      <div class="adm-nav-section nav-group-block swaffy-acc-group" data-group-key="{{ group.key }}">
+        <div class="adm-nav-label adm-hide-collapsed">{{ group.label }}</div>
+        {% for item in group["items"] %}
+        <a href="{{ item.href }}" class="adm-rail-link nav-link {% if active_nav == item.key %}active{% endif %}"
+          data-portal-page="{{ item.key }}" title="{{ item.label }}">
+          <i class="bi {{ item.icon }}"></i>
+          <span class="adm-hide-collapsed text-truncate">{{ item.label }}</span>
+          {% if item.read_only %}
+          <i class="bi bi-eye ms-auto text-warning adm-hide-collapsed" style="font-size: 0.7rem;" title="Read-Only"></i>
+          {% endif %}
+        </a>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </nav>
+
+    <div class="adm-rail-footer swaffy-sidebar-footer">
+      <a href="/select-portal" class="adm-rail-link" title="Switch Portal">
+        <i class="bi bi-grid-3x3-gap"></i>
+        <span class="adm-hide-collapsed">Switch Portal</span>
+      </a>
+      <form method="post" action="/logout" class="m-0">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+        <button type="submit" class="adm-rail-link w-100 border-0 bg-transparent text-start" title="Sign out">
+          <i class="bi bi-box-arrow-right text-danger"></i>
+          <span class="adm-hide-collapsed text-danger">Sign Out</span>
+        </button>
+      </form>
+    </div>
+  </aside>
+
+  <!-- Main Column -->
+  <div class="adm-body-col">
+    <header class="adm-topbar d-print-none">
+      <div class="d-flex align-items-center gap-2 min-w-0">
+        <button id="mobile-menu-toggle" type="button" class="adm-icon-btn d-lg-none">
+          <i class="bi bi-list"></i>
+        </button>
+        <div class="adm-breadcrumb">
+          <a href="/finance/overview" class="adm-breadcrumb-root">{{ cur_portal_meta.label }}</a>
+          <span class="adm-breadcrumb-sep">/</span>
+          <span class="adm-breadcrumb-cur">{{ page_title|default("Finance Command") }}</span>
+        </div>
+        {% if workspace_ctx %}
+        <span class="adm-tenant-chip d-none d-md-inline-flex">
+          <span class="adm-dot" style="background: var(--fin-accent, #0ea5e9);"></span>
+          <span>{{ workspace_ctx.company_name }}</span>
+        </span>
+        {% endif %}
+      </div>
+
+      <div class="d-flex align-items-center gap-2">
+        <button id="globalSearchTrigger" type="button" class="adm-icon-btn" title="Quick Search (Ctrl+K)">
+          <i class="bi bi-search"></i>
+          <span class="d-none d-md-inline">Search</span>
+          <kbd class="d-none d-lg-inline border px-1 rounded" style="font-size: 0.65rem; background: var(--adm-inset); color: var(--adm-text-muted);">Ctrl+K</kbd>
+        </button>
+        {% block topbar_actions %}{% endblock %}
+        <button id="themeToggleBtn" type="button" class="adm-icon-btn" title="Toggle light / dark theme">
+          <i class="bi bi-moon-stars" id="themeToggleIcon"></i>
+        </button>
+        <button id="headerNotifBtn" type="button" class="adm-icon-btn position-relative" title="Notifications">
+          <i class="bi bi-bell"></i>
+          <span id="headerNotifBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none" style="font-size: 0.58rem;">0</span>
+        </button>
+
+        <div class="dropdown">
+          <button class="adm-icon-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+            <i class="bi bi-person-circle"></i>
+            <span class="d-none d-sm-inline">{{ current_user.profile.display_name if current_user and current_user.profile else (current_user.email.split('@')[0] if current_user else 'Account') }}</span>
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end shadow-sm small">
+            <li class="px-3 py-1 border-bottom">
+              <div class="fw-semibold">{{ current_user.profile.display_name if current_user and current_user.profile else '' }}</div>
+              <div class="text-muted" style="font-size: 0.72rem;">{{ workspace_role_label }} &bull; {{ brand_name }}</div>
+            </li>
+            <li><a class="dropdown-item" href="/select-portal"><i class="bi bi-grid-3x3-gap me-2"></i>Switch Portal</a></li>
+            <li><a class="dropdown-item" href="/profile"><i class="bi bi-person-gear me-2"></i>Account &amp; Security</a></li>
+            {% if available_memberships|length > 1 %}
+            <li><hr class="dropdown-divider" /></li>
+            <li class="px-3 py-1 text-muted" style="font-size: 0.68rem;">SWITCH TENANT</li>
+            {% for m in available_memberships %}
+            <li>
+              <form method="post" action="/workspace/switch">
+                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                <input type="hidden" name="company_id" value="{{ m.company_id }}" />
+                <input type="hidden" name="next" value="/select-portal" />
+                <button type="submit" class="dropdown-item d-flex justify-content-between align-items-center">
+                  <span>{{ m.company.name }}</span>
+                  {% if workspace_ctx and (m.company_id|string)==workspace_ctx.company_id %}<i class="bi bi-check text-success"></i>{% endif %}
+                </button>
+              </form>
+            </li>
+            {% endfor %}
+            {% endif %}
+            <li><hr class="dropdown-divider" /></li>
+            <li>
+              <form method="post" action="/logout">
+                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                <button type="submit" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i>Sign Out</button>
+              </form>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </header>
+
+    <main class="adm-main {% block main_width_class %}{% endblock %}">
+      <div class="d-print-none">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for cat, msg in messages %}
+        <div class="alert alert-{{ 'danger' if cat == 'error' else cat }} alert-dismissible fade show py-2 small" role="alert">
+          {{ msg }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endfor %}
+        {% endwith %}
+      </div>
+
+      {% block page_header %}
+      <div class="adm-page-head d-print-none">
+        <div>
+          <h1 class="adm-page-title">{{ page_title|default("Finance Command") }}</h1>
+          {% block page_subtitle %}{% endblock %}
+        </div>
+        <div class="adm-page-actions">{% block page_actions %}{% endblock %}</div>
+      </div>
+      {% endblock %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<!-- Drawer Backdrop -->
+<div id="admDrawerBackdrop" class="adm-drawer-backdrop d-print-none"></div>
+
+<!-- Floating Draggable Quick Portal Switcher -->
+<div id="quickPortalWidget" class="quick-portal-widget d-print-none">
+  <div id="fabNotificationTray" class="fab-notif-tray d-none">
+    <div class="d-flex justify-content-between align-items-center mb-2 pb-1 border-bottom">
+      <span class="fw-bold small"><i class="bi bi-bell me-1 text-danger"></i>Notifications</span>
+      <button type="button" id="fabMarkAllReadBtn" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:0.72rem;">Mark all read</button>
+    </div>
+    <div id="fabNotifList" class="list-group list-group-flush"></div>
+  </div>
+  <div id="quickFabMenu" class="quick-fab-menu">
+    <button type="button" id="quickFabNotifBtn" class="quick-fab-item">
+      <i class="bi bi-bell-fill text-info"></i>
+      <span>Notifications</span>
+    </button>
+    <a href="/select-portal" class="quick-fab-item">
+      <i class="bi bi-grid-3x3-gap-fill text-primary"></i>
+      <span>Switch Portal</span>
+    </a>
+    <form method="post" action="/logout" class="m-0">
+      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+      <button type="submit" class="quick-fab-item text-danger">
+        <i class="bi bi-box-arrow-right"></i>
+        <span>Logout</span>
+      </button>
+    </form>
+  </div>
+  <button type="button" id="quickFabTrigger" class="quick-fab-trigger" title="Quick Portal Switcher (Drag to move, double-click to reset)">
+    <i class="bi bi-grid-3x3-gap-fill"></i>
+    <span id="quickFabNotifDot" class="quick-fab-dot d-none"></span>
+  </button>
+</div>
+
+<!-- Global Ctrl+K Command Palette -->
+<script id="swaffyNavIndex" type="application/json">
+[
+  {% for group in workspace_nav_groups %}
+    {% for item in group["items"] %}
+      {"type": {{ group.label|tojson }}, "title": {{ item.label|tojson }}, "href": {{ item.href|tojson }}, "icon": {{ item.icon|tojson }}},
+    {% endfor %}
+  {% endfor %}
+  {% for item in workspace_settings_items %}
+    {"type": "Settings", "title": {{ item.label|tojson }}, "href": {{ item.href|tojson }}, "icon": {{ item.icon|tojson }}},
+  {% endfor %}
+  {"type": "Portals", "title": "Select Portal Hub", "href": "/select-portal", "icon": "bi-grid-3x3-gap"}
+]
+</script>
+<div class="modal fade" id="globalSearchModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header py-2 px-3 border-bottom">
+        <i class="bi bi-search text-muted me-2"></i>
+        <input type="text" id="globalSearchInput" class="form-control form-control-sm border-0 shadow-none px-0"
+          placeholder="Jump to page, invoice, receipt, or GL account..." autocomplete="off" />
+        <button type="button" class="btn-close ms-2" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-2" style="max-height: 360px; overflow-y: auto;">
+        <div id="globalSearchResults" class="list-group list-group-flush small"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="ws-toast-container" class="toast-container position-fixed bottom-0 end-0 p-3"></div>
+<div class="modal fade" id="swaffyConfirmModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title fw-bold">Confirm Action</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body small" id="swaffyConfirmMsg">Proceed with this action?</div>
+      <div class="modal-footer py-2">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-danger btn-sm" id="swaffyConfirmOk">Confirm</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/admin_portal.js') }}?v={{ asset_v|default('1') }}"></script>
+{% block fin_scripts %}{% endblock %}
+{% endblock %}

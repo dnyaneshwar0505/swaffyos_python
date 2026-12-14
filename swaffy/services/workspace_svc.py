@@ -12,6 +12,7 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from sqlalchemy.exc import IntegrityError
 
 from ..constants import BUSINESS_TYPES, COMPANY_ROLES, MEMBERSHIP_STATUSES
+from ..portals import TENANT_PORTAL_KEYS
 from ..db_utils import lock_select, portable_atomic
 from ..extensions import db
 from ..models import (
@@ -161,12 +162,18 @@ def create_company_workspace(
         company = Company(
             name=clean_name,
             slug=chosen_slug,
+            subtitle=(str(ex.get("subtitle") or "OPERATIONS PLATFORM").strip()[:120] or "OPERATIONS PLATFORM"),
             business_type=business_type,
             owner_user_id=owner.id,
             contact_email=contact_email.strip().lower(),
             contact_phone=contact_phone.strip(),
             city=city.strip()[:80],
             state=state.strip()[:80],
+            hq_location=(str(ex.get("hq_location") or city or "PUNE").strip().upper()[:120] or "PUNE"),
+            tagline=tagline,
+            primary_color=accent_color,
+            enabled_portals_json=list(TENANT_PORTAL_KEYS),
+            status="active",
         )
         try:
             db.session.add(company)
@@ -384,6 +391,11 @@ def add_or_update_company_member(
                 existing.joined_at = datetime.now(timezone.utc)
             membership = existing
         else:
+            comp_rec = db.session.get(Company, cid)
+            if comp_rec and comp_rec.max_users:
+                cur_count = db.session.query(CompanyMembership).filter_by(company_id=cid).count()
+                if cur_count >= comp_rec.max_users:
+                    raise WorkspaceServiceError(f"Company user limit ({comp_rec.max_users}) reached. Contact Platform Admin to upgrade.")
             membership = CompanyMembership(
                 company_id=cid,
                 user_id=target_user.id,
@@ -470,11 +482,23 @@ def update_company_workspace_settings(*, ctx: WorkspaceAuthorizationContext, com
 
     with portable_atomic():
         company.name = clean_name
+        company.subtitle = (data.get("subtitle") or company.subtitle or "OPERATIONS PLATFORM").strip()[:120]
         company.business_type = btype
         company.contact_email = (data.get("contact_email") or company.contact_email).strip().lower()[:254]
         company.contact_phone = cphone[:20]
         company.city = (data.get("city") or "").strip()[:80]
         company.state = (data.get("state") or "").strip()[:80]
+        hq_in = (data.get("hq_location") or "").strip().upper()
+        if hq_in:
+            company.hq_location = hq_in[:120]
+        elif company.city and not company.hq_location:
+            company.hq_location = company.city.upper()[:120]
+        tagline_in = (data.get("tagline") or "").strip().upper()
+        if tagline_in:
+            company.tagline = tagline_in[:200]
+        raw_color = (data.get("primary_color") or "").strip()
+        if re.match(r"^#[0-9a-fA-F]{6}$", raw_color):
+            company.primary_color = raw_color
         company.logo_url = logo[:500] or None
 
         cs = db.session.get(CompanySettings, company.id)
@@ -484,7 +508,6 @@ def update_company_workspace_settings(*, ctx: WorkspaceAuthorizationContext, com
         cs.currency_code = ((data.get("currency_code") or "INR").strip().upper() or "INR")[:8]
         cs.timezone = (data.get("timezone") or "Asia/Kolkata").strip()[:64] or "Asia/Kolkata"
 
-        raw_color = (data.get("primary_color") or "").strip()
         if raw_color or logo or clear_logo:
             bp = db.session.get(CompanyBusinessProfile, company.id)
             if not bp:
@@ -497,7 +520,7 @@ def update_company_workspace_settings(*, ctx: WorkspaceAuthorizationContext, com
                     state=company.state,
                 )
                 db.session.add(bp)
-            if raw_color:
+            if re.match(r"^#[0-9a-fA-F]{6}$", raw_color):
                 bp.primary_color = raw_color[:7]
             if clear_logo:
                 bp.logo_url = None

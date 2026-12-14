@@ -1,53 +1,130 @@
-{% extends "layouts/workspace_shell.html" %}
+{% extends "layouts/admin_shell.html" %}
+{% block main_width_class %}adm-main-narrow{% endblock %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Legal tax entity, quotation numbering defaults, terms &amp; conditions, and restricted banking profile.</p>
+{% endblock %}
+
 {% block content %}
-<div class="row g-3">
-  <div class="col-lg-6">
-    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Company Business &amp; Quotation Profile</div><div class="card-body">
-      <form method="post">
-        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
-        <input type="hidden" name="form_target" value="bp" />
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+  <input type="hidden" name="form_target" value="bp" />
+
+  <section class="adm-section">
+    <div class="adm-section-head">
+      <div>
+        <h2 class="adm-section-title">Business &amp; Quotation Profile</h2>
+        <p class="adm-section-desc">Used across GST-compliant PDFs, proposals, and customer communications.</p>
+      </div>
+    </div>
+
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Legal Name &amp; GSTIN</div>
+      <div class="row g-2">
+        <div class="col-sm-7"><input type="text" name="legal_name" value="{{ bp.legal_name }}" class="adm-input" placeholder="Legal Company Name" required /></div>
+        <div class="col-sm-5"><input type="text" name="gstin" value="{{ bp.gstin or '' }}" maxlength="15" class="adm-input font-mono text-uppercase" placeholder="15-char GSTIN" /></div>
+      </div>
+    </div>
+
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Official Contact</div>
+      <div class="row g-2">
+        <div class="col-sm-6"><input type="email" name="contact_email" value="{{ bp.contact_email or '' }}" class="adm-input" placeholder="Official Email" /></div>
+        <div class="col-sm-6"><input type="text" name="contact_phone" value="{{ bp.contact_phone or '' }}" class="adm-input" placeholder="Official Phone" /></div>
+      </div>
+    </div>
+
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Registered Address</div>
+      <div class="d-flex flex-column gap-2">
+        <input type="text" name="registered_address" value="{{ bp.registered_address or '' }}" class="adm-input" placeholder="Street / Plot / Building" />
         <div class="row g-2">
-          <div class="col-md-6"><label class="form-label small text-muted mb-0">Legal Name</label><input type="text" name="legal_name" value="{{ bp.legal_name }}" class="form-control form-control-sm" required /></div>
-          <div class="col-md-6"><label class="form-label small text-muted mb-0">GSTIN</label><input type="text" name="gstin" value="{{ bp.gstin or '' }}" maxlength="15" class="form-control form-control-sm" /></div>
-          <div class="col-md-6"><label class="form-label small text-muted mb-0">Official Email</label><input type="email" name="contact_email" value="{{ bp.contact_email or '' }}" class="form-control form-control-sm" /></div>
-          <div class="col-md-6"><label class="form-label small text-muted mb-0">Official Phone</label><input type="text" name="contact_phone" value="{{ bp.contact_phone or '' }}" class="form-control form-control-sm" /></div>
-          <div class="col-12"><label class="form-label small text-muted mb-0">Registered Address</label><input type="text" name="registered_address" value="{{ bp.registered_address or '' }}" class="form-control form-control-sm" /></div>
-          <div class="col-md-4"><label class="form-label small text-muted mb-0">City</label><input type="text" name="city" value="{{ bp.city or '' }}" class="form-control form-control-sm" /></div>
-          <div class="col-md-4"><label class="form-label small text-muted mb-0">State</label><input type="text" name="state" value="{{ bp.state or '' }}" class="form-control form-control-sm" /></div>
-          <div class="col-md-4"><label class="form-label small text-muted mb-0">PIN Code</label><input type="text" name="pin_code" value="{{ bp.pin_code or '' }}" maxlength="6" class="form-control form-control-sm" /></div>
-          <div class="col-md-4"><label class="form-label small text-muted mb-0">Quotation Prefix</label><input type="text" name="quotation_prefix" value="{{ bp.quotation_prefix }}" class="form-control form-control-sm" /></div>
-          <div class="col-md-4"><label class="form-label small text-muted mb-0">Signatory Name</label><input type="text" name="signatory_name" value="{{ bp.signatory_name or '' }}" class="form-control form-control-sm" /></div>
-          <div class="col-md-4"><label class="form-label small text-muted mb-0">Designation</label><input type="text" name="signatory_designation" value="{{ bp.signatory_designation or '' }}" class="form-control form-control-sm" /></div>
-          {% if workspace_ctx.business_type in ('residential', 'both') %}
-            <div class="col-12"><label class="form-label small text-muted mb-0">Residential Terms</label><textarea name="residential_terms_and_conditions" rows="2" class="form-control form-control-sm">{{ bp.residential_terms_and_conditions }}</textarea></div>
-          {% endif %}
-          {% if workspace_ctx.business_type in ('commercial', 'both') %}
-            <div class="col-12"><label class="form-label small text-muted mb-0">Commercial Terms</label><textarea name="commercial_terms_and_conditions" rows="2" class="form-control form-control-sm">{{ bp.commercial_terms_and_conditions }}</textarea></div>
-          {% endif %}
-          <div class="col-12"><label class="form-label small text-muted mb-0">Default Customer Notes</label><textarea name="default_customer_notes" rows="2" class="form-control form-control-sm">{{ bp.default_customer_notes }}</textarea></div>
+          <div class="col-sm-4"><input type="text" name="city" value="{{ bp.city or '' }}" class="adm-input" placeholder="City" /></div>
+          <div class="col-sm-4"><input type="text" name="state" value="{{ bp.state or '' }}" class="adm-input" placeholder="State" /></div>
+          <div class="col-sm-4"><input type="text" name="pin_code" value="{{ bp.pin_code or '' }}" maxlength="6" class="adm-input font-mono" placeholder="PIN Code" /></div>
         </div>
-        {% if can_edit %}<button type="submit" class="btn btn-primary btn-sm mt-3">Save Business Profile</button>{% endif %}
-      </form>
-    </div></div>
-  </div>
-  {% if can_view_bank and fp %}
-  <div class="col-lg-6">
-    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Restricted PAN &amp; Banking Profile</div><div class="card-body">
-      <form method="post">
-        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
-        <input type="hidden" name="form_target" value="fp" />
-        <div class="row g-2">
-          <div class="col-md-6"><label class="form-label small text-muted mb-0">PAN</label><input type="text" name="pan" value="{{ fp.pan or '' }}" maxlength="10" class="form-control form-control-sm" /></div>
-          <div class="col-md-6"><label class="form-label small text-muted mb-0">Account Holder</label><input type="text" name="bank_account_holder_name" value="{{ fp.bank_account_holder_name or '' }}" class="form-control form-control-sm" /></div>
-          <div class="col-md-6"><label class="form-label small text-muted mb-0">Bank Name</label><input type="text" name="bank_name" value="{{ fp.bank_name or '' }}" class="form-control form-control-sm" /></div>
-          <div class="col-md-6"><label class="form-label small text-muted mb-0">Account Number</label><input type="text" name="bank_account_number" value="{{ fp.bank_account_number or '' }}" class="form-control form-control-sm" /></div>
-          <div class="col-md-6"><label class="form-label small text-muted mb-0">IFSC Code</label><input type="text" name="bank_ifsc_code" value="{{ fp.bank_ifsc_code or '' }}" maxlength="11" class="form-control form-control-sm" /></div>
-          <div class="col-md-6"><label class="form-label small text-muted mb-0">Branch</label><input type="text" name="bank_branch" value="{{ fp.bank_branch or '' }}" class="form-control form-control-sm" /></div>
-        </div>
-        {% if can_edit %}<button type="submit" class="btn btn-primary btn-sm mt-3">Save Banking Details</button>{% endif %}
-      </form>
-    </div></div>
-  </div>
-  {% endif %}
-</div>
+      </div>
+    </div>
+
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Numbering &amp; Signatory</div>
+      <div class="row g-2">
+        <div class="col-sm-3"><input type="text" name="quotation_prefix" value="{{ bp.quotation_prefix }}" class="adm-input font-mono" placeholder="Prefix (QT)" /></div>
+        <div class="col-sm-5"><input type="text" name="signatory_name" value="{{ bp.signatory_name or '' }}" class="adm-input" placeholder="Signatory Name" /></div>
+        <div class="col-sm-4"><input type="text" name="signatory_designation" value="{{ bp.signatory_designation or '' }}" class="adm-input" placeholder="Designation" /></div>
+      </div>
+    </div>
+
+    {% if workspace_ctx.business_type in ('residential', 'both') %}
+    <div class="adm-prop-row">
+      <div>
+        <div class="adm-prop-label">Residential Terms</div>
+        <div class="adm-prop-hint">Default T&amp;Cs for residential quotes.</div>
+      </div>
+      <div><textarea name="residential_terms_and_conditions" rows="2" class="adm-textarea">{{ bp.residential_terms_and_conditions }}</textarea></div>
+    </div>
+    {% endif %}
+
+    {% if workspace_ctx.business_type in ('commercial', 'both') %}
+    <div class="adm-prop-row">
+      <div>
+        <div class="adm-prop-label">Commercial Terms</div>
+        <div class="adm-prop-hint">Default T&amp;Cs for C&amp;I quotes.</div>
+      </div>
+      <div><textarea name="commercial_terms_and_conditions" rows="2" class="adm-textarea">{{ bp.commercial_terms_and_conditions }}</textarea></div>
+    </div>
+    {% endif %}
+
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Default Customer Notes</div>
+      <div><textarea name="default_customer_notes" rows="2" class="adm-textarea">{{ bp.default_customer_notes }}</textarea></div>
+    </div>
+
+    {% if can_edit %}
+    <div class="adm-section-foot">
+      <button type="submit" class="adm-btn adm-btn-primary">Save Business Profile</button>
+    </div>
+    {% endif %}
+  </section>
+</form>
+
+{% if can_view_bank and fp %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+  <input type="hidden" name="form_target" value="fp" />
+
+  <section class="adm-section">
+    <div class="adm-section-head">
+      <div>
+        <h2 class="adm-section-title">Restricted PAN &amp; Banking Profile</h2>
+        <p class="adm-section-desc">Protected settlement details used on invoices and payment receipts.</p>
+      </div>
+      <span class="adm-pill"><i class="bi bi-lock"></i>Restricted</span>
+    </div>
+
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">PAN &amp; Beneficiary</div>
+      <div class="row g-2">
+        <div class="col-sm-4"><input type="text" name="pan" value="{{ fp.pan or '' }}" maxlength="10" class="adm-input font-mono text-uppercase" placeholder="PAN" /></div>
+        <div class="col-sm-8"><input type="text" name="bank_account_holder_name" value="{{ fp.bank_account_holder_name or '' }}" class="adm-input" placeholder="Account Holder Name" /></div>
+      </div>
+    </div>
+
+    <div class="adm-prop-row">
+      <div class="adm-prop-label">Bank Account</div>
+      <div class="row g-2">
+        <div class="col-sm-6"><input type="text" name="bank_name" value="{{ fp.bank_name or '' }}" class="adm-input" placeholder="Bank Name" /></div>
+        <div class="col-sm-6"><input type="text" name="bank_account_number" value="{{ fp.bank_account_number or '' }}" class="adm-input font-mono" placeholder="Account Number" /></div>
+        <div class="col-sm-6"><input type="text" name="bank_ifsc_code" value="{{ fp.bank_ifsc_code or '' }}" maxlength="11" class="adm-input font-mono text-uppercase" placeholder="IFSC Code" /></div>
+        <div class="col-sm-6"><input type="text" name="bank_branch" value="{{ fp.bank_branch or '' }}" class="adm-input" placeholder="Branch" /></div>
+      </div>
+    </div>
+
+    {% if can_edit %}
+    <div class="adm-section-foot">
+      <button type="submit" class="adm-btn adm-btn-primary">Save Banking Details</button>
+    </div>
+    {% endif %}
+  </section>
+</form>
+{% endif %}
 {% endblock %}

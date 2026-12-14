@@ -1,30 +1,70 @@
-{% extends "layouts/workspace_shell.html" %}
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">{{ product.name if product else req.company_product_id }} &bull; {{ warehouse.code if warehouse else '-' }}</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/inventory/damage" class="adm-btn"><i class="bi bi-arrow-left"></i>Back to Damage Queue</a>
+{% endblock %}
+
 {% block content %}
-{% set inv_tab = 'damage' %}
-{% include "inventory/_subnav.html" %}
-<div class="card shadow-sm">
-  <div class="card-header bg-white d-flex justify-content-between align-items-center">
-    <span class="fw-semibold">Damage &amp; Recovery Request — {{ product.name if product else req.company_product_id }}</span>
-    <span class="badge text-bg-{{ 'warning' if req.status == 'pending' else ('success' if req.status == 'approved' else 'secondary') }}">{{ req.status }}</span>
-  </div>
-  <div class="card-body small">
-    <div class="row g-3 mb-3">
-      <div class="col-md-3"><strong>Warehouse:</strong> {{ warehouse.code if warehouse else '-' }} — {{ warehouse.name if warehouse else '' }}</div>
-      <div class="col-md-3"><strong>Quantity:</strong> {{ req.qty }}</div>
-      <div class="col-md-3"><strong>Recovery Source:</strong> {{ req.recovery_source }}</div>
-      <div class="col-md-3"><strong>Est. Loss:</strong> {{ req.estimated_loss_inr|inr }}</div>
-      <div class="col-md-3"><strong>Recovered Value:</strong> {{ req.recovered_amount_inr|inr }}</div>
-      <div class="col-md-3"><strong>Written Off:</strong> {{ req.write_off_amount_inr|inr }}</div>
-      <div class="col-md-3"><strong>Requested By:</strong> {{ requested_by.email if requested_by else '-' }}</div>
-      <div class="col-md-3"><strong>Reviewed By:</strong> {{ reviewed_by.email if reviewed_by else '-' }}</div>
-      <div class="col-md-6"><strong>Finance GL Ref:</strong> {% if journal_obj %}<a href="/finance/accounting" class="font-mono">{{ journal_obj.entry_number }}</a>{% else %}{{ req.finance_journal_id or 'Not posted yet' }}{% endif %}</div>
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Status</div>
+    <div class="adm-metric-value" style="font-size:1.1rem;">
+      <span class="adm-pill {% if req.status == 'approved' %}adm-pill-success{% elif req.status == 'written_off' %}adm-pill-danger{% else %}adm-pill-warn{% endif %}">
+        <span class="adm-dot"></span>{{ req.status|replace('_',' ')|title }}
+      </span>
     </div>
-    <p><strong>Damage Reason:</strong> {{ req.reason }}</p>
-    {% if req.review_notes %}<p><strong>Review Notes:</strong> {{ req.review_notes }}</p>{% endif %}
-    {% if serials %}
-      <div class="mb-3"><strong>Affected Serial Numbers:</strong> {% for s in serials %}<a href="/inventory/serials/{{ s.id }}" class="badge text-bg-light border text-decoration-none me-1">{{ s.serial_number }} ({{ s.status }})</a>{% endfor %}</div>
-    {% endif %}
-    <a href="/inventory/damage" class="btn btn-outline-secondary btn-sm">Back to Damage Queue</a>
+    <div class="adm-metric-meta">{{ req.recovery_source|replace('_',' ')|title }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Affected Qty</div>
+    <div class="adm-metric-value font-mono">{{ req.qty }}</div>
+    <div class="adm-metric-meta">{{ warehouse.name if warehouse else '-' }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Est. Loss / Recovered</div>
+    <div class="adm-metric-value font-mono">{{ req.estimated_loss_inr|inr }}</div>
+    <div class="adm-metric-meta text-success font-mono">Recovered: {{ req.recovered_amount_inr|inr }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Written Off</div>
+    <div class="adm-metric-value font-mono text-danger">{{ req.write_off_amount_inr|inr }}</div>
+    <div class="adm-metric-meta font-mono">{% if journal_obj %}GL #{{ journal_obj.entry_number }}{% else %}Pending GL{% endif %}</div>
   </div>
 </div>
+
+<section class="adm-section">
+  <div class="adm-section-head">
+    <h2 class="adm-section-title">Damage Audit Record</h2>
+  </div>
+  <div class="adm-prop-row">
+    <div class="adm-prop-label">Requested / Reviewed By</div>
+    <div class="small">Requested: <strong>{{ requested_by.email if requested_by else '-' }}</strong> &bull; Reviewed: <strong>{{ reviewed_by.email if reviewed_by else '-' }}</strong></div>
+  </div>
+  <div class="adm-prop-row">
+    <div class="adm-prop-label">Finance GL Entry</div>
+    <div class="small font-mono">{% if journal_obj %}<a href="/finance/accounting" class="crm-link">{{ journal_obj.entry_number }}</a>{% else %}{{ req.finance_journal_id or 'Not posted yet' }}{% endif %}</div>
+  </div>
+  <div class="adm-prop-row">
+    <div class="adm-prop-label">Damage Reason</div>
+    <div class="small">{{ req.reason }}</div>
+  </div>
+  {% if req.review_notes %}
+  <div class="adm-prop-row">
+    <div class="adm-prop-label">Review Notes</div>
+    <div class="small">{{ req.review_notes }}</div>
+  </div>
+  {% endif %}
+  {% if serials %}
+  <div class="adm-prop-row">
+    <div class="adm-prop-label">Affected Serial Numbers</div>
+    <div class="d-flex flex-wrap gap-1">
+      {% for s in serials %}
+      <a href="/inventory/serials/{{ s.id }}" class="adm-pill font-mono text-decoration-none">{{ s.serial_number }} ({{ s.status }})</a>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</section>
 {% endblock %}

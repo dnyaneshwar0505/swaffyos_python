@@ -71,6 +71,7 @@ def test_phase3_projects_edit_stage_details_and_templates(app, client):
 
     # Stage templates management (/settings/projects)
     assert client.get("/settings/projects?segment=residential").status_code == 200
+    assert client.get("/settings/projects?segment=commercial").status_code == 200
     assert client.post(
         "/settings/projects",
         data={

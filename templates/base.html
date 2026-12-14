@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" style="--brand-accent: {{ brand_primary_color|default('#fc012e') }};">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{% block title %}Swaffy Solar OS{% endblock %}</title>
+  <script>try{var t=localStorage.getItem("swaffyTheme")||"light";document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+  <title>{% block title %}{{ brand_name|default('Swaffy Solar OS') }}{% endblock %}</title>
   <link rel="icon" href="{{ brand_logo_url if (workspace_ctx and brand_logo_url) else '/favicon.ico' }}" />
   {% if not workspace_ctx or not brand_logo_url %}
   <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='brand/favicon-32x32.png') }}" />
@@ -12,16 +13,24 @@
   {% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons/bootstrap-icons.min.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}?v={{ asset_v|default('1') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v={{ asset_v|default('1') }}" />
   {% block head_extra %}{% endblock %}
 </head>
 <body>
+  {% if client_auth_bootstrap %}
+  <script id="swaffyAuthBootstrap" type="application/json">{{ client_auth_bootstrap|tojson }}</script>
+  {% endif %}
   {% block body %}{% endblock %}
   <script src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
+  {% if workspace_ctx and request.path not in ('/select-portal', '/select-portal.html') %}
   <script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
   <script src="{{ url_for('static', filename='vendor/socket.io/socket.io.min.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/ui.js') }}?v={{ asset_v|default('1') }}"></script>
   <script src="{{ url_for('static', filename='js/realtime.js') }}?v={{ asset_v|default('1') }}"></script>
+  {% endif %}
+  <script src="{{ url_for('static', filename='js/auth.js') }}?v={{ asset_v|default('1') }}"></script>
+  <script src="{{ url_for('static', filename='js/common.js') }}?v={{ asset_v|default('1') }}"></script>
+  <script src="{{ url_for('static', filename='js/ui.js') }}?v={{ asset_v|default('1') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

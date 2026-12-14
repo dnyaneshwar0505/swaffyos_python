@@ -1,0 +1,60 @@
+/* SwaffyOS Enterprise Design Tokens — Light Studio & Dark Datacenter */
+:root {
+  --brand-accent: #fc012e;
+  --brand-accent-hover: #d80126;
+  --brand-navy: #000833;
+  --brand-navy-mid: #0b1445;
+
+  /* Light Studio Canvas */
+  --sw-canvas: #f8fafc;
+  --sw-canvas-alt: #eef2f7;
+  --sw-surface: #ffffff;
+  --sw-glass: rgba(255, 255, 255, 0.84);
+  --sw-glass-strong: rgba(255, 255, 255, 0.92);
+  --sw-glass-border: rgba(15, 23, 42, 0.1);
+  --sw-text: #0f172a;
+  --sw-text-muted: #475569;
+  --sw-border: #e2e8f0;
+  --sw-input-bg: #ffffff;
+  --sw-input-border: #cbd5e1;
+  --sw-shadow-card: 0 24px 60px rgba(15, 23, 42, 0.1), 0 4px 16px rgba(15, 23, 42, 0.05);
+  --sw-orb-1: rgba(252, 1, 46, 0.14);
+  --sw-orb-2: rgba(0, 8, 51, 0.11);
+  --sw-orb-3: rgba(14, 165, 233, 0.1);
+
+  /* Workspace Shell Tokens */
+  --swaffy-sidebar-bg: #0f172a;
+  --swaffy-primary: var(--brand-accent);
+  --swaffy-primary-hover: var(--brand-accent-hover);
+  --swaffy-navy: #1b2432;
+  --swaffy-bg: var(--sw-canvas);
+  --swaffy-surface: var(--sw-surface);
+  --swaffy-text: var(--sw-text);
+  --swaffy-border: var(--sw-border);
+  --studio-desk: #cbd5e1;
+}
+
+html[data-theme="dark"] {
+  --sw-canvas: #020617;
+  --sw-canvas-alt: #090d15;
+  --sw-surface: #111a2e;
+  --sw-glass: rgba(17, 26, 46, 0.78);
+  --sw-glass-strong: rgba(15, 23, 42, 0.9);
+  --sw-glass-border: rgba(148, 163, 184, 0.18);
+  --sw-text: #f1f5f9;
+  --sw-text-muted: #94a3b8;
+  --sw-border: #1e293b;
+  --sw-input-bg: rgba(9, 13, 25, 0.75);
+  --sw-input-border: rgba(148, 163, 184, 0.25);
+  --sw-shadow-card: 0 30px 75px rgba(2, 6, 23, 0.65), 0 0 0 1px rgba(148, 163, 184, 0.12);
+  --sw-orb-1: rgba(252, 1, 46, 0.22);
+  --sw-orb-2: rgba(30, 58, 138, 0.26);
+  --sw-orb-3: rgba(14, 165, 233, 0.16);
+
+  --swaffy-sidebar-bg: #090d15;
+  --swaffy-bg: var(--sw-canvas);
+  --swaffy-surface: var(--sw-surface);
+  --swaffy-text: var(--sw-text);
+  --swaffy-border: var(--sw-border);
+  --studio-desk: #090d15;
+}

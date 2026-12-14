@@ -1,14 +1,59 @@
-{% extends "layouts/workspace_shell.html" %}
-{% block topbar_actions %}{% if can_manage %}<a href="/suppliers/new" class="btn btn-primary btn-sm">+ New Supplier</a>{% endif %}{% endblock %}
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Approved solar OEMs, distributors, GSTIN identities, and open accounts payable balances.</p>
+{% endblock %}
+{% block page_actions %}
+{% if can_manage %}
+<a href="/suppliers/new" class="adm-btn adm-btn-primary"><i class="bi bi-plus-lg"></i>New Supplier</a>
+{% endif %}
+{% endblock %}
+
 {% block content %}
-<div class="card shadow-sm"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">
-  <thead class="table-light"><tr><th>Supplier</th><th>Contact</th><th>GSTIN</th><th>Location</th><th class="text-end">Open AP Due</th><th>Status</th></tr></thead>
-  <tbody>
-    {% for s in suppliers %}
-      <tr><td><a href="/suppliers/{{ s.id }}" class="fw-semibold">{{ s.name }}</a><div class="small text-muted">{{ s.contact_person }}</div></td><td>{{ s.phone }}<div class="small text-muted">{{ s.email }}</div></td><td class="font-mono small">{{ s.gstin or "-" }}</td><td>{{ s.city }}{% if s.state %}, {{ s.state }}{% endif %}</td><td class="text-end fw-semibold font-mono">{{ ap_map.get(s.id, 0)|inr }}</td><td>{% if s.is_active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</td></tr>
-    {% else %}
-      <tr><td colspan="6" class="text-muted small">No suppliers yet.</td></tr>
-    {% endfor %}
-  </tbody>
-</table></div></div>
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <h2 class="adm-panel-title">Suppliers Directory ({{ suppliers|length }})</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Supplier &amp; Contact Person</th>
+          <th>Phone &amp; Email</th>
+          <th>GSTIN</th>
+          <th>Location</th>
+          <th class="text-end">Open AP Due</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in suppliers %}
+        <tr>
+          <td>
+            <a href="/suppliers/{{ s.id }}" class="crm-link">{{ s.name }}</a>
+            {% if s.contact_person %}<div class="crm-table-sub">{{ s.contact_person }}</div>{% endif %}
+          </td>
+          <td class="font-mono" style="font-size:0.76rem;">
+            <div>{{ s.phone or '-' }}</div>
+            {% if s.email %}<div class="crm-table-sub">{{ s.email }}</div>{% endif %}
+          </td>
+          <td class="font-mono" style="font-size:0.76rem;">{{ s.gstin or "-" }}</td>
+          <td style="font-size:0.79rem;">{{ s.city or '-' }}{% if s.state %}, {{ s.state }}{% endif %}</td>
+          <td class="text-end font-mono fw-semibold {% if ap_map.get(s.id, 0) > 0 %}text-warning{% endif %}">{{ ap_map.get(s.id, 0)|inr }}</td>
+          <td>
+            <span class="adm-pill {% if s.is_active %}adm-pill-success{% else %}crm-pill-slate{% endif %}">
+              <span class="adm-dot"></span>{{ 'Active' if s.is_active else 'Inactive' }}
+            </span>
+          </td>
+          <td class="text-end">
+            <a href="/suppliers/{{ s.id }}" class="adm-btn adm-btn-sm">Ledger &amp; Profile</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center py-5" style="color:var(--adm-text-muted);">No suppliers registered yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
 {% endblock %}

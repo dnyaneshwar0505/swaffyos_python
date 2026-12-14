@@ -1,0 +1,270 @@
+{% extends "layouts/fin_shell.html" %}
+{% set active_nav = "finance_expenses" %}
+{% set page_title = "Expenses & Vendor Payouts" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Operating expense vouchers, input GST credit (ITC), TDS withholding, project cost allocation, and open supplier payables.</p>
+{% endblock %}
+
+{% block page_actions %}
+{% if can_manage %}
+<button type="button" class="adm-btn adm-btn-primary btn-sm" data-adm-drawer-open="recordExpenseDrawer">
+  <i class="bi bi-plus-lg"></i><span>Record Expense</span>
+</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<!-- KPI Strip -->
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Taxable Expense Base</div>
+    <div class="adm-metric-value fin-amt">INR {{ total_base|inr }}</div>
+    <div class="adm-metric-meta">Posted expenses</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Input GST Credit (ITC)</div>
+    <div class="adm-metric-value fin-amt text-primary">INR {{ total_gst_itc|inr }}</div>
+    <div class="adm-metric-meta">Claimable input tax</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">TDS Withheld Payable</div>
+    <div class="adm-metric-value fin-amt text-warning">INR {{ total_tds|inr }}</div>
+    <div class="adm-metric-meta">194C / 194J statutory</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Net Cash Outflow</div>
+    <div class="adm-metric-value fin-amt">INR {{ total_net_outflow|inr }}</div>
+    <div class="adm-metric-meta">After TDS deduction</div>
+  </div>
+</div>
+
+<!-- Filter Strip -->
+<form method="get" class="adm-panel mb-3">
+  <div class="p-2 px-3 d-flex flex-wrap align-items-center gap-2">
+    <input type="text" name="q" value="{{ search_q }}" class="adm-input" style="width:220px;" placeholder="Expense #, vendor, UTR..." />
+    <select name="category" class="adm-select" style="width:170px;">
+      <option value="all" {% if cat_filter == 'all' %}selected{% endif %}>All Categories</option>
+      {% for val, label in expense_categories %}
+      <option value="{{ val }}" {% if cat_filter == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select name="status" class="adm-select" style="width:140px;">
+      <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Statuses</option>
+      <option value="posted" {% if status_filter == 'posted' %}selected{% endif %}>Posted</option>
+      <option value="void" {% if status_filter == 'void' %}selected{% endif %}>Voided</option>
+    </select>
+    <button type="submit" class="adm-btn adm-btn-primary btn-sm">Apply</button>
+    <a href="/finance/expenses" class="adm-btn adm-btn-ghost btn-sm">Reset</a>
+  </div>
+</form>
+
+<!-- Expenses Ledger -->
+<div class="adm-panel mb-3">
+  <div class="adm-panel-head">
+    <span class="adm-panel-title"><i class="bi bi-credit-card-2-back me-1 text-primary"></i>Company Expenses &amp; Vouchers</span>
+    <span class="adm-pill">{{ expenses|length }} vouchers</span>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Voucher #</th>
+          <th>Date</th>
+          <th>Category</th>
+          <th>Vendor &amp; GSTIN</th>
+          <th>Project</th>
+          <th class="text-end">Base (INR)</th>
+          <th class="text-end">Input GST</th>
+          <th class="text-end">TDS</th>
+          <th class="text-end">Net Paid</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in expenses %}
+        <tr>
+          <td class="fin-amt fw-semibold">{{ e.expense_number }}</td>
+          <td class="fin-amt small">{{ e.expense_date.isoformat() }}</td>
+          <td><span class="adm-pill">{{ e.category|replace('_',' ')|title }}</span></td>
+          <td>
+            <div class="fw-semibold small">{{ e.vendor_name or '-' }}</div>
+            {% if e.vendor_gstin %}<div class="text-muted fin-amt" style="font-size:0.7rem;">GSTIN {{ e.vendor_gstin }}</div>{% endif %}
+          </td>
+          <td class="small">{{ e.project.project_number if e.project else '-' }}</td>
+          <td class="text-end fin-amt">{{ e.amount_inr|inr }}</td>
+          <td class="text-end fin-amt">{{ e.gst_amount_inr|inr }}</td>
+          <td class="text-end fin-amt text-warning">{{ e.tds_amount_inr|inr }}</td>
+          <td class="text-end fin-amt fw-semibold">INR {{ e.total_inr|inr }}</td>
+          <td>
+            {% if e.status == 'posted' %}
+            <span class="adm-pill text-success">POSTED</span>
+            {% else %}
+            <span class="adm-pill text-danger">VOID</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            {% if e.status == 'posted' and can_manage %}
+            <form method="post" onsubmit="return confirm('Void expense {{ e.expense_number }} and post GL reversal?');" class="m-0">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="void_expense" />
+              <input type="hidden" name="expense_id" value="{{ e.id }}" />
+              <input type="hidden" name="reason" value="Voided from Expenses console" />
+              <button class="adm-btn adm-btn-ghost btn-sm text-danger">Void</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="11" class="text-center text-muted py-4 small">No expense vouchers found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Pending Supplier Bills Cross-Reference -->
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <span class="adm-panel-title"><i class="bi bi-building me-1 text-warning"></i>Pending Procurement Supplier Bills (Accounts Payable)</span>
+    <a href="/procurement/bills" class="adm-btn adm-btn-ghost btn-sm">Open Bills Console</a>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Bill #</th>
+          <th>Supplier</th>
+          <th>Vendor Ref</th>
+          <th>Bill Date</th>
+          <th>Due Date</th>
+          <th class="text-end">Total</th>
+          <th class="text-end">Balance Due</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in pending_bills %}
+        <tr>
+          <td class="fin-amt fw-semibold">{{ b.bill_number }}</td>
+          <td>{{ b.supplier.name if b.supplier else '-' }}</td>
+          <td class="fin-amt small">{{ b.supplier_bill_no or '-' }}</td>
+          <td class="fin-amt small">{{ b.bill_date.isoformat() }}</td>
+          <td class="fin-amt small">{{ b.due_date.isoformat() if b.due_date else '-' }}</td>
+          <td class="text-end fin-amt">INR {{ b.total_amount_inr|inr }}</td>
+          <td class="text-end fin-amt fw-semibold text-warning">INR {{ b.balance_due_inr|inr }}</td>
+          <td><span class="adm-pill">{{ b.status|replace('_',' ')|upper }}</span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-4 small">No pending procurement supplier bills.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Slide-Over Drawer: Record Expense Voucher -->
+{% if can_manage %}
+<div id="recordExpenseDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div>
+      <div class="adm-drawer-title">Record Company Expense</div>
+      <div class="text-muted" style="font-size:0.74rem;">Posts Dr Expense + Dr Input GST against Cr Bank/Cash &amp; TDS Payable</div>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="recordExpenseDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="record_expense" />
+    <div class="row g-2 mb-3">
+      <div class="col-6">
+        <label class="form-label fw-semibold mb-1">Expense Date *</label>
+        <input type="date" name="expense_date" value="{{ today_iso }}" class="form-control form-control-sm" required />
+      </div>
+      <div class="col-6">
+        <label class="form-label fw-semibold mb-1">Category *</label>
+        <select name="category" class="form-select form-select-sm">
+          {% for val, label in expense_categories %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-6">
+        <label class="form-label fw-semibold mb-1">Vendor / Payee Name *</label>
+        <input type="text" name="vendor_name" class="form-control form-control-sm" required placeholder="e.g. Logistics Express" />
+      </div>
+      <div class="col-6">
+        <label class="form-label fw-semibold mb-1">Link Supplier (Optional)</label>
+        <select name="supplier_id" class="form-select form-select-sm">
+          <option value="">— Manual Payee —</option>
+          {% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-6">
+        <label class="form-label fw-semibold mb-1">Vendor GSTIN</label>
+        <input type="text" name="vendor_gstin" class="form-control form-control-sm font-mono text-uppercase" maxlength="15" />
+      </div>
+      <div class="col-6">
+        <label class="form-label fw-semibold mb-1">HSN / SAC Code</label>
+        <input type="text" name="hsn_sac_code" class="form-control form-control-sm font-mono" />
+      </div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-4">
+        <label class="form-label fw-semibold mb-1">Base Amount (INR) *</label>
+        <input type="number" step="0.01" min="0.01" name="amount_inr" class="form-control form-control-sm fin-amt" required />
+      </div>
+      <div class="col-4">
+        <label class="form-label fw-semibold mb-1">Input GST (INR)</label>
+        <input type="number" step="0.01" min="0" value="0" name="gst_amount_inr" class="form-control form-control-sm fin-amt" />
+      </div>
+      <div class="col-4">
+        <label class="form-label fw-semibold mb-1">TDS Section</label>
+        <select name="tds_section" class="form-select form-select-sm">
+          {% for code, label, pct in tds_sections %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-6">
+        <label class="form-label fw-semibold mb-1">Bank / Cash Source</label>
+        <select name="bank_account_id" class="form-select form-select-sm">
+          <option value="">— Auto / Petty Cash —</option>
+          {% for b in bank_accounts %}<option value="{{ b.id }}">{{ b.account_name }} ({{ b.account_kind|upper }})</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6">
+        <label class="form-label fw-semibold mb-1">Payment Mode</label>
+        <select name="payment_mode" class="form-select form-select-sm">
+          {% for val, label in payment_modes %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-6">
+        <label class="form-label fw-semibold mb-1">Allocate Project (Optional)</label>
+        <select name="project_id" class="form-select form-select-sm">
+          <option value="">— Overhead / General —</option>
+          {% for p in projects %}<option value="{{ p.id }}">{{ p.project_number }} &mdash; {{ p.project_name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6">
+        <label class="form-label fw-semibold mb-1">UTR / Reference #</label>
+        <input type="text" name="reference_no" class="form-control form-control-sm font-mono" />
+      </div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Notes</label>
+      <input type="text" name="notes" class="form-control form-control-sm" />
+    </div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="recordExpenseDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Post Expense to GL</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

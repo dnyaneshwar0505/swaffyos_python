@@ -1,0 +1,150 @@
+{% extends "layouts/sup_shell.html" %}
+{% set active_nav = "support_amc" %}
+{% set page_title = "AMC Contracts & Preventive Schedules" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Annual maintenance agreements, preventive solar plant cleaning &amp; thermography intervals, and due visit tracking.</p>
+{% endblock %}
+
+{% block page_actions %}
+{% if can_manage %}
+<button type="button" class="adm-btn adm-btn-primary btn-sm" data-adm-drawer-open="createAmcDrawer">
+  <i class="bi bi-plus-lg"></i><span>New AMC Contract</span>
+</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Active AMC Contracts</div>
+    <div class="adm-metric-value text-success">{{ active_cnt }}</div>
+    <div class="adm-metric-meta">Recurring maintenance</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Overdue Visits</div>
+    <div class="adm-metric-value {{ 'text-danger' if overdue_cnt > 0 else '' }}">{{ overdue_cnt }}</div>
+    <div class="adm-metric-meta"><a href="/service/amc?due=overdue" class="text-decoration-none">Dispatch technicians</a></div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Due Next 14 Days</div>
+    <div class="adm-metric-value {{ 'text-warning' if due_soon_cnt > 0 else '' }}">{{ due_soon_cnt }}</div>
+    <div class="adm-metric-meta"><a href="/service/amc?due=due_14d" class="text-decoration-none">View upcoming</a></div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Active AMC Book Value</div>
+    <div class="adm-metric-value sup-mono">INR {{ total_contract_val|inr }}</div>
+    <div class="adm-metric-meta">Annualized value</div>
+  </div>
+</div>
+
+<form method="get" class="adm-panel mb-3">
+  <div class="p-2 px-3 d-flex flex-wrap align-items-center gap-2">
+    <select name="frequency" class="adm-select" style="width:170px;">
+      <option value="all" {% if freq_filter == 'all' %}selected{% endif %}>All Frequencies</option>
+      {% for v, l in amc_frequencies %}<option value="{{ v }}" {% if freq_filter == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select>
+    <select name="due" class="adm-select" style="width:170px;">
+      <option value="all" {% if due_filter == 'all' %}selected{% endif %}>All Schedule Windows</option>
+      <option value="overdue" {% if due_filter == 'overdue' %}selected{% endif %}>Overdue Visits</option>
+      <option value="due_14d" {% if due_filter == 'due_14d' %}selected{% endif %}>Due Next 14 Days</option>
+    </select>
+    <button type="submit" class="adm-btn adm-btn-primary btn-sm">Filter</button>
+    <a href="/service/amc" class="adm-btn adm-btn-ghost btn-sm">Reset</a>
+  </div>
+</form>
+
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <span class="adm-panel-title"><i class="bi bi-calendar2-check me-1 text-primary"></i>AMC Schedules Register</span>
+    <span class="adm-pill">{{ amc_schedules|length }} contracts</span>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Contract Title</th>
+          <th>Customer &amp; Project</th>
+          <th>Frequency</th>
+          <th>Next Service Date</th>
+          <th>Last Visit</th>
+          <th class="text-end">Contract Value</th>
+          <th>Status</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in amc_schedules %}
+        <tr>
+          <td class="fw-semibold small">{{ a.title }}</td>
+          <td>
+            <div class="fw-semibold small">{{ a.customer.customer_name if a.customer else '-' }}</div>
+            {% if a.project %}<div class="text-muted" style="font-size:0.71rem;">{{ a.project.project_number }}</div>{% endif %}
+          </td>
+          <td><span class="adm-pill">{{ a.frequency|upper }}</span></td>
+          <td class="sup-mono small {{ 'text-danger fw-semibold' if a.next_service_date < today_dt else ('text-warning fw-semibold' if a.next_service_date <= soon_dt else '') }}">
+            {{ a.next_service_date.isoformat() }}
+          </td>
+          <td class="sup-mono small text-muted">{{ a.last_service_date.isoformat() if a.last_service_date else '-' }}</td>
+          <td class="text-end sup-mono fw-semibold">INR {{ a.contract_value_inr|inr }}</td>
+          <td><span class="adm-pill text-success">{{ a.status|upper }}</span></td>
+          <td class="text-end">
+            {% if can_manage %}
+            <form method="post" class="d-inline m-0">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="complete_amc" />
+              <input type="hidden" name="schedule_id" value="{{ a.id }}" />
+              <button class="adm-btn adm-btn-ghost btn-sm text-success">Complete Visit</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-4 small">No AMC schedules configured yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_manage %}
+<div id="createAmcDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Create AMC Schedule</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="createAmcDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="create_amc" />
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Customer *</label>
+      <select name="customer_id" class="form-select form-select-sm" required>
+        <option value="">— Select Customer —</option>
+        {% for c in customers %}<option value="{{ c.id }}">{{ c.customer_name }} ({{ c.phone }})</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Linked Project (Optional)</label>
+      <select name="project_id" class="form-select form-select-sm">
+        <option value="">— Optional —</option>
+        {% for p in projects %}<option value="{{ p.id }}">{{ p.project_number }} &mdash; {{ p.project_name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Contract Title *</label><input type="text" name="title" class="form-control form-control-sm" required placeholder="e.g. Quarterly Plant Cleaning & Thermography" /></div>
+    <div class="row g-2 mb-3">
+      <div class="col-4">
+        <label class="form-label fw-semibold mb-1">Frequency</label>
+        <select name="frequency" class="form-select form-select-sm">{% for v, l in amc_frequencies %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+      </div>
+      <div class="col-4"><label class="form-label fw-semibold mb-1">First Visit Due</label><input type="date" name="next_service_date" value="{{ today_iso }}" class="form-control form-control-sm" required /></div>
+      <div class="col-4"><label class="form-label fw-semibold mb-1">Contract Value (INR)</label><input type="number" step="0.01" min="0" name="contract_value_inr" value="12000" class="form-control form-control-sm sup-mono" /></div>
+    </div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Scope Notes</label><textarea name="notes" rows="3" class="form-control form-control-sm"></textarea></div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="createAmcDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Create AMC</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

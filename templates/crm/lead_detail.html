@@ -1,92 +1,285 @@
-{% extends "layouts/workspace_shell.html" %}
-{% block topbar_actions %}
-  <a href="/surveys?lead_id={{ lead.id }}" class="btn btn-outline-secondary btn-sm">+ Schedule Survey</a>
-  <a href="/calculator?lead_id={{ lead.id }}" class="btn btn-outline-secondary btn-sm">Calculator</a>
-  <a href="/quotations/new?lead_id={{ lead.id }}" class="btn btn-primary btn-sm">+ Draft Quotation</a>
-  {% if converted_customer %}
-    <a href="/customers/{{ converted_customer.id }}" class="btn btn-success btn-sm">Customer {{ converted_customer.customer_code }}</a>
-  {% elif editable %}
-    <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="convert_to_customer" /><button type="submit" class="btn btn-outline-success btn-sm">Convert to Customer</button></form>
-  {% endif %}
+{% extends "layouts/crm_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">{{ lead.customer_type|replace('_',' ')|title }} &bull; {{ lead.requirement_type|title }} Solar &bull; Created {{ lead.created_at|app_dt }}</p>
 {% endblock %}
+{% block page_actions %}
+<a href="/leads" class="adm-btn"><i class="bi bi-arrow-left"></i>Leads</a>
+<a href="/surveys?lead_id={{ lead.id }}" class="adm-btn"><i class="bi bi-geo-alt"></i>Schedule Survey</a>
+<a href="/calculator?lead_id={{ lead.id }}" class="adm-btn"><i class="bi bi-calculator"></i>Calculator</a>
+<a href="/quotations/new?lead_id={{ lead.id }}" class="adm-btn adm-btn-primary"><i class="bi bi-file-earmark-plus"></i>Draft Quotation</a>
+{% if converted_customer %}
+<a href="/customers/{{ converted_customer.id }}" class="adm-btn"><i class="bi bi-person-check text-success"></i>{{ converted_customer.customer_code }}</a>
+{% elif editable %}
+<form method="post" class="d-inline">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+  <input type="hidden" name="action" value="convert_to_customer" />
+  <button type="submit" class="adm-btn"><i class="bi bi-person-plus text-success"></i>Convert to Customer</button>
+</form>
+{% endif %}
+{% endblock %}
+
 {% block content %}
-<div class="row g-3">
-  <div class="col-lg-7">
-    <div class="card shadow-sm"><div class="card-header bg-white d-flex justify-content-between"><span class="fw-semibold">Lead Details</span><span class="badge text-bg-light border">{{ lead.status }}</span></div><div class="card-body">
-      <form method="post">
-        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
-        <input type="hidden" name="action" value="update_lead" />
-        <div class="row g-2">
-          <div class="col-md-6"><label class="form-label small">Name</label><input type="text" name="customer_name" value="{{ lead.customer_name }}" class="form-control form-control-sm" required /></div>
-          <div class="col-md-6"><label class="form-label small">Phone</label><input type="text" name="phone" value="{{ lead.phone }}" class="form-control form-control-sm" required /></div>
-          <div class="col-md-6"><label class="form-label small">Email</label><input type="email" name="email" value="{{ lead.email or '' }}" class="form-control form-control-sm" /></div>
-          <div class="col-md-6"><label class="form-label small">Status</label><select name="status" class="form-select form-select-sm">{% for v, l in statuses %}<option value="{{ v }}" {% if lead.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-          <div class="col-md-4"><label class="form-label small">Customer Type</label><select name="customer_type" class="form-select form-select-sm">{% for v, l in customer_types %}<option value="{{ v }}" {% if lead.customer_type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-          <div class="col-md-4"><label class="form-label small">Segment</label><select name="requirement_type" class="form-select form-select-sm">{% for v, l in requirement_types %}<option value="{{ v }}" {% if lead.requirement_type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-          <div class="col-md-4"><label class="form-label small">Lead Source</label><select name="lead_source" class="form-select form-select-sm">{% for v, l in lead_sources %}<option value="{{ v }}" {% if lead.lead_source == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-          <div class="col-md-4"><label class="form-label small">Campaign</label><select name="campaign_id" class="form-select form-select-sm"><option value="">— None —</option>{% for c in campaigns %}<option value="{{ c.id }}" {% if lead.campaign_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
-          <div class="col-md-4"><label class="form-label small">Monthly Bill (₹)</label><input type="number" step="0.01" name="monthly_bill_inr" value="{{ lead.monthly_bill_inr or '' }}" class="form-control form-control-sm" /></div>
-          <div class="col-md-4"><label class="form-label small">Consumption (kWh)</label><input type="number" step="0.01" name="monthly_consumption_kwh" value="{{ lead.monthly_consumption_kwh or '' }}" class="form-control form-control-sm" /></div>
-          <div class="col-md-4"><label class="form-label small">Expected Capacity (kW)</label><input type="number" step="0.5" name="expected_capacity_kw" value="{{ lead.expected_capacity_kw or '' }}" class="form-control form-control-sm" /></div>
-          <div class="col-md-6"><label class="form-label small">Commercial Business</label><input type="text" name="commercial_business_name" value="{{ lead.commercial_business_name }}" class="form-control form-control-sm" /></div>
-          <div class="col-md-3"><label class="form-label small">GST Number</label><input type="text" name="gst_number" value="{{ lead.gst_number }}" maxlength="20" class="form-control form-control-sm" /></div>
-          <div class="col-md-3"><label class="form-label small">Roof Ownership</label><select name="roof_ownership" class="form-select form-select-sm"><option value="">— Select —</option>{% for v, l in roof_ownerships %}<option value="{{ v }}" {% if lead.roof_ownership == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-          <div class="col-md-4"><label class="form-label small">City</label><input type="text" name="city" value="{{ lead.city }}" class="form-control form-control-sm" /></div>
-          <div class="col-md-4"><label class="form-label small">State</label><input type="text" name="state" value="{{ lead.state }}" class="form-control form-control-sm" /></div>
-          {% if can_assign %}
-          <div class="col-md-4"><label class="form-label small">Assigned To</label><select name="assigned_to_id" class="form-select form-select-sm"><option value="">— Unassigned —</option>{% for u in company_users %}<option value="{{ u.id }}" {% if lead.assigned_to_id == u.id %}selected{% endif %}>{{ u.email }}</option>{% endfor %}</select></div>
-          {% endif %}
-          <div class="col-12"><label class="form-label small">Address</label><input type="text" name="address" value="{{ lead.address }}" class="form-control form-control-sm" /></div>
-          <div class="col-12"><label class="form-label small">Notes</label><textarea name="notes" rows="2" class="form-control form-control-sm">{{ lead.notes }}</textarea></div>
-        </div>
-        {% if editable %}<button type="submit" class="btn btn-primary btn-sm mt-3">Update Lead</button>{% endif %}
-      </form>
-    </div></div>
+<!-- 4-Column Summary Strip -->
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Pipeline Stage</div>
+    <div class="adm-metric-value" style="font-size:1.1rem;">
+      <span class="adm-pill {% if lead.status == 'won' %}adm-pill-success{% elif lead.status == 'lost' %}adm-pill-danger{% elif lead.status in ('qualified','survey_scheduled','survey_completed','quoted') %}crm-pill-blue{% else %}adm-pill-warn{% endif %}">
+        <span class="adm-dot"></span>{{ lead.status|replace('_',' ')|title }}
+      </span>
+    </div>
+    <div class="adm-metric-meta">{{ lead.lead_source|replace('_',' ')|title }}</div>
   </div>
-  <div class="col-lg-5">
-    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Activity Timeline</div><div class="card-body">
-      {% if editable %}
-      <form method="post" class="mb-3">
-        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
-        <input type="hidden" name="action" value="add_note" />
-        <textarea name="note" rows="2" class="form-control form-control-sm mb-2" placeholder="Log call or follow-up..."></textarea>
-        <button type="submit" class="btn btn-outline-secondary btn-sm">Add Note</button>
-      </form>
-      {% endif %}
-      {% for act in lead.activities[:20] %}
-        <div class="border-start border-3 border-success ps-2 mb-2 small">
-          <strong>{{ act.activity_type }}</strong> — {{ act.summary }}
-          <div class="text-muted">{{ act.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Monthly Utility Load</div>
+    <div class="adm-metric-value font-mono">{{ lead.monthly_bill_inr|inr if lead.monthly_bill_inr else '-' }}</div>
+    <div class="adm-metric-meta">{{ lead.monthly_consumption_kwh or '-' }} kWh/mo</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Expected System Size</div>
+    <div class="adm-metric-value font-mono">{{ lead.expected_capacity_kw or '-' }} {% if lead.expected_capacity_kw %}kW{% endif %}</div>
+    <div class="adm-metric-meta">{{ quotations|length }} quote(s) &bull; {{ surveys|length }} survey(s)</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Assigned Owner</div>
+    <div class="adm-metric-value text-truncate" style="font-size:0.95rem;">{{ lead.assigned_to.email if lead.assigned_to else 'Unassigned' }}</div>
+    <div class="adm-metric-meta">{% if lead.next_follow_up_at %}Next follow-up: {{ lead.next_follow_up_at|app_dt }}{% else %}No follow-up scheduled{% endif %}</div>
+  </div>
+</div>
+
+<div class="row g-4 align-items-start">
+  <!-- Left Column: Structured Edit Lead Form -->
+  <div class="col-lg-7">
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+      <input type="hidden" name="action" value="update_lead" />
+
+      <section class="adm-section">
+        <div class="adm-section-head">
+          <div>
+            <h2 class="adm-section-title">Lead Profile &amp; Technical Requirements</h2>
+            <p class="adm-section-desc">Update qualification status, consumption data, commercial entity, and ownership.</p>
+          </div>
+          <span class="crm-segment-pill is-{{ lead.requirement_type }}">{{ lead.requirement_type }}</span>
         </div>
-      {% endfor %}
-    </div></div>
-    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Linked Quotations ({{ quotations|length }})</div><div class="card-body small">
-      {% for q in quotations %}
-        <div><a href="/quotations/{{ q.id }}">{{ q.quotation_number }} R{{ q.revision_number }}</a> — ₹{{ q.net_customer_payable_inr }} ({{ q.status }})</div>
-      {% else %}
-        <span class="text-muted">No quotations yet.</span>
-      {% endfor %}
-    </div></div>
-    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Site Surveys ({{ surveys|length }})</div><div class="card-body small">
-      {% for s in surveys %}
-        <div class="d-flex justify-content-between align-items-center mb-1">
-          <span>{{ s.roof_type }} | {{ s.recommended_capacity_kw or '-' }} kW ({{ s.status }})</span>
-          <a href="/quotations/new?survey_id={{ s.id }}" class="btn btn-outline-primary btn-sm py-0">Quote</a>
+
+        <div class="crm-form-grid">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="crm-field-label">Customer Name <span class="crm-req">*</span></label>
+              <input type="text" name="customer_name" value="{{ lead.customer_name }}" class="adm-input" required {{ 'disabled' if not editable else '' }} />
+            </div>
+            <div class="col-md-6">
+              <label class="crm-field-label">Phone Number <span class="crm-req">*</span></label>
+              <input type="text" name="phone" value="{{ lead.phone }}" class="adm-input font-mono" required {{ 'disabled' if not editable else '' }} />
+            </div>
+            <div class="col-md-6">
+              <label class="crm-field-label">Email Address</label>
+              <input type="email" name="email" value="{{ lead.email or '' }}" class="adm-input" {{ 'disabled' if not editable else '' }} />
+            </div>
+            <div class="col-md-6">
+              <label class="crm-field-label">Pipeline Status</label>
+              <select name="status" class="adm-select" {{ 'disabled' if not editable else '' }}>
+                {% for v, l in statuses %}<option value="{{ v }}" {% if lead.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">Customer Type</label>
+              <select name="customer_type" class="adm-select" {{ 'disabled' if not editable else '' }}>
+                {% for v, l in customer_types %}<option value="{{ v }}" {% if lead.customer_type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">Segment</label>
+              <select name="requirement_type" class="adm-select" {{ 'disabled' if not editable else '' }}>
+                {% for v, l in requirement_types %}<option value="{{ v }}" {% if lead.requirement_type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">Lead Source</label>
+              <select name="lead_source" class="adm-select" {{ 'disabled' if not editable else '' }}>
+                {% for v, l in lead_sources %}<option value="{{ v }}" {% if lead.lead_source == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">Campaign</label>
+              <select name="campaign_id" class="adm-select" {{ 'disabled' if not editable else '' }}>
+                <option value="">-- None --</option>
+                {% for c in campaigns %}<option value="{{ c.id }}" {% if lead.campaign_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">Monthly Bill (INR)</label>
+              <input type="number" step="0.01" name="monthly_bill_inr" value="{{ lead.monthly_bill_inr or '' }}" class="adm-input font-mono" {{ 'disabled' if not editable else '' }} />
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">Consumption (kWh)</label>
+              <input type="number" step="0.01" name="monthly_consumption_kwh" value="{{ lead.monthly_consumption_kwh or '' }}" class="adm-input font-mono" {{ 'disabled' if not editable else '' }} />
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">Expected Capacity (kW)</label>
+              <input type="number" step="0.5" name="expected_capacity_kw" value="{{ lead.expected_capacity_kw or '' }}" class="adm-input font-mono" {{ 'disabled' if not editable else '' }} />
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">Roof Ownership</label>
+              <select name="roof_ownership" class="adm-select" {{ 'disabled' if not editable else '' }}>
+                <option value="">-- Select --</option>
+                {% for v, l in roof_ownerships %}<option value="{{ v }}" {% if lead.roof_ownership == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">GST Number</label>
+              <input type="text" name="gst_number" value="{{ lead.gst_number }}" maxlength="20" class="adm-input font-mono text-uppercase" {{ 'disabled' if not editable else '' }} />
+            </div>
+            <div class="col-md-6">
+              <label class="crm-field-label">Commercial Business</label>
+              <input type="text" name="commercial_business_name" value="{{ lead.commercial_business_name }}" class="adm-input" {{ 'disabled' if not editable else '' }} />
+            </div>
+            {% if can_assign %}
+            <div class="col-md-6">
+              <label class="crm-field-label">Assigned Owner</label>
+              <select name="assigned_to_id" class="adm-select" {{ 'disabled' if not editable else '' }}>
+                <option value="">-- Unassigned --</option>
+                {% for u in company_users %}<option value="{{ u.id }}" {% if lead.assigned_to_id == u.id %}selected{% endif %}>{{ u.email }}</option>{% endfor %}
+              </select>
+            </div>
+            {% endif %}
+            <div class="col-md-4">
+              <label class="crm-field-label">City</label>
+              <input type="text" name="city" value="{{ lead.city }}" class="adm-input" {{ 'disabled' if not editable else '' }} />
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">State</label>
+              <input type="text" name="state" value="{{ lead.state }}" class="adm-input" {{ 'disabled' if not editable else '' }} />
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">Address</label>
+              <input type="text" name="address" value="{{ lead.address }}" class="adm-input" {{ 'disabled' if not editable else '' }} />
+            </div>
+            <div class="col-12">
+              <label class="crm-field-label">Internal Notes</label>
+              <textarea name="notes" rows="2" class="adm-textarea" {{ 'disabled' if not editable else '' }}>{{ lead.notes }}</textarea>
+            </div>
+          </div>
         </div>
-      {% else %}
-        <span class="text-muted">No site surveys yet.</span>
-      {% endfor %}
-    </div></div>
-    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Solar Assessments ({{ calculations|length }})</div><div class="card-body small">
-      {% for c in calculations %}
-        <div class="d-flex justify-content-between align-items-center mb-1">
-          <span>{{ c.title or (c.recommended_system_kw|string + ' kW') }} — ₹{{ c.net_cost_inr }}</span>
-          <a href="/quotations/new?calculation_id={{ c.id }}" class="btn btn-outline-primary btn-sm py-0">Quote</a>
+
+        {% if editable %}
+        <div class="adm-section-foot">
+          <button type="submit" class="adm-btn adm-btn-primary"><i class="bi bi-check2"></i>Update Lead</button>
         </div>
-      {% else %}
-        <span class="text-muted">No assessments yet.</span>
-      {% endfor %}
-    </div></div>
+        {% endif %}
+      </section>
+    </form>
+  </div>
+
+  <!-- Right Column: Activity Timeline + Linked Proposals/Surveys/Calculations -->
+  <div class="col-lg-5 d-flex flex-column gap-3">
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Activity Timeline</h2>
+        <span class="font-mono" style="font-size:0.72rem;color:var(--adm-text-muted);">{{ lead.activities|length }} events</span>
+      </div>
+      <div class="adm-panel-body">
+        {% if editable %}
+        <form method="post" class="mb-3">
+          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+          <input type="hidden" name="action" value="add_note" />
+          <textarea name="note" rows="2" class="adm-textarea mb-2" placeholder="Log call outcome, site note, or follow-up update..."></textarea>
+          <div class="d-flex justify-content-end">
+            <button type="submit" class="adm-btn adm-btn-sm">Add Note</button>
+          </div>
+        </form>
+        {% endif %}
+        <div class="crm-timeline">
+          {% for act in lead.activities[:20] %}
+          <div class="crm-timeline-item">
+            <div class="d-flex justify-content-between align-items-baseline gap-2">
+              <span class="fw-semibold">{{ act.activity_type|replace('_',' ')|title }}</span>
+              <span class="font-mono" style="font-size:0.68rem;color:var(--adm-text-muted);">{{ act.created_at|app_dt }}</span>
+            </div>
+            <div style="color:var(--adm-text-muted);margin-top:2px;">{{ act.summary }}</div>
+          </div>
+          {% else %}
+          <div class="small" style="color:var(--adm-text-muted);">No activity logged yet.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Linked Quotations ({{ quotations|length }})</h2>
+        <a href="/quotations/new?lead_id={{ lead.id }}" class="adm-btn adm-btn-sm">+ Quote</a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Quote #</th><th class="text-end">Cap</th><th class="text-end">Payable</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for q in quotations %}
+            <tr>
+              <td class="font-mono"><a href="/quotations/{{ q.id }}" class="crm-link">{{ q.quotation_number }} R{{ q.revision_number }}</a></td>
+              <td class="text-end font-mono">{{ q.system_capacity_kw }} kW</td>
+              <td class="text-end font-mono">{{ q.net_customer_payable_inr|inr }}</td>
+              <td><span class="adm-pill"><span class="adm-dot"></span>{{ q.status|replace('_',' ')|title }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center py-3" style="color:var(--adm-text-muted);">No quotations drafted yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Site Surveys ({{ surveys|length }})</h2>
+        <a href="/surveys?lead_id={{ lead.id }}" class="adm-btn adm-btn-sm">+ Survey</a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Roof &amp; Shading</th><th class="text-end">Rec kW</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+          <tbody>
+            {% for s in surveys %}
+            <tr>
+              <td>
+                <div style="font-size:0.78rem;font-weight:500;">{{ s.roof_type|replace('_',' ')|title }}</div>
+                <div class="crm-table-sub">{{ s.shading_assessment|title }} shading</div>
+              </td>
+              <td class="text-end font-mono">{{ s.recommended_capacity_kw or '-' }}</td>
+              <td><span class="adm-pill"><span class="adm-dot"></span>{{ s.status|title }}</span></td>
+              <td class="text-end"><a href="/quotations/new?survey_id={{ s.id }}" class="adm-btn adm-btn-sm">Quote</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center py-3" style="color:var(--adm-text-muted);">No site surveys recorded.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Solar Assessments ({{ calculations|length }})</h2>
+        <a href="/calculator?lead_id={{ lead.id }}" class="adm-btn adm-btn-sm">+ Size</a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Assessment</th><th class="text-end">Size</th><th class="text-end">Net Cost</th><th class="text-end">Action</th></tr></thead>
+          <tbody>
+            {% for c in calculations %}
+            <tr>
+              <td style="font-size:0.78rem;">{{ c.title or c.segment|title }}</td>
+              <td class="text-end font-mono">{{ c.recommended_system_kw }} kW</td>
+              <td class="text-end font-mono">{{ c.net_cost_inr|inr }}</td>
+              <td class="text-end"><a href="/quotations/new?calculation_id={{ c.id }}" class="adm-btn adm-btn-sm">Quote</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center py-3" style="color:var(--adm-text-muted);">No assessments saved.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}

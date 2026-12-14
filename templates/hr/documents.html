@@ -1,0 +1,158 @@
+{% extends "layouts/hr_shell.html" %}
+{% set active_nav = "hr_documents" %}
+{% set page_title = "KYC & Employee Documents" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Centralized employee KYC vault, employment contracts, bank proofs, safety certifications, and expiry tracking.</p>
+{% endblock %}
+
+{% block page_actions %}
+{% if can_manage and employees %}
+<button type="button" class="adm-btn adm-btn-primary btn-sm" data-adm-drawer-open="uploadHrDocDrawer">
+  <i class="bi bi-cloud-upload"></i><span>Upload Document</span>
+</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip adm-metric-strip--3">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total KYC &amp; HR Files</div>
+    <div class="adm-metric-value">{{ total_docs }}</div>
+    <div class="adm-metric-meta">Company archive</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Expiring Within 30 Days</div>
+    <div class="adm-metric-value {{ 'text-warning' if expiring_soon > 0 else '' }}">{{ expiring_soon }}</div>
+    <div class="adm-metric-meta"><a href="/hr/documents?expiry=expiring_soon" class="text-decoration-none">Review renewals</a></div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Expired Documents</div>
+    <div class="adm-metric-value {{ 'text-danger' if expired_cnt > 0 else '' }}">{{ expired_cnt }}</div>
+    <div class="adm-metric-meta"><a href="/hr/documents?expiry=expired" class="text-decoration-none">View expired</a></div>
+  </div>
+</div>
+
+<form method="get" class="adm-panel mb-3">
+  <div class="p-2 px-3 d-flex flex-wrap align-items-center gap-2">
+    <select name="employee_id" class="adm-select" style="width:200px;">
+      <option value="">All Employees</option>
+      {% for e in employees %}
+      <option value="{{ e.id }}" {% if emp_filter == (e.id|string) %}selected{% endif %}>{{ e.employee_code }} &mdash; {{ e.full_name }}</option>
+      {% endfor %}
+    </select>
+    <select name="doc_type" class="adm-select" style="width:170px;">
+      <option value="all" {% if type_filter == 'all' %}selected{% endif %}>All Document Types</option>
+      <option value="kyc_id" {% if type_filter == 'kyc_id' %}selected{% endif %}>Aadhaar / PAN KYC</option>
+      <option value="offer_letter" {% if type_filter == 'offer_letter' %}selected{% endif %}>Offer Letter</option>
+      <option value="bank_proof" {% if type_filter == 'bank_proof' %}selected{% endif %}>Bank Proof</option>
+      <option value="safety_cert" {% if type_filter == 'safety_cert' %}selected{% endif %}>Safety / Wireman Cert</option>
+      <option value="id_proof" {% if type_filter == 'id_proof' %}selected{% endif %}>ID Proof</option>
+      <option value="other" {% if type_filter == 'other' %}selected{% endif %}>Other</option>
+    </select>
+    <select name="expiry" class="adm-select" style="width:160px;">
+      <option value="all" {% if expiry_filter == 'all' %}selected{% endif %}>All Expiry States</option>
+      <option value="expiring_soon" {% if expiry_filter == 'expiring_soon' %}selected{% endif %}>Expiring Soon (30d)</option>
+      <option value="expired" {% if expiry_filter == 'expired' %}selected{% endif %}>Expired Only</option>
+    </select>
+    <button type="submit" class="adm-btn adm-btn-primary btn-sm">Filter</button>
+    <a href="/hr/documents" class="adm-btn adm-btn-ghost btn-sm">Reset</a>
+  </div>
+</form>
+
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <span class="adm-panel-title"><i class="bi bi-folder2-open me-1 text-primary"></i>Document Vault</span>
+    <span class="adm-pill">{{ documents|length }} files</span>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Employee</th>
+          <th>Document Type</th>
+          <th>Title</th>
+          <th>Uploaded</th>
+          <th>Expiry Date</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in documents %}
+        <tr>
+          <td>
+            <a href="/hr/employees/{{ d.employee_id }}" class="fw-semibold text-decoration-none" style="color:inherit;">{{ d.employee.full_name if d.employee else '-' }}</a>
+            <div class="text-muted hr-amt" style="font-size:0.7rem;">{{ d.employee.employee_code if d.employee else '' }}</div>
+          </td>
+          <td><span class="adm-pill">{{ d.doc_type|replace('_',' ')|upper }}</span></td>
+          <td class="fw-semibold small">{{ d.title }}</td>
+          <td class="hr-amt small">{{ d.created_at.strftime('%Y-%m-%d') if d.created_at else '-' }}</td>
+          <td class="hr-amt small">
+            {% if d.expires_on %}
+              {% if d.expires_on < today_dt %}
+                <span class="adm-pill text-danger">EXPIRED {{ d.expires_on.isoformat() }}</span>
+              {% elif d.expires_on <= soon_dt %}
+                <span class="adm-pill text-warning">SOON {{ d.expires_on.isoformat() }}</span>
+              {% else %}
+                {{ d.expires_on.isoformat() }}
+              {% endif %}
+            {% else %}-{% endif %}
+          </td>
+          <td class="text-end text-nowrap">
+            <a href="{{ d.file_url }}" target="_blank" class="adm-btn adm-btn-ghost btn-sm">Open</a>
+            {% if can_manage %}
+            <form method="post" class="d-inline m-0" onsubmit="return confirm('Delete document {{ d.title }}?');">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="delete_document" />
+              <input type="hidden" name="document_id" value="{{ d.id }}" />
+              <button class="adm-btn adm-btn-ghost btn-sm text-danger">Delete</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center text-muted py-4 small">No employee documents found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_manage and employees %}
+<div id="uploadHrDocDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Upload Employee Document</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="uploadHrDocDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" enctype="multipart/form-data" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="upload_document" />
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Employee *</label>
+      <select name="employee_id" class="form-select form-select-sm" required>
+        {% for e in employees %}<option value="{{ e.id }}">{{ e.employee_code }} &mdash; {{ e.full_name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Document Type *</label>
+      <select name="doc_type" class="form-select form-select-sm">
+        <option value="kyc_id">Aadhaar / PAN KYC</option>
+        <option value="offer_letter">Offer Letter / Contract</option>
+        <option value="bank_proof">Bank Account Proof</option>
+        <option value="safety_cert">Safety / Electrical Certification</option>
+        <option value="id_proof">Passport / Driving License</option>
+        <option value="other">Other</option>
+      </select>
+    </div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Document Title *</label><input type="text" name="title" class="form-control form-control-sm" required placeholder="e.g. PAN Card Copy" /></div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Expiry Date (Optional)</label><input type="date" name="expires_on" class="form-control form-control-sm" /></div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Upload File</label><input type="file" name="doc_file" class="form-control form-control-sm" /></div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Or Document URL</label><input type="url" name="file_url" class="form-control form-control-sm" placeholder="https://..." /></div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="uploadHrDocDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Save Document</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

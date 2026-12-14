@@ -1,0 +1,269 @@
+{% extends "layouts/fin_shell.html" %}
+{% set active_nav = "finance_overview" %}
+{% set page_title = "Finance Command" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Live cash &amp; bank liquidity, receivables aging, vendor payables, and profit summary across company operations.</p>
+{% endblock %}
+
+{% block page_actions %}
+<a href="/finance/invoices" class="adm-btn adm-btn-primary btn-sm"><i class="bi bi-plus-lg"></i><span>New Invoice</span></a>
+<a href="/finance/collections" class="adm-btn adm-btn-ghost btn-sm"><i class="bi bi-wallet2"></i><span>Record Receipt</span></a>
+<a href="/finance/expenses" class="adm-btn adm-btn-ghost btn-sm"><i class="bi bi-credit-card-2-back"></i><span>Record Expense</span></a>
+{% endblock %}
+
+{% block content %}
+<!-- Top Executive KPI Strip -->
+<div class="adm-metric-strip adm-metric-strip--5">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Cash &amp; Bank Liquidity</div>
+    <div class="adm-metric-value fin-amt">INR {{ statements.cash_bank_total_inr|inr }}</div>
+    <div class="adm-metric-meta">{{ bank_accounts|length }} active accounts</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Open Receivables (AR)</div>
+    <div class="adm-metric-value fin-amt text-primary">INR {{ ar_total|inr }}</div>
+    <div class="adm-metric-meta">{{ overdue_invoices|length }} overdue invoices</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Open Vendor Payables (AP)</div>
+    <div class="adm-metric-value fin-amt text-warning">INR {{ ap_total|inr }}</div>
+    <div class="adm-metric-meta">{{ open_bills|length }} unpaid supplier bills</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Net Profit (GL)</div>
+    <div class="adm-metric-value fin-amt {{ 'text-success' if statements.net_profit_inr >= 0 else 'text-danger' }}">INR {{ statements.net_profit_inr|inr }}</div>
+    <div class="adm-metric-meta">Income INR {{ statements.total_income_inr|inr }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Unmatched Bank Lines</div>
+    <div class="adm-metric-value">{{ unmatched_stmt_count }}</div>
+    <div class="adm-metric-meta"><a href="/finance/banking?recon_status=unmatched" class="text-decoration-none">Reconcile bank feed</a></div>
+  </div>
+</div>
+
+<!-- Quick Workflow Portals -->
+<div class="row g-2 mb-3">
+  <div class="col-md-3 col-6">
+    <a href="/finance/collections" class="fin-jump-card">
+      <span class="fin-jump-icon"><i class="bi bi-wallet2"></i></span>
+      <div>
+        <div class="fw-semibold small">Collections &amp; AR Aging</div>
+        <div class="text-muted" style="font-size:0.72rem;">Collected INR {{ collected_total|inr }}</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-3 col-6">
+    <a href="/finance/expenses" class="fin-jump-card">
+      <span class="fin-jump-icon"><i class="bi bi-cash-coin"></i></span>
+      <div>
+        <div class="fw-semibold small">Expenses &amp; TDS</div>
+        <div class="text-muted" style="font-size:0.72rem;">GL Expense INR {{ statements.total_expenses_inr|inr }}</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-3 col-6">
+    <a href="/finance/statements" class="fin-jump-card">
+      <span class="fin-jump-icon"><i class="bi bi-file-earmark-bar-graph"></i></span>
+      <div>
+        <div class="fw-semibold small">P&amp;L &amp; Balance Sheet</div>
+        <div class="text-muted" style="font-size:0.72rem;">Assets INR {{ statements.total_assets_inr|inr }}</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-3 col-6">
+    <a href="/finance/tax" class="fin-jump-card">
+      <span class="fin-jump-icon"><i class="bi bi-file-earmark-spreadsheet"></i></span>
+      <div>
+        <div class="fw-semibold small">GSTR-1, TDS &amp; Tally</div>
+        <div class="text-muted" style="font-size:0.72rem;">Statutory tax exports</div>
+      </div>
+    </a>
+  </div>
+</div>
+
+<!-- Accounts Receivable Aging Bar -->
+<div class="adm-panel mb-3">
+  <div class="adm-panel-head">
+    <span class="adm-panel-title"><i class="bi bi-clock-history me-1 text-primary"></i>Accounts Receivable Aging Breakdown</span>
+    <a href="/finance/collections" class="adm-btn adm-btn-ghost btn-sm">Open Collections &amp; Receipts</a>
+  </div>
+  <div class="p-3">
+    <div class="fin-aging-grid">
+      {% set aging_palette = [('current', '#10b981'), ('d1_30', '#0ea5e9'), ('d31_60', '#f59e0b'), ('d60_plus', '#ef4444')] %}
+      {% for bkey, bcol in aging_palette %}
+      {% set b = aging.buckets[bkey] %}
+      {% set pct = ((b.amount / ar_total) * 100)|round(1) if ar_total > 0 else 0 %}
+      <a href="/finance/collections?bucket={{ bkey }}" class="fin-aging-card">
+        <div class="d-flex justify-content-between align-items-center">
+          <span class="small fw-semibold">{{ b.label }}</span>
+          <span class="adm-pill">{{ b.count }} docs</span>
+        </div>
+        <div class="fs-6 fw-bold fin-amt mt-1">INR {{ b.amount|inr }}</div>
+        <div class="fin-aging-bar"><span style="width:{{ pct }}%; background:{{ bcol }};"></span></div>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<!-- Dual Watchlists: Overdue Invoices & Pending Vendor Bills -->
+<div class="row g-3 mb-3">
+  <div class="col-lg-6">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-exclamation-diamond me-1 text-danger"></i>Overdue Customer Invoices</span>
+        <a href="/finance/collections?bucket=d1_30" class="small text-decoration-none">View all</a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Invoice #</th>
+              <th>Customer</th>
+              <th class="text-end">Overdue</th>
+              <th class="text-end">Balance Due</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in overdue_invoices %}
+            <tr>
+              <td><a href="/invoices/{{ row.invoice.id }}" class="fin-amt fw-semibold text-decoration-none">{{ row.invoice.invoice_number }}</a></td>
+              <td>{{ row.invoice.customer.customer_name if row.invoice.customer else (row.invoice.client_snapshot.get('name') if row.invoice.client_snapshot else '-') }}</td>
+              <td class="text-end"><span class="adm-pill text-danger">{{ row.days_overdue }}d</span></td>
+              <td class="text-end fin-amt fw-semibold">INR {{ row.invoice.balance_due_inr|inr }}</td>
+              <td class="text-end"><a href="/invoices/{{ row.invoice.id }}" class="adm-btn adm-btn-ghost btn-sm">Collect</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-4 small">No overdue customer invoices.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-file-text me-1 text-warning"></i>Unpaid Supplier Bills (AP)</span>
+        <a href="/procurement/bills" class="small text-decoration-none">Open Bills</a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Bill #</th>
+              <th>Supplier</th>
+              <th>Due Date</th>
+              <th class="text-end">Balance Due</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for b in open_bills %}
+            <tr>
+              <td class="fin-amt fw-semibold">{{ b.bill_number }}</td>
+              <td>{{ b.supplier.name if b.supplier else '-' }}</td>
+              <td class="fin-amt small">{{ b.due_date.isoformat() if b.due_date else b.bill_date.isoformat() }}</td>
+              <td class="text-end fin-amt fw-semibold">INR {{ b.balance_due_inr|inr }}</td>
+              <td><span class="adm-pill">{{ b.status|replace('_',' ')|upper }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-4 small">All supplier bills settled.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Bank Accounts + Recent Receipts + Recent GL Journals -->
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-bank me-1"></i>Bank &amp; Cash Balances</span>
+        <a href="/finance/banking" class="small text-decoration-none">Manage</a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Account</th><th>Kind</th><th class="text-end">Balance</th></tr></thead>
+          <tbody>
+            {% for b in bank_accounts %}
+            <tr>
+              <td>
+                <div class="fw-semibold small">{{ b.account_name }}</div>
+                <div class="text-muted fin-amt" style="font-size:0.7rem;">{{ b.bank_name or '-' }} {{ b.account_number_masked }}</div>
+              </td>
+              <td><span class="adm-pill">{{ b.account_kind|upper }}</span></td>
+              <td class="text-end fin-amt fw-semibold">INR {{ b.current_balance_inr|inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="text-center text-muted py-4 small">No bank or cash accounts configured.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-receipt me-1 text-success"></i>Recent Payment Receipts</span>
+        <a href="/finance/collections" class="small text-decoration-none">All receipts</a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Receipt #</th><th>Date</th><th class="text-end">Amount</th></tr></thead>
+          <tbody>
+            {% for r in recent_receipts %}
+            <tr>
+              <td>
+                <div class="fin-amt fw-semibold">{{ r.receipt_number }}</div>
+                <div class="text-muted" style="font-size:0.7rem;">{{ r.invoice.invoice_number if r.invoice else '' }} &bull; {{ r.payment_mode|upper }}</div>
+              </td>
+              <td class="fin-amt small">{{ r.payment_date.isoformat() }}</td>
+              <td class="text-end fin-amt fw-semibold text-success">INR {{ r.amount_inr|inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="text-center text-muted py-4 small">No receipts recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-journal-check me-1"></i>Latest GL Postings</span>
+        <a href="/finance/accounting" class="small text-decoration-none">Journals</a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Entry #</th><th>Narration</th><th class="text-end">Amount</th></tr></thead>
+          <tbody>
+            {% for j in recent_journals %}
+            <tr>
+              <td>
+                <div class="fin-amt fw-semibold">{{ j.entry_number }}</div>
+                <div class="text-muted fin-amt" style="font-size:0.7rem;">{{ j.entry_date.isoformat() }}</div>
+              </td>
+              <td class="small">{{ (j.narration or '-')[:44] }}</td>
+              <td class="text-end fin-amt">INR {{ j.total_debit_inr|inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="text-center text-muted py-4 small">No GL journals posted yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

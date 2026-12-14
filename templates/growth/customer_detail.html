@@ -1,36 +1,186 @@
-{% extends "layouts/workspace_shell.html" %}
+{% extends "layouts/crm_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">{{ customer.customer_code }} &bull; {{ customer.segment|title }} &bull; {{ customer.customer_type|replace('_',' ')|title }}</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/customers" class="adm-btn"><i class="bi bi-arrow-left"></i>Customers</a>
+<a href="/quotations/new" class="adm-btn adm-btn-primary"><i class="bi bi-file-earmark-plus"></i>New Quotation</a>
+{% endblock %}
+
 {% block content %}
-<div class="row g-3">
-  <div class="col-lg-7">
-    <div class="card shadow-sm"><div class="card-header bg-white d-flex justify-content-between"><span class="fw-semibold">{{ customer.customer_code }} — {{ customer.customer_name }}</span><span class="badge text-bg-light border">{{ customer.segment|title }}</span></div><div class="card-body">
-      <form method="post" class="row g-2">
-        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
-        <div class="col-md-6"><label class="form-label small">Name</label><input type="text" name="customer_name" value="{{ customer.customer_name }}" class="form-control form-control-sm" required /></div>
-        <div class="col-md-6"><label class="form-label small">Phone</label><input type="text" name="phone" value="{{ customer.phone }}" class="form-control form-control-sm" required /></div>
-        <div class="col-md-6"><label class="form-label small">Email</label><input type="email" name="email" value="{{ customer.email }}" class="form-control form-control-sm" /></div>
-        <div class="col-md-6"><label class="form-label small">GSTIN</label><input type="text" name="gstin" value="{{ customer.gstin }}" maxlength="15" class="form-control form-control-sm" /></div>
-        <div class="col-md-4"><label class="form-label small">Type</label><select name="customer_type" class="form-select form-select-sm">{% for v, l in customer_types %}<option value="{{ v }}" {% if customer.customer_type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-        <div class="col-md-4"><label class="form-label small">Segment</label><select name="segment" class="form-select form-select-sm">{% for v, l in segments %}<option value="{{ v }}" {% if customer.segment == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-        <div class="col-md-4"><label class="form-label small">Assigned To</label><select name="assigned_to_id" class="form-select form-select-sm"><option value="">— Unassigned —</option>{% for u in company_users %}<option value="{{ u.id }}" {% if customer.assigned_to_id == u.id %}selected{% endif %}>{{ u.email }}</option>{% endfor %}</select></div>
-        <div class="col-md-4"><label class="form-label small">City</label><input type="text" name="city" value="{{ customer.city }}" class="form-control form-control-sm" /></div>
-        <div class="col-md-4"><label class="form-label small">State</label><input type="text" name="state" value="{{ customer.state }}" class="form-control form-control-sm" /></div>
-        <div class="col-md-4 pt-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" {% if customer.is_active %}checked{% endif %} id="custAct" /><label class="form-check-label small" for="custAct">Active</label></div></div>
-        <div class="col-12"><label class="form-label small">Address</label><input type="text" name="address" value="{{ customer.address }}" class="form-control form-control-sm" /></div>
-        <div class="col-12"><label class="form-label small">Notes</label><textarea name="notes" rows="2" class="form-control form-control-sm">{{ customer.notes }}</textarea></div>
-        {% if can_manage %}<div class="col-12"><button type="submit" class="btn btn-primary btn-sm mt-2">Update Customer</button></div>{% endif %}
-      </form>
-    </div></div>
+<!-- 4-Column Customer 360 Strip -->
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Customer Code</div>
+    <div class="adm-metric-value font-mono" style="font-size:1.15rem;">{{ customer.customer_code }}</div>
+    <div class="adm-metric-meta">
+      <span class="adm-pill {% if customer.is_active %}adm-pill-success{% else %}crm-pill-slate{% endif %}">
+        <span class="adm-dot"></span>{{ 'Active' if customer.is_active else 'Inactive' }}
+      </span>
+    </div>
   </div>
-  <div class="col-lg-5">
-    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Projects ({{ projects|length }})</div><div class="card-body small">
-      {% for p in projects %}<div><a href="/projects/{{ p.id }}">{{ p.project_number }}</a> — {{ p.system_capacity_kw }} kW ({{ p.status }})</div>{% else %}<span class="text-muted">No projects.</span>{% endfor %}
-    </div></div>
-    <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Invoices ({{ invoices|length }})</div><div class="card-body small">
-      {% for i in invoices %}<div><a href="/invoices/{{ i.id }}">{{ i.invoice_number }}</a> — ₹{{ i.total_amount_inr }} (Due: ₹{{ i.balance_due_inr }}, {{ i.status }})</div>{% else %}<span class="text-muted">No invoices.</span>{% endfor %}
-    </div></div>
-    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Service Tickets ({{ tickets|length }})</div><div class="card-body small">
-      {% for t in tickets %}<div><a href="/service/tickets/{{ t.id }}">{{ t.ticket_number }}</a> — {{ t.subject }} ({{ t.status }})</div>{% else %}<span class="text-muted">No service tickets.</span>{% endfor %}
-    </div></div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Solar Projects</div>
+    <div class="adm-metric-value">{{ projects|length }}</div>
+    <div class="adm-metric-meta">Linked installation sites</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Billing Invoices</div>
+    <div class="adm-metric-value">{{ invoices|length }}</div>
+    <div class="adm-metric-meta">Issued &amp; draft invoices</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Service Tickets</div>
+    <div class="adm-metric-value">{{ tickets|length }}</div>
+    <div class="adm-metric-meta">Warranty &amp; support cases</div>
+  </div>
+</div>
+
+<div class="row g-4 align-items-start">
+  <!-- Left Column: Edit Customer Profile -->
+  <div class="col-lg-7">
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+      <section class="adm-section">
+        <div class="adm-section-head">
+          <div>
+            <h2 class="adm-section-title">Customer Account Details</h2>
+            <p class="adm-section-desc">Maintain legal GST identity, segment, ownership, and status.</p>
+          </div>
+          <span class="crm-segment-pill is-{{ customer.segment }}">{{ customer.segment }}</span>
+        </div>
+        <div class="crm-form-grid">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="crm-field-label">Customer Name <span class="crm-req">*</span></label>
+              <input type="text" name="customer_name" value="{{ customer.customer_name }}" class="adm-input" required {{ 'disabled' if not can_manage else '' }} />
+            </div>
+            <div class="col-md-6">
+              <label class="crm-field-label">Phone Number <span class="crm-req">*</span></label>
+              <input type="text" name="phone" value="{{ customer.phone }}" class="adm-input font-mono" required {{ 'disabled' if not can_manage else '' }} />
+            </div>
+            <div class="col-md-6">
+              <label class="crm-field-label">Email Address</label>
+              <input type="email" name="email" value="{{ customer.email }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} />
+            </div>
+            <div class="col-md-6">
+              <label class="crm-field-label">GSTIN</label>
+              <input type="text" name="gstin" value="{{ customer.gstin }}" maxlength="15" class="adm-input font-mono text-uppercase" {{ 'disabled' if not can_manage else '' }} />
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">Customer Type</label>
+              <select name="customer_type" class="adm-select" {{ 'disabled' if not can_manage else '' }}>
+                {% for v, l in customer_types %}<option value="{{ v }}" {% if customer.customer_type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">Segment</label>
+              <select name="segment" class="adm-select" {{ 'disabled' if not can_manage else '' }}>
+                {% for v, l in segments %}<option value="{{ v }}" {% if customer.segment == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">Assigned Owner</label>
+              <select name="assigned_to_id" class="adm-select" {{ 'disabled' if not can_manage else '' }}>
+                <option value="">-- Unassigned --</option>
+                {% for u in company_users %}<option value="{{ u.id }}" {% if customer.assigned_to_id == u.id %}selected{% endif %}>{{ u.email }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">City</label>
+              <input type="text" name="city" value="{{ customer.city }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} />
+            </div>
+            <div class="col-md-4">
+              <label class="crm-field-label">State</label>
+              <input type="text" name="state" value="{{ customer.state }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} />
+            </div>
+            <div class="col-md-4 pt-4">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="is_active" {% if customer.is_active %}checked{% endif %} id="custAct" {{ 'disabled' if not can_manage else '' }} />
+                <label class="form-check-label small fw-medium" for="custAct">Account Active</label>
+              </div>
+            </div>
+            <div class="col-12">
+              <label class="crm-field-label">Billing / Site Address</label>
+              <input type="text" name="address" value="{{ customer.address }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} />
+            </div>
+            <div class="col-12">
+              <label class="crm-field-label">Notes</label>
+              <textarea name="notes" rows="2" class="adm-textarea" {{ 'disabled' if not can_manage else '' }}>{{ customer.notes }}</textarea>
+            </div>
+          </div>
+        </div>
+        {% if can_manage %}
+        <div class="adm-section-foot">
+          <button type="submit" class="adm-btn adm-btn-primary"><i class="bi bi-check2"></i>Update Customer</button>
+        </div>
+        {% endif %}
+      </section>
+    </form>
+  </div>
+
+  <!-- Right Column: Projects, Invoices, Service Tickets Tables -->
+  <div class="col-lg-5 d-flex flex-column gap-3">
+    <div class="adm-panel">
+      <div class="adm-panel-head"><h2 class="adm-panel-title">Projects ({{ projects|length }})</h2></div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Project #</th><th class="text-end">Capacity</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for p in projects %}
+            <tr>
+              <td class="font-mono"><a href="/projects/{{ p.id }}" class="crm-link">{{ p.project_number }}</a></td>
+              <td class="text-end font-mono">{{ p.system_capacity_kw }} kW</td>
+              <td><span class="adm-pill"><span class="adm-dot"></span>{{ p.status|replace('_',' ')|title }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="text-center py-3" style="color:var(--adm-text-muted);">No projects linked.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="adm-panel">
+      <div class="adm-panel-head"><h2 class="adm-panel-title">Invoices ({{ invoices|length }})</h2></div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Invoice #</th><th class="text-end">Total</th><th class="text-end">Due</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for i in invoices %}
+            <tr>
+              <td class="font-mono"><a href="/invoices/{{ i.id }}" class="crm-link">{{ i.invoice_number }}</a></td>
+              <td class="text-end font-mono">{{ i.total_amount_inr|inr }}</td>
+              <td class="text-end font-mono">{{ i.balance_due_inr|inr }}</td>
+              <td><span class="adm-pill"><span class="adm-dot"></span>{{ i.status|title }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center py-3" style="color:var(--adm-text-muted);">No invoices raised yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="adm-panel">
+      <div class="adm-panel-head"><h2 class="adm-panel-title">Service Tickets ({{ tickets|length }})</h2></div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Ticket #</th><th>Subject</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for t in tickets %}
+            <tr>
+              <td class="font-mono"><a href="/service/tickets/{{ t.id }}" class="crm-link">{{ t.ticket_number }}</a></td>
+              <td style="font-size:0.79rem;">{{ t.subject }}</td>
+              <td><span class="adm-pill"><span class="adm-dot"></span>{{ t.status|replace('_',' ')|title }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="text-center py-3" style="color:var(--adm-text-muted);">No service tickets opened.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}

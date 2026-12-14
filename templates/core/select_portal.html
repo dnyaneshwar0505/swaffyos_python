@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Select Portal &mdash; {{ brand_name }}{% endblock %}
+{% block head_extra %}
+<link rel="manifest" href="{{ url_for('static', filename='brand/site.webmanifest') }}" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet"
+  href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/select_portal.css') }}?v={{ asset_v|default('1') }}" />
+{% endblock %}
+
+{% block body %}
+{% set display_brand = brand_name if workspace_ctx else platform_brand_name %}
+{% set display_sub = brand_subtitle if workspace_ctx else platform_subtitle %}
+{% set display_logo = brand_logo_url if (workspace_ctx and brand_logo_url) else url_for('static', filename='brand/android-chrome-192x192.png') %}
+{% set user_disp = current_user.profile.display_name if current_user and current_user.profile else current_user.email %}
+
+<div class="sp-canvas" style="--brand-accent: {{ brand_primary_color|default('#fc012e') }};">
+  <!-- Executive Top Bar -->
+  <header class="sp-topbar">
+    <a href="/select-portal" class="sp-brand">
+      <span class="sp-brand-mark">
+        <img src="{{ display_logo }}" alt="{{ display_brand }}" />
+      </span>
+      <div class="min-w-0">
+        <div class="sp-brand-name text-truncate">{{ display_brand }}</div>
+        <div class="sp-brand-sub">{{ display_sub }}</div>
+      </div>
+    </a>
+
+    <div class="sp-topbar-right">
+      <div class="sp-user-pill">
+        <span class="sp-avatar">{{ (user_disp[:2] if user_disp else 'OP')|upper }}</span>
+        <div class="lh-sm d-none d-sm-block">
+          <div class="fw-bold" style="font-size: 0.77rem;">{{ user_disp }}</div>
+          <div style="font-size: 0.65rem; color: var(--sp-muted);">{{ workspace_role_label }} &bull; {{ display_brand }}</div>
+        </div>
+
+        {% if available_memberships|length > 1 %}
+        <form method="post" action="/workspace/switch" class="d-inline ms-1">
+          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+          <input type="hidden" name="next" value="/select-portal" />
+          <select name="company_id" class="form-select form-select-sm py-0" style="font-size: 0.72rem; max-width: 140px;" onchange="this.form.submit()" title="Switch Company">
+            {% for m in available_memberships %}
+            <option value="{{ m.company_id }}" {% if workspace_ctx and (m.company_id|string)==workspace_ctx.company_id %}selected{% endif %}>
+              {{ m.company.name }}
+            </option>
+            {% endfor %}
+          </select>
+        </form>
+        {% endif %}
+
+        <form method="post" action="/logout" class="d-inline m-0">
+          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+          <button type="submit" class="btn btn-sm btn-link p-1" style="color: var(--sp-muted);" title="Sign out">
+            <i class="bi bi-box-arrow-right"></i>
+          </button>
+        </form>
+      </div>
+
+      <div class="sp-theme-capsule" role="group" aria-label="Theme toggle">
+        <button type="button" id="themeLightBtn" class="sp-theme-btn" title="Light Studio"><i class="bi bi-sun-fill"></i></button>
+        <button type="button" id="themeDarkBtn" class="sp-theme-btn" title="Dark Datacenter"><i class="bi bi-moon-stars-fill"></i></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Stage -->
+  <main class="sp-stage">
+    <!-- Left Column: Hero Title & Live Constellation Inspector -->
+    <aside class="sp-left-col">
+      <div>
+        <div class="sp-eyebrow">
+          <span class="sp-pulse-dot"></span>
+          <span>TENANT &bull; {{ display_brand|upper }}</span>
+        </div>
+        <h1 class="sp-hero-title">
+          Select Your
+          <span>Workspace Portal</span>
+        </h1>
+        <div class="sp-accent-rule"></div>
+      </div>
+
+      <div id="spBriefCard" class="sp-brief-card">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span id="spBriefTitle" class="fw-bold" style="font-size: 0.96rem;">{{ display_brand }} Operations</span>
+          <span id="spBriefBadge" class="sp-chip">{{ hub_portals|length }} Portals</span>
+        </div>
+        <div id="spBriefDesc" class="sp-brief-desc">
+          Point at any orbital module to inspect live sub-workspaces, or press keys 1&ndash;9 for instant launch.
+        </div>
+        <div id="spBriefChips" class="sp-chips">
+          <span class="sp-chip"><i class="bi bi-shield-check text-success"></i>{{ workspace_role_label }}</span>
+          <span class="sp-chip"><i class="bi bi-cpu text-primary"></i>Multi-Tenant RBAC</span>
+        </div>
+      </div>
+
+      <div class="sp-filter-row">
+        <button type="button" class="sp-pill-btn active" data-sp-filter="all">All Modules</button>
+        <button type="button" class="sp-pill-btn" data-sp-filter="accessible">Authorized Only</button>
+        <a href="/profile" class="sp-pill-btn text-decoration-none ms-auto">
+          <i class="bi bi-person-gear me-1"></i>Account
+        </a>
+      </div>
+    </aside>
+
+    <!-- Centerpiece: Solar Gyroscopic Constellation Hub -->
+    <section class="sp-orbit-stage">
+      {% if hub_portals and has_accessible_portal %}
+      <script id="orbitalPortalsData" type="application/json">{{ hub_portals|tojson }}</script>
+      <div id="orbitalHub" class="orbital-hub">
+        <svg id="orbitalSvg" class="sp-orbit-svg" viewBox="0 0 720 540" aria-hidden="true">
+          <ellipse id="orbitalOuterRing" cx="360" cy="270" rx="284" ry="222" fill="none" stroke="currentColor" stroke-opacity="0.08" stroke-width="1" />
+          <ellipse id="orbitalDashedCircle" cx="360" cy="270" rx="266" ry="204" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.4" stroke-dasharray="5 7" />
+          <g class="sp-arc-spin">
+            <circle cx="360" cy="270" r="144" fill="none" stroke="var(--brand-accent, #fc012e)" stroke-opacity="0.26" stroke-width="1.8" stroke-dasharray="48 180 22 180" />
+          </g>
+          <g class="sp-arc-spin-rev">
+            <circle cx="360" cy="270" r="122" fill="none" stroke="#0ea5e9" stroke-opacity="0.24" stroke-width="1.4" stroke-dasharray="28 140" />
+          </g>
+          <g id="orbitalSpokes"></g>
+          <g id="ringDots"></g>
+        </svg>
+
+        <!-- Central Reactor Core -->
+        <div id="hubCenter" class="hub-center-disc">
+          <div class="sp-core-emblem">
+            <img id="hubCenterLogo" src="{{ display_logo }}" alt="{{ display_brand }}" />
+            <i id="hubCenterGlyph" class="bi bi-grid-fill d-none"></i>
+          </div>
+          <div id="hubCenterTitle" class="fw-bold lh-sm text-truncate" style="font-size: 0.92rem; max-width: 140px;">{{ display_brand }}</div>
+          <div id="hubCenterSub" class="text-uppercase fw-semibold mt-1" style="font-size: 0.59rem; letter-spacing: 0.13em; color: var(--sp-muted);">CONSTELLATION HUB</div>
+        </div>
+
+        <div id="nodesLayer" class="nodes-layer"></div>
+      </div>
+      {% else %}
+      <div id="orbitalHub" class="sp-empty-state">
+        <i class="bi bi-shield-exclamation fs-1 text-warning mb-2 d-block"></i>
+        <h2 class="h5 fw-bold mb-1">No Portals Assigned</h2>
+        <p class="small mb-3" style="color: var(--sp-muted);">Your account currently has no active portals enabled in <strong>{{ brand_name }}</strong>. Contact your Tenant Administrator to request access.</p>
+        <form method="post" action="/logout" class="d-inline">
+          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+          <button type="submit" class="btn btn-outline-secondary btn-sm">Sign out</button>
+        </form>
+      </div>
+      {% endif %}
+    </section>
+  </main>
+
+  <div class="sp-wave-horizon" aria-hidden="true">
+    <svg viewBox="0 0 1600 120" preserveAspectRatio="none" class="w-100 h-100">
+      <path d="M0,78 C360,115 680,35 1040,68 C1300,92 1480,55 1600,66" fill="none" stroke="var(--brand-accent, #fc012e)" stroke-opacity="0.3" stroke-width="1.5" />
+      <path d="M0,96 C420,42 820,108 1220,62 C1420,40 1520,74 1600,82" fill="none" stroke="#0ea5e9" stroke-opacity="0.24" stroke-width="1.2" />
+    </svg>
+  </div>
+
+  <footer class="sp-footer">
+    <span class="font-mono">{{ app_version|default('v1.0.0') }}</span>
+    <span class="fw-bold text-uppercase d-none d-sm-inline" style="letter-spacing: 0.14em;">PEOPLE | OPERATIONS | OPPORTUNITIES</span>
+    <span>&copy; 2026 {{ display_brand }}</span>
+  </footer>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/select_portal.js') }}?v={{ asset_v|default('1') }}"></script>
+{% endblock %}

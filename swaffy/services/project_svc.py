@@ -46,7 +46,7 @@ DEFAULT_STAGE_TEMPLATES = {
         (7, "subsidy_claim", "PM Surya Ghar Subsidy Claim"),
     ],
     "commercial": [
-        (1, "handover", "Engineering Kickoff & BoM Freeze"),
+        (1, "engineering_kickoff", "Engineering Kickoff & BoM Freeze"),
         (2, "discom_ceig", "DISCOM & CEIG / Electrical Inspector Approval"),
         (3, "procurement_dispatch", "Procurement & Site Material Dispatch"),
         (4, "installation", "Mechanical Mounting & Electrical Installation"),

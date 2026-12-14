@@ -1,0 +1,166 @@
+/* SwaffyOS Operations Portal — Minimal Precision Enterprise Extension (Obsidian & Chalk) */
+.ops-shell {
+  --ops-accent: #8b5cf6;
+}
+
+.ops-metric-grid-6 {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-border);
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 1.25rem;
+}
+
+.ops-metric-grid-6 .adm-metric-cell {
+  padding: 0.85rem 1rem;
+}
+
+@media (max-width: 1199.98px) {
+  .ops-metric-grid-6 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ops-metric-grid-6 .adm-metric-cell:nth-child(3n) { border-right: 0; }
+  .ops-metric-grid-6 .adm-metric-cell:nth-child(-n+3) { border-bottom: 1px solid var(--adm-border); }
+}
+
+@media (max-width: 640px) {
+  .ops-metric-grid-6 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ops-metric-grid-6 .adm-metric-cell:nth-child(3n) { border-right: 1px solid var(--adm-border); }
+  .ops-metric-grid-6 .adm-metric-cell:nth-child(2n) { border-right: 0; }
+  .ops-metric-grid-6 .adm-metric-cell { border-bottom: 1px solid var(--adm-border); }
+}
+
+/* Health & KPI Interactive Tiles */
+.ops-health-tile {
+  display: block;
+  padding: 0.85rem 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-inset);
+  color: var(--adm-text);
+  text-decoration: none;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.ops-health-tile:hover {
+  border-color: var(--ops-accent, #8b5cf6);
+  background: var(--adm-hover);
+  color: var(--adm-text);
+}
+
+/* Copilot Chat Thread & Bubbles */
+.ops-chat-thread {
+  max-height: 460px;
+  min-height: 280px;
+  overflow-y: auto;
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  background: var(--adm-canvas);
+}
+
+.ops-chat-msg {
+  padding: 0.8rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--adm-border);
+  font-size: 0.825rem;
+  line-height: 1.5;
+}
+
+.ops-chat-msg.is-user {
+  margin-left: 2.5rem;
+  background: color-mix(in srgb, var(--ops-accent, #8b5cf6) 10%, var(--adm-surface));
+  border-color: color-mix(in srgb, var(--ops-accent, #8b5cf6) 32%, var(--adm-border));
+}
+
+.ops-chat-msg.is-assistant {
+  margin-right: 2.5rem;
+  background: var(--adm-surface);
+}
+
+.ops-prompt-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.24rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-inset);
+  color: var(--adm-text-muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
+}
+
+.ops-prompt-chip:hover {
+  border-color: var(--ops-accent, #8b5cf6);
+  color: var(--adm-text);
+  background: var(--adm-hover);
+}
+
+/* Setup Banner */
+.ops-setup-banner {
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-border);
+  border-left: 3px solid var(--brand-accent, #fc012e);
+  border-radius: 10px;
+  padding: 0.85rem 1.15rem;
+  margin-bottom: 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+}
+
+.ops-setup-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.77rem;
+  text-decoration: none;
+  color: var(--adm-text);
+  font-weight: 500;
+}
+
+.ops-setup-step.is-done {
+  color: var(--adm-success);
+}
+
+/* Operations Tab Bar Integration */
+.ops-tab-nav {
+  display: inline-flex;
+  flex-wrap: wrap;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--adm-inset);
+  border: 1px solid var(--adm-border);
+  gap: 3px;
+  margin-bottom: 1.25rem;
+}
+
+.ops-tab-nav .nav-link {
+  border: 0;
+  background: transparent;
+  color: var(--adm-text-muted);
+  padding: 0.34rem 0.85rem;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.ops-tab-nav .nav-link:hover {
+  color: var(--adm-text);
+}
+
+.ops-tab-nav .nav-link.active {
+  background: var(--adm-surface);
+  color: var(--adm-text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}

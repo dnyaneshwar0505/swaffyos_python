@@ -1,0 +1,108 @@
+{% extends "layouts/sup_shell.html" %}
+{% set active_nav = "support_visits" %}
+{% set page_title = "Technician Service Visit Reports" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Field technician inspection logs, work completed summaries, and customer site sign-offs.</p>
+{% endblock %}
+
+{% block page_actions %}
+{% if can_manage %}
+<button type="button" class="adm-btn adm-btn-primary btn-sm" data-adm-drawer-open="logVisitDrawer">
+  <i class="bi bi-clipboard2-plus"></i><span>Log Visit Report</span>
+</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip adm-metric-strip--2">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Visit Reports</div>
+    <div class="adm-metric-value">{{ total_cnt }}</div>
+    <div class="adm-metric-meta">Field service logs</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Customer Signed-Off</div>
+    <div class="adm-metric-value text-success">{{ signed_cnt }}</div>
+    <div class="adm-metric-meta">Verified site visits</div>
+  </div>
+</div>
+
+<form method="get" class="adm-panel mb-3">
+  <div class="p-2 px-3 d-flex flex-wrap align-items-center gap-2">
+    <input type="text" name="q" value="{{ search_q }}" class="adm-input" style="width:240px;" placeholder="Search work done, findings, sign-off..." />
+    <button type="submit" class="adm-btn adm-btn-primary btn-sm">Filter</button>
+    <a href="/service/visits" class="adm-btn adm-btn-ghost btn-sm">Reset</a>
+  </div>
+</form>
+
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <span class="adm-panel-title"><i class="bi bi-clipboard2-check me-1 text-primary"></i>Field Visit Reports Log</span>
+    <span class="adm-pill">{{ visit_reports|length }} entries</span>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Visit Date</th>
+          <th>Reference (Ticket / AMC)</th>
+          <th>Work Done</th>
+          <th>Technical Findings</th>
+          <th>Customer Sign-Off</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for v in visit_reports %}
+        <tr>
+          <td class="sup-mono small">{{ v.visit_date.isoformat() }}</td>
+          <td class="sup-mono small">
+            {% if v.ticket_id %}<a href="/service/tickets/{{ v.ticket_id }}" class="text-decoration-none">Ticket Link</a>{% elif v.amc_schedule_id %}AMC Schedule{% else %}General{% endif %}
+          </td>
+          <td class="fw-semibold small">{{ v.work_done }}</td>
+          <td class="small text-muted">{{ v.findings or '-' }}</td>
+          <td class="small">{{ v.customer_signoff_name or '-' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center text-muted py-4 small">No technician service visit reports logged yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_manage %}
+<div id="logVisitDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Log Technician Visit Report</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="logVisitDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="log_visit_report" />
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Visit Date *</label><input type="date" name="visit_date" value="{{ today_iso }}" class="form-control form-control-sm" required /></div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Linked Service Ticket (Optional)</label>
+      <select name="ticket_id" class="form-select form-select-sm">
+        <option value="">— Optional —</option>
+        {% for t in tickets %}<option value="{{ t.id }}">{{ t.ticket_number }} &mdash; {{ t.subject }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Linked AMC Schedule (Optional)</label>
+      <select name="amc_schedule_id" class="form-select form-select-sm">
+        <option value="">— Optional —</option>
+        {% for a in amc_schedules %}<option value="{{ a.id }}">{{ a.title }} ({{ a.customer.customer_name if a.customer else '' }})</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Site Findings</label><textarea name="findings" rows="3" class="form-control form-control-sm" placeholder="Voltage / string / earthing observations"></textarea></div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Work Done *</label><textarea name="work_done" rows="3" class="form-control form-control-sm" required></textarea></div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Customer Sign-Off Name</label><input type="text" name="customer_signoff_name" class="form-control form-control-sm" /></div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="logVisitDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Save Visit Report</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

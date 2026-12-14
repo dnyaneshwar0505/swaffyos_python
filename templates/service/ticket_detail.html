@@ -1,25 +1,152 @@
-{% extends "layouts/workspace_shell.html" %}
-{% block topbar_actions %}<a href="/service" class="btn btn-outline-secondary btn-sm">Back to Service</a>{% endblock %}
+{% extends "layouts/sup_shell.html" %}
+{% set active_nav = "service" %}
+{% set page_title = ticket.ticket_number ~ " — " ~ ticket.subject %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">{{ ticket.customer.customer_name }} ({{ ticket.customer.phone }}){% if ticket.project %} &bull; Project {{ ticket.project.project_number }}{% endif %}</p>
+{% endblock %}
+
+{% block page_actions %}
+<a href="/service" class="adm-btn adm-btn-ghost btn-sm"><i class="bi bi-arrow-left"></i><span>All Tickets</span></a>
+{% if can_manage %}
+<button type="button" class="adm-btn adm-btn-primary btn-sm" data-adm-drawer-open="logTicketVisitDrawer">
+  <i class="bi bi-clipboard2-plus"></i><span>Log Visit Report</span>
+</button>
+{% endif %}
+{% endblock %}
+
 {% block content %}
-<div class="card shadow-sm"><div class="card-header bg-white d-flex justify-content-between"><span class="fw-semibold">{{ ticket.ticket_number }} — {{ ticket.subject }}</span><span class="badge text-bg-light border">{{ ticket.status }}</span></div><div class="card-body">
-  <p class="small text-muted">Customer: <strong>{{ ticket.customer.customer_name }}</strong> ({{ ticket.customer.phone }}) | Priority: {{ ticket.priority }}{% if ticket.sla_due_at %} | SLA Due: {{ ticket.sla_due_at.strftime('%Y-%m-%d %H:%M') }}{% endif %}</p>
-  <p class="small">{{ ticket.description }}</p>
-  <form method="post" class="row g-2 border-top pt-3">
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Status</div>
+    <div class="adm-metric-value">{{ ticket.status|replace('_',' ')|upper }}</div>
+    <div class="adm-metric-meta">Created {{ ticket.created_at.strftime('%Y-%m-%d') }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Priority</div>
+    <div class="adm-metric-value">{{ ticket.priority|upper }}</div>
+    <div class="adm-metric-meta">{{ ticket.issue_category|title }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">SLA Target Due</div>
+    <div class="adm-metric-value sup-mono">{{ ticket.sla_due_at.strftime('%Y-%m-%d %H:%M') if ticket.sla_due_at else '-' }}</div>
+    <div class="adm-metric-meta">{{ 'Resolved ' ~ ticket.resolved_at.strftime('%Y-%m-%d') if ticket.resolved_at else 'Open SLA timer' }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Customer CSAT</div>
+    <div class="adm-metric-value">{{ (ticket.csat_rating ~ ' / 5') if ticket.csat_rating else 'Unrated' }}</div>
+    <div class="adm-metric-meta">{{ visit_reports|length }} field visit reports</div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title">Ticket Dispatch &amp; Resolution Update</span>
+      </div>
+      <div class="p-3 small">
+        {% if ticket.description %}
+        <div class="p-2 px-3 rounded border mb-3" style="background: var(--adm-inset);">
+          <div class="fw-semibold mb-1 text-muted" style="font-size:0.72rem;">REPORTED SYMPTOM</div>
+          <div>{{ ticket.description }}</div>
+        </div>
+        {% endif %}
+
+        <form method="post" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+          <input type="hidden" name="action" value="update_ticket" />
+          <div class="col-md-4">
+            <label class="form-label fw-semibold mb-1">Status</label>
+            <select name="status" class="form-select form-select-sm" {% if not can_manage %}disabled{% endif %}>
+              {% for v, l in statuses %}<option value="{{ v }}" {% if ticket.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold mb-1">Assigned Engineer</label>
+            <select name="assigned_to_id" class="form-select form-select-sm" {% if not can_manage %}disabled{% endif %}>
+              <option value="">— Unassigned —</option>
+              {% for u in company_users %}<option value="{{ u.id }}" {% if ticket.assigned_to_id == u.id %}selected{% endif %}>{{ u.email }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold mb-1">Customer CSAT (1-5)</label>
+            <select name="csat_rating" class="form-select form-select-sm" {% if not can_manage %}disabled{% endif %}>
+              <option value="">— Not rated —</option>
+              {% for r in [5, 4, 3, 2, 1] %}<option value="{{ r }}" {% if ticket.csat_rating == r %}selected{% endif %}>{{ r }} / 5</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label fw-semibold mb-1">Resolution Notes</label>
+            <textarea name="resolution_notes" rows="3" class="form-control form-control-sm" {% if not can_manage %}disabled{% endif %}>{{ ticket.resolution_notes }}</textarea>
+          </div>
+          <div class="col-12">
+            <label class="form-label fw-semibold mb-1">Customer Feedback</label>
+            <textarea name="csat_feedback" rows="2" class="form-control form-control-sm" {% if not can_manage %}disabled{% endif %}>{{ ticket.csat_feedback }}</textarea>
+          </div>
+          {% if can_manage %}
+          <div class="col-12 pt-2">
+            <button type="submit" class="adm-btn adm-btn-primary btn-sm">Save Ticket Updates</button>
+          </div>
+          {% endif %}
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title">Linked Technician Visit Reports</span>
+        <span class="adm-pill">{{ visit_reports|length }} logs</span>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Visit Date</th>
+              <th>Work Done &amp; Findings</th>
+              <th>Customer Sign-Off</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for v in visit_reports %}
+            <tr>
+              <td class="sup-mono small">{{ v.visit_date.isoformat() }}</td>
+              <td>
+                <div class="fw-semibold small">{{ v.work_done }}</div>
+                {% if v.findings %}<div class="text-muted" style="font-size:0.72rem;">{{ v.findings }}</div>{% endif %}
+              </td>
+              <td class="small">{{ v.customer_signoff_name or '-' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="text-center text-muted py-4 small">No visit reports linked to this ticket yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if can_manage %}
+<div id="logTicketVisitDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Log Visit Report ({{ ticket.ticket_number }})</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="logTicketVisitDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
     <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
-    <div class="col-md-4"><label class="form-label small">Status</label><select name="status" class="form-select form-select-sm">{% for v, l in statuses %}<option value="{{ v }}" {% if ticket.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-    <div class="col-md-4"><label class="form-label small">Assigned Engineer</label><select name="assigned_to_id" class="form-select form-select-sm"><option value="">— Unassigned —</option>{% for u in company_users %}<option value="{{ u.id }}" {% if ticket.assigned_to_id == u.id %}selected{% endif %}>{{ u.email }}</option>{% endfor %}</select></div>
-    <div class="col-md-4"><label class="form-label small">Customer CSAT (1-5)</label><select name="csat_rating" class="form-select form-select-sm"><option value="">— Not rated —</option>{% for r in [5, 4, 3, 2, 1] %}<option value="{{ r }}" {% if ticket.csat_rating == r %}selected{% endif %}>{{ r }} / 5</option>{% endfor %}</select></div>
-    <div class="col-md-6"><label class="form-label small">Resolution Notes</label><textarea name="resolution_notes" rows="2" class="form-control form-control-sm">{{ ticket.resolution_notes }}</textarea></div>
-    <div class="col-md-6"><label class="form-label small">Customer Feedback</label><textarea name="csat_feedback" rows="2" class="form-control form-control-sm">{{ ticket.csat_feedback }}</textarea></div>
-    {% if can_manage %}<div class="col-12"><button type="submit" class="btn btn-primary btn-sm">Update Ticket</button></div>{% endif %}
+    <input type="hidden" name="action" value="log_visit_report" />
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Visit Date *</label><input type="date" name="visit_date" value="{{ today_iso }}" class="form-control form-control-sm" required /></div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Site Findings</label><textarea name="findings" rows="3" class="form-control form-control-sm" placeholder="Voltage checks, earthing test, module inspection..."></textarea></div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Work Done *</label><textarea name="work_done" rows="3" class="form-control form-control-sm" required placeholder="Replaced surge arrester / tightened DC connectors..."></textarea></div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Customer Sign-Off Name</label><input type="text" name="customer_signoff_name" class="form-control form-control-sm" /></div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="logTicketVisitDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Log Visit Report</button>
+    </div>
   </form>
-</div></div>
-<div class="card shadow-sm mt-3"><div class="card-header bg-white fw-semibold">Service Visit Reports ({{ visit_reports|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 small">
-  <thead class="table-light"><tr><th>Date</th><th>Work Done</th><th>Findings</th><th>Sign-Off</th></tr></thead>
-  <tbody>
-    {% for v in visit_reports %}
-      <tr><td>{{ v.visit_date }}</td><td>{{ v.work_done }}</td><td>{{ v.findings }}</td><td>{{ v.customer_signoff_name or '-' }}</td></tr>
-    {% else %}<tr><td colspan="4" class="text-muted">No visit reports linked to this ticket yet.</td></tr>{% endfor %}
-  </tbody>
-</table></div></div>
+</div>
+{% endif %}
 {% endblock %}

@@ -12,6 +12,7 @@ from ..constants import BUSINESS_TYPE_OPTIONS, COMPANY_ROLES, INDIAN_STATE_CODES
 from ..db_utils import portable_atomic
 from ..extensions import db
 from ..models import (
+    AuditLog,
     Company,
     CompanyBusinessProfile,
     CompanyFinancialProfile,
@@ -25,12 +26,16 @@ from ..models import (
     Lead,
     Project,
     Quotation,
+    Role,
     SiteSurvey,
     SolarCalculation,
     User,
     UserSession,
     Warehouse,
 )
+from ..portals import PORTAL_METADATA, SYSTEM_PORTAL_PAGES
+from ..services.letterhead_svc import record_audit_log
+from ..services.rbac_svc import ensure_system_roles
 from ..security import (
     ROLE_LABELS,
     auth_required,
@@ -73,10 +78,46 @@ from ..services.workspace_svc import (
 core_bp = Blueprint("core", __name__)
 
 
-def _safe_next(raw: str | None, default: str = "/workspace") -> str:
+def _safe_next(raw: str | None, default: str = "/select-portal") -> str:
     if raw and raw.startswith("/") and not raw.startswith("//"):
         return raw
     return default
+
+
+def _active_user_memberships(user: User) -> list[CompanyMembership]:
+    return (
+        db.session.query(CompanyMembership)
+        .join(Company)
+        .filter(
+            CompanyMembership.user_id == user.id,
+            CompanyMembership.status == "active",
+            Company.is_active.is_(True),
+            Company.status.in_(("active", "trial")),
+        )
+        .order_by(CompanyMembership.is_default.desc(), CompanyMembership.created_at.asc())
+        .execution_options(skip_tenant_scope=True)
+        .all()
+    )
+
+
+def _record_auth_audit(user: User, company_id: uuid.UUID | None, action: str, summary: str) -> None:
+    try:
+        db.session.add(
+            AuditLog(
+                company_id=company_id,
+                portal="admin",
+                actor_user_id=user.id,
+                actor_email=user.email,
+                entity_type="auth",
+                entity_id=str(user.id),
+                action=action,
+                summary=summary[:240],
+                ip_address=(request.remote_addr or "")[:64],
+            )
+        )
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
 
 
 @core_bp.get("/favicon.ico")
@@ -98,48 +139,111 @@ def favicon():
 @core_bp.get("/")
 def home():
     if g.current_user:
-        return redirect("/workspace" if g.workspace_ctx else "/onboarding")
+        if g.workspace_ctx:
+            return redirect("/select-portal")
+        return redirect("/platform/tenants" if getattr(g.current_user, "is_super_admin", False) else "/onboarding")
     return render_template("core/home.html")
 
 
 @core_bp.route("/login", methods=["GET", "POST"])
 def login():
     if g.current_user:
-        return redirect("/workspace" if g.workspace_ctx else "/onboarding")
+        if g.workspace_ctx:
+            return redirect("/select-portal")
+        return redirect("/platform/tenants" if getattr(g.current_user, "is_super_admin", False) else "/onboarding")
 
-    next_url = _safe_next(request.args.get("next") or request.form.get("next"))
+    next_url = _safe_next(request.args.get("next") or request.form.get("next"), default="/select-portal")
     error = None
+    workspace_choices = None
+    prefill_email = ""
+    prefill_workspace = ""
+
     if request.method == "POST":
         if not validate_anon_csrf():
             return render_template("core/login.html", error="Session expired or invalid CSRF token. Please try again.", next_url=next_url, signed_out=False), 403
         email = (request.form.get("email") or "").strip().lower()
         password = request.form.get("password") or ""
+        workspace_code = (request.form.get("workspace_code") or "").strip().lower()
+        selected_company_id = (request.form.get("selected_company_id") or "").strip()
+        prefill_email = email
+        prefill_workspace = workspace_code
+
         user = db.session.query(User).filter_by(email=email).first()
         if user and user.is_active and verify_password(user.password_hash, password):
-            if user.totp_enabled and user.totp_secret_enc:
-                session["_pending_2fa_uid"] = str(user.id)
-                session["_pending_2fa_next"] = next_url
-                return redirect("/login/2fa")
-            first_ws = (
-                db.session.query(CompanyMembership)
-                .join(Company)
-                .filter(CompanyMembership.user_id == user.id, CompanyMembership.status == "active", Company.is_active.is_(True))
-                .order_by(CompanyMembership.created_at.asc())
-                .first()
-            )
-            target = next_url if first_ws else "/onboarding"
-            resp = make_response(redirect(target))
-            issue_auth_cookies(resp, user, str(first_ws.company_id) if first_ws else None)
-            return resp
-        error = "Invalid email or password."
+            memberships = _active_user_memberships(user)
+            chosen = None
+            if workspace_code:
+                chosen = next((m for m in memberships if m.company.slug.lower() == workspace_code), None)
+                if not chosen:
+                    error = f"No active workspace access found for code '{workspace_code}'."
+            elif selected_company_id:
+                chosen = next((m for m in memberships if str(m.company_id) == selected_company_id), None)
+                if not chosen:
+                    error = "Selected workspace is unavailable."
+            elif len(memberships) == 1:
+                chosen = memberships[0]
+            elif len(memberships) > 1:
+                if user.totp_enabled and user.totp_secret_enc:
+                    session["_pending_2fa_uid"] = str(user.id)
+                    session["_pending_2fa_next"] = next_url
+                    return redirect("/login/2fa")
+                workspace_choices = memberships
+                return render_template(
+                    "core/login.html",
+                    error=None,
+                    next_url=next_url,
+                    signed_out=False,
+                    workspace_choices=workspace_choices,
+                    prefill_email=email,
+                    prefill_password=password,
+                    prefill_workspace=workspace_code,
+                )
 
-    return render_template("core/login.html", error=error, next_url=next_url, signed_out=request.args.get("signedOut") == "1")
+            if not error:
+                if user.totp_enabled and user.totp_secret_enc:
+                    session["_pending_2fa_uid"] = str(user.id)
+                    session["_pending_2fa_next"] = next_url
+                    if chosen:
+                        session["_pending_2fa_cid"] = str(chosen.company_id)
+                    return redirect("/login/2fa")
+
+                if chosen:
+                    target = next_url
+                    cid_str = str(chosen.company_id)
+                    role_str = chosen.role
+                elif getattr(user, "is_super_admin", False):
+                    target = "/platform/tenants"
+                    cid_str = None
+                    role_str = "super_admin"
+                else:
+                    target = "/onboarding"
+                    cid_str = None
+                    role_str = None
+
+                user.last_login_at = datetime.now(timezone.utc)
+                db.session.commit()
+                _record_auth_audit(user, chosen.company_id if chosen else None, "login", f"User {user.email} signed in")
+                resp = make_response(redirect(target))
+                issue_auth_cookies(resp, user, cid_str, active_role=role_str)
+                return resp
+        else:
+            error = "Invalid email or password."
+
+    return render_template(
+        "core/login.html",
+        error=error,
+        next_url=next_url,
+        signed_out=(request.args.get("signedOut") == "1" or request.args.get("logout") == "true"),
+        workspace_choices=workspace_choices,
+        prefill_email=prefill_email,
+        prefill_workspace=prefill_workspace,
+    )
 
 
 @core_bp.route("/login/2fa", methods=["GET", "POST"])
 def login_2fa():
     if g.current_user:
-        return redirect("/workspace" if g.workspace_ctx else "/onboarding")
+        return redirect("/select-portal" if g.workspace_ctx else "/onboarding")
     uid_raw = session.get("_pending_2fa_uid")
     if not uid_raw:
         return redirect("/login")
@@ -149,7 +253,8 @@ def login_2fa():
         return redirect("/login")
 
     error = None
-    next_url = _safe_next(session.get("_pending_2fa_next"))
+    next_url = _safe_next(session.get("_pending_2fa_next"), default="/select-portal")
+    pending_cid = session.get("_pending_2fa_cid")
     if request.method == "POST":
         if not validate_anon_csrf():
             return render_template("core/login_2fa.html", error="Invalid CSRF token.", email=user.email), 403
@@ -158,16 +263,29 @@ def login_2fa():
         if verify_totp_code(secret_b32, code):
             session.pop("_pending_2fa_uid", None)
             session.pop("_pending_2fa_next", None)
+            session.pop("_pending_2fa_cid", None)
+            memberships = _active_user_memberships(user)
             first_ws = (
-                db.session.query(CompanyMembership)
-                .join(Company)
-                .filter(CompanyMembership.user_id == user.id, CompanyMembership.status == "active", Company.is_active.is_(True))
-                .order_by(CompanyMembership.created_at.asc())
-                .first()
+                next((m for m in memberships if str(m.company_id) == str(pending_cid)), memberships[0])
+                if memberships
+                else None
             )
-            target = next_url if first_ws else "/onboarding"
+            if first_ws:
+                target = next_url
+            elif getattr(user, "is_super_admin", False):
+                target = "/platform/tenants"
+            else:
+                target = "/onboarding"
+            user.last_login_at = datetime.now(timezone.utc)
+            db.session.commit()
+            _record_auth_audit(user, first_ws.company_id if first_ws else None, "login_2fa", f"User {user.email} verified 2FA")
             resp = make_response(redirect(target))
-            issue_auth_cookies(resp, user, str(first_ws.company_id) if first_ws else None)
+            issue_auth_cookies(
+                resp,
+                user,
+                str(first_ws.company_id) if first_ws else None,
+                active_role=first_ws.role if first_ws else ("super_admin" if user.is_super_admin else None),
+            )
             return resp
         error = "Invalid 6-digit authenticator code."
 
@@ -179,6 +297,9 @@ def api_login():
     data = request.get_json(silent=True) or {}
     email = str(data.get("email") or "").strip().lower()
     password = str(data.get("password") or "")
+    workspace_code = str(data.get("workspaceCode") or data.get("workspace_code") or "").strip().lower()
+    requested_cid = str(data.get("companyId") or data.get("tenantId") or "").strip()
+
     user = db.session.query(User).filter_by(email=email).first()
     if not user or not user.is_active or not verify_password(user.password_hash, password):
         return jsonify({"error": "Invalid email or password."}), 401
@@ -188,11 +309,54 @@ def api_login():
             return jsonify({"status": "2fa_required", "message": "Two-factor authentication code required."}), 401
         if not verify_totp_code(decrypt_totp_secret(user.totp_secret_enc), totp_code):
             return jsonify({"error": "Invalid two-factor authentication code."}), 401
-    first_ws = db.session.query(CompanyMembership).filter_by(user_id=user.id, status="active").first()
-    active_cid = str(first_ws.company_id) if first_ws else None
+
+    memberships = _active_user_memberships(user)
+    chosen = None
+    if workspace_code:
+        chosen = next((m for m in memberships if m.company.slug.lower() == workspace_code), None)
+        if not chosen:
+            return jsonify({"error": f"No active membership for workspace '{workspace_code}'."}), 403
+    elif requested_cid:
+        chosen = next((m for m in memberships if str(m.company_id) == requested_cid), None)
+        if not chosen:
+            return jsonify({"error": "Requested tenant membership denied."}), 403
+    elif len(memberships) > 1:
+        return jsonify(
+            {
+                "status": "requires_tenant_selection",
+                "tenants": [
+                    {
+                        "id": str(m.company_id),
+                        "code": m.company.slug,
+                        "name": m.company.name,
+                        "role": m.role,
+                    }
+                    for m in memberships
+                ],
+            }
+        ), 200
+    elif len(memberships) == 1:
+        chosen = memberships[0]
+
+    active_cid = str(chosen.company_id) if chosen else None
+    active_role = chosen.role if chosen else ("super_admin" if user.is_super_admin else None)
+    user.last_login_at = datetime.now(timezone.utc)
+    db.session.commit()
+    _record_auth_audit(user, chosen.company_id if chosen else None, "api_login", f"API sign-in for {user.email}")
+
     resp = jsonify({"status": "ok", "userId": str(user.id)})
-    access_token, _ = issue_auth_cookies(resp, user, active_cid)
-    resp.set_data(jsonify({"status": "ok", "userId": str(user.id), "accessToken": access_token}).get_data())
+    access_token, _ = issue_auth_cookies(resp, user, active_cid, active_role=active_role)
+    resp.set_data(
+        jsonify(
+            {
+                "status": "ok",
+                "userId": str(user.id),
+                "tenantId": active_cid,
+                "role": active_role,
+                "accessToken": access_token,
+            }
+        ).get_data()
+    )
     return resp
 
 
@@ -201,8 +365,15 @@ def api_login():
 def api_refresh():
     identity = get_jwt_identity()
     claims = get_jwt() or {}
-    cid = claims.get("company_id")
-    extra = {"company_id": cid} if cid else {}
+    cid = claims.get("tenant_id") or claims.get("company_id")
+    extra = {}
+    if cid:
+        extra["company_id"] = cid
+        extra["tenant_id"] = cid
+    if claims.get("role"):
+        extra["role"] = claims.get("role")
+    if "is_super_admin" in claims:
+        extra["is_super_admin"] = bool(claims.get("is_super_admin"))
     access_token = create_access_token(identity=identity, additional_claims=extra)
     resp = jsonify({"status": "ok", "accessToken": access_token})
     set_access_cookies(resp, access_token)
@@ -241,6 +412,13 @@ def signup():
 
 @core_bp.post("/logout")
 def logout():
+    if g.current_user:
+        _record_auth_audit(
+            g.current_user,
+            g.active_company.id if getattr(g, "active_company", None) else None,
+            "logout",
+            f"User {g.current_user.email} signed out",
+        )
     if g.current_user and getattr(g, "current_session_id", ""):
         revoke_session_by_id(g.current_user, g.current_session_id)
     resp = make_response(redirect("/login?signedOut=1"))
@@ -291,6 +469,7 @@ def onboarding():
 @auth_required
 def switch_workspace():
     cid = (request.form.get("company_id") or "").strip()
+    next_url = _safe_next(request.form.get("next"), default="/select-portal")
     try:
         cid_uuid = uuid.UUID(cid)
     except ValueError:
@@ -304,14 +483,22 @@ def switch_workspace():
             CompanyMembership.company_id == cid_uuid,
             CompanyMembership.status == "active",
             Company.is_active.is_(True),
+            Company.status.in_(("active", "trial")),
         )
+        .execution_options(skip_tenant_scope=True)
         .first()
         if cid_uuid
         else None
     )
-    resp = make_response(redirect("/workspace"))
+    resp = make_response(redirect(next_url))
     if membership:
-        issue_auth_cookies(resp, g.current_user, str(membership.company_id), reuse_sid=getattr(g, "current_session_id", None) or None)
+        issue_auth_cookies(
+            resp,
+            g.current_user,
+            str(membership.company_id),
+            reuse_sid=getattr(g, "current_session_id", None) or None,
+            active_role=membership.role,
+        )
         flash("Switched active workspace.", "info")
     else:
         flash("Access to requested workspace denied.", "danger")
@@ -395,7 +582,10 @@ def workspace_dashboard():
 @permission_required("team:read")
 def team_management():
     from ..models import EmployeeProfile
+    from ..portals import TENANT_PORTAL_KEYS
+    from ..security import WorkspaceAuthorizationContext, get_user_effective_permissions
     from ..services.hr_svc import HrServiceError, create_employee_profile
+    from ..validators import parse_uuid
 
     ctx = g.workspace_ctx
     cid = uuid.UUID(ctx.company_id)
@@ -439,18 +629,77 @@ def team_management():
                 flash(f"Invite link generated for {inv_email}.", "success")
             elif action == "upsert_member":
                 initial_pw = request.form.get("initial_password") or ""
+                reset_pw = (request.form.get("reset_password") or "").strip()
                 phone_val = request.form.get("phone") or ""
                 full_name_val = request.form.get("full_name") or ""
                 membership = add_or_update_company_member(
                     ctx=ctx,
                     actor=g.current_user,
                     target_email=request.form.get("email") or "",
-                    target_role=request.form.get("role") or "",
+                    target_role=request.form.get("role") or "operations",
                     target_status=request.form.get("status") or "active",
                     full_name=full_name_val,
                     phone=phone_val,
                     initial_password=initial_pw,
                 )
+                if reset_pw and len(reset_pw) >= 8 and membership.user_id != g.current_user.id and membership.role != "owner":
+                    with portable_atomic():
+                        membership.user.password_hash = hash_password(reset_pw)
+
+                # Save unified RBAC matrix when submitted from the unified Operator Modal
+                if (
+                    request.form.get("matrix_submitted") == "1"
+                    and membership.role != "owner"
+                    and membership.user_id != g.current_user.id
+                ):
+                    with portable_atomic():
+                        if request.form.get("reset_to_role") == "1":
+                            membership.permissions_json = None
+                            membership.portals_json = None
+                            membership.hidden_portals_json = []
+                            membership.hidden_pages_json = []
+                        else:
+                            assigned_portals = [
+                                p for p in request.form.getlist("assigned_portals") if p in TENANT_PORTAL_KEYS
+                            ]
+                            raw_perms = [str(p).strip() for p in request.form.getlist("perm_keys") if str(p).strip()]
+                            if assigned_portals:
+                                allowed_set = set(assigned_portals)
+                                filtered_perms = [
+                                    pk for pk in raw_perms if (":" not in pk or pk.split(":")[0] in allowed_set)
+                                ]
+                            else:
+                                filtered_perms = []
+                            hidden_portals = [
+                                p for p in request.form.getlist("hidden_portals") if p in TENANT_PORTAL_KEYS
+                            ]
+                            hidden_pages = [p.strip() for p in request.form.getlist("hidden_pages") if p.strip()]
+                            membership.portals_json = sorted(set(assigned_portals))
+                            membership.permissions_json = sorted(set(filtered_perms))
+                            membership.hidden_portals_json = sorted(set(hidden_portals))
+                            membership.hidden_pages_json = sorted(set(hidden_pages))
+                        membership.assigned_store_id = (request.form.get("assigned_store_id") or "").strip()[:64]
+                        rid = parse_uuid(request.form.get("role_id"))
+                        if rid:
+                            r_obj = db.session.query(Role).filter(Role.id == rid, Role.is_deleted.is_(False)).first()
+                            if r_obj and (r_obj.company_id is None or r_obj.company_id == cid):
+                                membership.role_id = r_obj.id
+                        else:
+                            membership.role_id = None
+                        record_audit_log(
+                            company_id=cid,
+                            actor=g.current_user,
+                            entity_type="rbac_matrix",
+                            entity_id=str(membership.id),
+                            action="upsert",
+                            summary=f"Saved member & portal matrix for {membership.user.email}",
+                            details={
+                                "portals": membership.portals_json,
+                                "perms_count": len(membership.permissions_json or []) if membership.permissions_json is not None else "role_default",
+                            },
+                            ip_address=request.remote_addr or "",
+                        )
+
                 if request.form.get("create_hr_profile") == "on" and can_hr_manage:
                     has_hr = db.session.query(EmployeeProfile).filter_by(company_id=cid, user_id=membership.user_id).first()
                     if not has_hr:
@@ -491,13 +740,86 @@ def team_management():
             EmployeeProfile.company_id == cid, EmployeeProfile.user_id.isnot(None)
         ).all()
     }
+    ensure_system_roles()
+    system_roles = db.session.query(Role).filter(Role.company_id.is_(None), Role.is_deleted.is_(False)).order_by(Role.name.asc()).all()
+    tenant_roles = db.session.query(Role).filter(Role.company_id == cid, Role.is_deleted.is_(False)).order_by(Role.name.asc()).all()
+    warehouses = db.session.query(Warehouse).filter_by(company_id=cid, is_active=True).order_by(Warehouse.name.asc()).all()
+    wh_map = {str(w.id): w.name for w in warehouses}
+
+    # Build per-member portal & permission summaries for the table and Edit Modal hydration
+    enabled_list = [pk for pk in TENANT_PORTAL_KEYS if pk in ctx.enabled_portals]
+    member_summaries = {}
+    for m in memberships:
+        r_obj = db.session.get(Role, m.role_id) if m.role_id else None
+        eff_perms, is_override = get_user_effective_permissions(m, m.user, r_obj)
+        m_allowed = (
+            frozenset(m.portals_json)
+            if m.portals_json is not None
+            else (frozenset(r_obj.portals_json) if (r_obj and r_obj.portals_json) else None)
+        )
+        m_ctx = WorkspaceAuthorizationContext(
+            user_id=str(m.user_id),
+            company_id=str(cid),
+            company_name=ctx.company_name,
+            company_slug=ctx.company_slug,
+            business_type=ctx.business_type,
+            role=m.role,
+            status="active",
+            permissions=eff_perms,
+            enabled_portals=ctx.enabled_portals,
+            allowed_portals=m_allowed,
+            hidden_portals=frozenset(m.hidden_portals_json or ()),
+            hidden_pages=frozenset(m.hidden_pages_json or ()),
+            is_custom_override=is_override,
+        )
+        is_full = ("all" in eff_perms or "*" in eff_perms) and m_allowed is None and not (m.hidden_portals_json or []) and not (m.hidden_pages_json or [])
+        assigned_portals = []
+        portal_stats = []
+        expanded_perms = set()
+        for pk in enabled_list:
+            pdata = SYSTEM_PORTAL_PAGES[pk]
+            pmeta = PORTAL_METADATA[pk]
+            all_pages = [pg for grp in pdata["groups"] for pg in grp["pages"]]
+            read_cnt = 0
+            write_cnt = 0
+            for pg in all_pages:
+                cr = m_ctx.can_access_page(pk, pg["key"])
+                cw = m_ctx.can_write_page(pk, pg["key"])
+                if cr:
+                    read_cnt += 1
+                    expanded_perms.add(pg["read_key"])
+                if cw:
+                    write_cnt += 1
+                    expanded_perms.add(pg["write_key"])
+            if m_ctx.can_access_portal(pk) or (m_allowed is not None and pk in m_allowed):
+                assigned_portals.append(pk)
+                portal_stats.append({
+                    "key": pk,
+                    "label": pmeta["label"],
+                    "icon": pmeta["icon"],
+                    "color": pmeta["color"],
+                    "read_count": read_cnt,
+                    "write_count": write_cnt,
+                    "total_pages": len(all_pages),
+                    "full_portal": (read_cnt == len(all_pages) and write_cnt == len(all_pages)),
+                })
+
+        member_summaries[str(m.id)] = {
+            "assigned_portals": assigned_portals,
+            "portal_stats": portal_stats,
+            "is_full_access": is_full,
+            "expanded_perms": sorted(expanded_perms),
+            "store_name": wh_map.get(m.assigned_store_id, "") if m.assigned_store_id else "",
+        }
+
     invite_link = session.pop("_last_invite_link", None)
     invite_email = session.pop("_last_invite_email", None)
     return render_template(
         "core/team.html",
         active_nav="team",
-        page_title="Team & Roles",
+        page_title="User Management",
         memberships=memberships,
+        member_summaries=member_summaries,
         assignable_roles=assignable_roles,
         role_labels=ROLE_LABELS,
         manageable_roles={r for r, _lbl in assignable_roles},
@@ -507,7 +829,38 @@ def team_management():
         can_manage=can_manage,
         invite_link=invite_link,
         invite_email=invite_email,
+        system_roles=system_roles,
+        tenant_roles=tenant_roles,
+        warehouses=warehouses,
+        portal_pages=SYSTEM_PORTAL_PAGES,
+        portal_metadata=PORTAL_METADATA,
+        enabled_portals=enabled_list,
         error=error,
+    )
+
+
+@core_bp.get("/admin/users/export.csv")
+@permission_required("team:read")
+def export_users_csv():
+    import csv
+    import io
+
+    ctx = g.workspace_ctx
+    cid = uuid.UUID(ctx.company_id)
+    memberships = db.session.query(CompanyMembership).filter_by(company_id=cid).order_by(CompanyMembership.created_at.asc()).all()
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Name", "Email", "Phone", "Role", "Status", "Portals", "Last Login"])
+    for m in memberships:
+        name = m.user.profile.display_name if m.user.profile else m.user.email
+        phone = (m.user.profile.phone or "") if m.user.profile else ""
+        portals = ",".join(m.portals_json) if m.portals_json is not None else "role_default"
+        last_login = m.user.last_login_at.isoformat() if m.user.last_login_at else ""
+        w.writerow([name, m.user.email, phone, m.role, m.status, portals, last_login])
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={ctx.company_slug}-users.csv"},
     )
 
 

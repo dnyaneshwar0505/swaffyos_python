@@ -1,0 +1,188 @@
+{% extends "layouts/fin_shell.html" %}
+{% set active_nav = "finance_statements" %}
+{% set page_title = "Financial Statements" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Live General Ledger Profit &amp; Loss, Balance Sheet, and Trial Balance across selectable accounting periods.</p>
+{% endblock %}
+
+{% block page_actions %}
+<button type="button" class="adm-btn adm-btn-ghost btn-sm d-print-none" onclick="window.print();">
+  <i class="bi bi-printer"></i><span>Print Statements</span>
+</button>
+<a href="/finance/accounting" class="adm-btn adm-btn-primary btn-sm d-print-none">
+  <i class="bi bi-journal-check"></i><span>Manage Journals</span>
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Income (Revenue)</div>
+    <div class="adm-metric-value fin-amt text-success">INR {{ statements.total_income_inr|inr }}</div>
+    <div class="adm-metric-meta">Gross profit INR {{ statements.gross_profit_inr|inr }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Operating Expenses</div>
+    <div class="adm-metric-value fin-amt text-danger">INR {{ statements.total_expenses_inr|inr }}</div>
+    <div class="adm-metric-meta">COGS INR {{ statements.cogs_inr|inr }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Net Profit / (Loss)</div>
+    <div class="adm-metric-value fin-amt {{ 'text-success' if statements.net_profit_inr >= 0 else 'text-danger' }}">INR {{ statements.net_profit_inr|inr }}</div>
+    <div class="adm-metric-meta">Period bottom-line</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Balance Sheet Assets</div>
+    <div class="adm-metric-value fin-amt text-primary">INR {{ statements.total_assets_inr|inr }}</div>
+    <div class="adm-metric-meta">Liabilities + Equity INR {{ (statements.total_liabilities_inr + statements.total_equity_inr)|inr }}</div>
+  </div>
+</div>
+
+<!-- Period Filter Strip -->
+<form method="get" class="adm-panel mb-3 d-print-none">
+  <div class="p-2 px-3 d-flex flex-wrap align-items-center gap-2">
+    <span class="small fw-semibold text-muted">Statement Period:</span>
+    <input type="date" name="from" value="{{ start_date }}" class="adm-input" style="width:150px;" />
+    <span class="small text-muted">to</span>
+    <input type="date" name="to" value="{{ end_date }}" class="adm-input" style="width:150px;" />
+    <button type="submit" class="adm-btn adm-btn-primary btn-sm">Generate Statements</button>
+    <a href="/finance/statements" class="adm-btn adm-btn-ghost btn-sm">All Time</a>
+  </div>
+</form>
+
+<!-- P&L and Balance Sheet Side by Side -->
+<div class="row g-3 mb-3">
+  <!-- Profit & Loss Statement -->
+  <div class="col-lg-6">
+    <div class="adm-panel h-100 d-flex flex-column">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-graph-up me-1 text-success"></i>Profit &amp; Loss Statement (Income Statement)</span>
+        <span class="adm-pill">P&amp;L</span>
+      </div>
+      <div class="flex-grow-1">
+        <div class="px-3 py-2 small fw-bold text-uppercase text-muted border-bottom" style="background: var(--adm-inset); font-size:0.68rem;">Operating Income</div>
+        {% for r in statements.income_rows %}
+        <div class="fin-stmt-row">
+          <span><span class="fin-amt text-muted me-2">{{ r.account.code }}</span>{{ r.account.name }}</span>
+          <span class="fin-amt fw-semibold text-success">INR {{ r.net|inr }}</span>
+        </div>
+        {% else %}
+        <div class="fin-stmt-row text-muted">No income accounts configured</div>
+        {% endfor %}
+        <div class="fin-stmt-total">
+          <span>Total Revenue</span>
+          <span class="fin-amt text-success">INR {{ statements.total_income_inr|inr }}</span>
+        </div>
+
+        <div class="px-3 py-2 small fw-bold text-uppercase text-muted border-bottom border-top" style="background: var(--adm-inset); font-size:0.68rem;">Cost of Goods Sold &amp; Operating Expenses</div>
+        {% for r in statements.expense_rows %}
+        <div class="fin-stmt-row">
+          <span><span class="fin-amt text-muted me-2">{{ r.account.code }}</span>{{ r.account.name }}</span>
+          <span class="fin-amt fw-semibold text-danger">INR {{ r.net|inr }}</span>
+        </div>
+        {% else %}
+        <div class="fin-stmt-row text-muted">No expense accounts configured</div>
+        {% endfor %}
+        <div class="fin-stmt-total">
+          <span>Total Expenses</span>
+          <span class="fin-amt text-danger">INR {{ statements.total_expenses_inr|inr }}</span>
+        </div>
+      </div>
+      <div class="fin-stmt-total border-top">
+        <span>Net Profit / (Loss)</span>
+        <span class="fin-amt {{ 'text-success' if statements.net_profit_inr >= 0 else 'text-danger' }}">INR {{ statements.net_profit_inr|inr }}</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Balance Sheet -->
+  <div class="col-lg-6">
+    <div class="adm-panel h-100 d-flex flex-column">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title"><i class="bi bi-columns-gap me-1 text-primary"></i>Balance Sheet</span>
+        <span class="adm-pill">Position</span>
+      </div>
+      <div class="flex-grow-1">
+        <div class="px-3 py-2 small fw-bold text-uppercase text-muted border-bottom" style="background: var(--adm-inset); font-size:0.68rem;">Assets</div>
+        {% for r in statements.asset_rows %}
+        <div class="fin-stmt-row">
+          <span><span class="fin-amt text-muted me-2">{{ r.account.code }}</span>{{ r.account.name }}</span>
+          <span class="fin-amt fw-semibold">INR {{ r.net|inr }}</span>
+        </div>
+        {% endfor %}
+        <div class="fin-stmt-total">
+          <span>Total Assets</span>
+          <span class="fin-amt text-primary">INR {{ statements.total_assets_inr|inr }}</span>
+        </div>
+
+        <div class="px-3 py-2 small fw-bold text-uppercase text-muted border-bottom border-top" style="background: var(--adm-inset); font-size:0.68rem;">Liabilities</div>
+        {% for r in statements.liability_rows %}
+        <div class="fin-stmt-row">
+          <span><span class="fin-amt text-muted me-2">{{ r.account.code }}</span>{{ r.account.name }}</span>
+          <span class="fin-amt fw-semibold">INR {{ r.net|inr }}</span>
+        </div>
+        {% endfor %}
+
+        <div class="px-3 py-2 small fw-bold text-uppercase text-muted border-bottom border-top" style="background: var(--adm-inset); font-size:0.68rem;">Equity &amp; Current Earnings</div>
+        {% for r in statements.equity_rows %}
+        <div class="fin-stmt-row">
+          <span><span class="fin-amt text-muted me-2">{{ r.account.code }}</span>{{ r.account.name }}</span>
+          <span class="fin-amt fw-semibold">INR {{ r.net|inr }}</span>
+        </div>
+        {% endfor %}
+        <div class="fin-stmt-row">
+          <span>Retained / Current Period Earnings (P&amp;L)</span>
+          <span class="fin-amt fw-semibold">INR {{ statements.net_profit_inr|inr }}</span>
+        </div>
+      </div>
+      <div class="fin-stmt-total border-top">
+        <span>Total Liabilities &amp; Equity</span>
+        <span class="fin-amt">INR {{ (statements.total_liabilities_inr + statements.total_equity_inr)|inr }}</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Trial Balance Table -->
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <span class="adm-panel-title"><i class="bi bi-table me-1"></i>General Ledger Trial Balance</span>
+    <span class="adm-pill">Dr INR {{ tb_dr|inr }} = Cr INR {{ tb_cr|inr }}</span>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Ledger Name</th>
+          <th>Classification</th>
+          <th class="text-end">Total Debit (INR)</th>
+          <th class="text-end">Total Credit (INR)</th>
+          <th class="text-end">Net Balance</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in statements.trial_balance %}
+        <tr>
+          <td class="fin-amt fw-semibold">{{ r.account.code }}</td>
+          <td class="fw-semibold small">{{ r.account.name }}</td>
+          <td><span class="adm-pill">{{ r.account.account_type|upper }}</span></td>
+          <td class="text-end fin-amt">{{ r.debit|inr }}</td>
+          <td class="text-end fin-amt">{{ r.credit|inr }}</td>
+          <td class="text-end fin-amt fw-semibold">INR {{ r.net|inr }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr style="background: var(--adm-inset); font-weight:700;">
+          <td colspan="3" class="text-end small">Trial Balance Totals</td>
+          <td class="text-end fin-amt">INR {{ tb_dr|inr }}</td>
+          <td class="text-end fin-amt">INR {{ tb_cr|inr }}</td>
+          <td class="text-end fin-amt">Balanced</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+{% endblock %}

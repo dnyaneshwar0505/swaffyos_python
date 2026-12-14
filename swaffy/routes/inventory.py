@@ -83,6 +83,139 @@ def _split_serials(raw: str | None) -> list[str]:
     return [line.strip() for line in raw.replace(",", "\n").splitlines() if line.strip()]
 
 
+def _process_stock_operation_post(ctx, cid: uuid.UUID) -> bool:
+    action = request.form.get("action", "")
+    wh = db.session.query(Warehouse).filter_by(id=parse_uuid(request.form.get("warehouse_id")), company_id=cid).first()
+    prod = db.session.query(CompanyProduct).filter_by(id=parse_uuid(request.form.get("product_id")), company_id=cid).first()
+    if not wh or not prod:
+        raise InventoryServiceError("Select a valid warehouse and product.")
+    qty = _dec(request.form.get("qty"))
+
+    if action == "reorder_level":
+        set_reorder_level(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, reorder_level=_dec(request.form.get("reorder_level")))
+        flash("Reorder level updated.", "success")
+    elif action == "opening_stock":
+        cost_raw = (request.form.get("unit_cost_inr") or "").strip()
+        record_opening_stock(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, qty=qty, unit_cost_inr=_dec(cost_raw) if cost_raw else None, serial_numbers=_split_serials(request.form.get("serial_numbers")), reason=request.form.get("reason") or "Opening stock")
+        flash("Opening stock recorded.", "success")
+    elif action == "adjust_in":
+        cost_raw = (request.form.get("unit_cost_inr") or "").strip()
+        record_stock_adjustment_in(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, qty=qty, unit_cost_inr=_dec(cost_raw) if cost_raw else None, serial_numbers=_split_serials(request.form.get("serial_numbers")), reason=request.form.get("reason") or "")
+        flash("Stock adjustment in recorded.", "success")
+    elif action == "adjust_out":
+        record_stock_adjustment_out(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, qty=qty, serial_ids=request.form.getlist("serial_ids"), reason=request.form.get("reason") or "")
+        flash("Stock adjustment out recorded.", "success")
+    elif action == "direct_transfer":
+        dst = db.session.query(Warehouse).filter_by(id=parse_uuid(request.form.get("to_warehouse_id")), company_id=cid).first()
+        if not dst:
+            raise InventoryServiceError("Select a valid destination warehouse.")
+        transfer_inventory_direct(ctx=ctx, actor=g.current_user, from_warehouse=wh, to_warehouse=dst, product=prod, qty=qty, serial_ids=request.form.getlist("serial_ids"), notes=request.form.get("reason") or "")
+        flash("Warehouse transfer completed.", "success")
+    elif action == "mark_damaged":
+        mark_inventory_damaged(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, qty=qty, serial_ids=request.form.getlist("serial_ids"), reason=request.form.get("reason") or "")
+        flash("Stock marked damaged.", "success")
+    elif action == "request_recovery":
+        est_raw = (request.form.get("estimated_loss_inr") or "").strip()
+        request_damage_recovery_review(
+            ctx=ctx,
+            actor=g.current_user,
+            warehouse=wh,
+            product=prod,
+            qty=qty,
+            serial_ids=request.form.getlist("serial_ids"),
+            reason=request.form.get("reason") or "",
+            recovery_source=request.form.get("recovery_source") or "other",
+            estimated_loss_inr=_dec(est_raw) if est_raw else None,
+        )
+        flash("Damage recovery review requested.", "success")
+    elif action == "recover_damaged":
+        recover_damaged_inventory(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, qty=qty, serial_ids=request.form.getlist("serial_ids"), reason=request.form.get("reason") or "Recovered")
+        flash("Damaged stock recovered.", "success")
+    elif action == "write_off":
+        write_off_damaged_inventory(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, qty=qty, serial_ids=request.form.getlist("serial_ids"), reason=request.form.get("reason") or "Written off")
+        flash("Damaged stock written off.", "success")
+    elif action == "grn_receipt":
+        sup = db.session.query(Supplier).filter_by(id=parse_uuid(request.form.get("supplier_id")), company_id=cid).first()
+        cost_raw = (request.form.get("unit_cost_inr") or "").strip()
+        record_grn_receipt(
+            ctx=ctx,
+            actor=g.current_user,
+            warehouse=wh,
+            product=prod,
+            qty=qty,
+            supplier=sup,
+            unit_cost_inr=_dec(cost_raw) if cost_raw else None,
+            serial_numbers=_split_serials(request.form.get("serial_numbers")),
+            reason=request.form.get("reason") or "GRN Receipt",
+        )
+        flash("GRN stock receipt recorded.", "success")
+    elif action == "project_issue":
+        proj = db.session.query(Project).filter_by(id=parse_uuid(request.form.get("project_id")), company_id=cid).first()
+        if not proj:
+            raise InventoryServiceError("Select a valid project.")
+        record_project_material_issue(
+            ctx=ctx,
+            actor=g.current_user,
+            warehouse=wh,
+            product=prod,
+            project=proj,
+            qty=qty,
+            serial_ids=request.form.getlist("serial_ids"),
+            reason=request.form.get("reason") or "",
+        )
+        flash(f"Material issued to {proj.project_number}.", "success")
+    elif action in ("project_return_good", "project_return_damaged"):
+        proj = db.session.query(Project).filter_by(id=parse_uuid(request.form.get("project_id")), company_id=cid).first()
+        if not proj:
+            raise InventoryServiceError("Select a valid project.")
+        cond = "good" if action == "project_return_good" else "damaged"
+        record_project_material_return(
+            ctx=ctx,
+            actor=g.current_user,
+            warehouse=wh,
+            product=prod,
+            project=proj,
+            qty=qty,
+            condition=cond,
+            serial_ids=request.form.getlist("serial_ids"),
+            reason=request.form.get("reason") or "",
+        )
+        flash(f"Project material return ({cond}) recorded.", "success")
+    elif action in ("supplier_return", "supplier_return_damaged"):
+        sup = db.session.query(Supplier).filter_by(id=parse_uuid(request.form.get("supplier_id")), company_id=cid).first()
+        if not sup:
+            raise InventoryServiceError("Select a valid supplier.")
+        record_supplier_return(
+            ctx=ctx,
+            actor=g.current_user,
+            warehouse=wh,
+            product=prod,
+            supplier=sup,
+            qty=qty,
+            from_damaged=(action == "supplier_return_damaged"),
+            serial_ids=request.form.getlist("serial_ids"),
+            reason=request.form.get("reason") or "",
+        )
+        flash(f"Returned stock to {sup.name}.", "success")
+    return True
+
+
+def _shared_inventory_refs(ctx, cid: uuid.UUID) -> dict:
+    return {
+        "warehouses": db.session.query(Warehouse).filter_by(company_id=cid, is_active=True).order_by(Warehouse.is_default.desc(), Warehouse.name).all(),
+        "products": db.session.query(CompanyProduct).filter_by(company_id=cid, is_active=True).order_by(CompanyProduct.name).all(),
+        "suppliers": db.session.query(Supplier).filter_by(company_id=cid, is_active=True).order_by(Supplier.name).all(),
+        "projects": db.session.query(Project).filter_by(company_id=cid).order_by(Project.created_at.desc()).limit(50).all(),
+        "recovery_sources": RECOVERY_SOURCES,
+        "pending_damage_count": db.session.query(InventoryDamageRecoveryRequest).filter_by(company_id=cid, status="pending").count(),
+        "dispatched_transfer_count": db.session.query(InventoryTransfer).filter_by(company_id=cid, status="dispatched", mode="two_step").count(),
+        "can_financial": ctx.has("inventory:manage_financial_stock"),
+        "can_transfers": ctx.has("inventory:manage_transfers"),
+        "can_damage": ctx.has("inventory:manage_damage"),
+        "can_reorder": ctx.has("inventory:manage_reorder_levels"),
+    }
+
+
 @inventory_bp.route("/inventory", methods=["GET", "POST"])
 @permission_required("inventory:read_balances")
 def inventory_overview():
@@ -90,120 +223,8 @@ def inventory_overview():
     cid = uuid.UUID(ctx.company_id)
 
     if request.method == "POST":
-        action = request.form.get("action", "")
         try:
-            wh = db.session.query(Warehouse).filter_by(id=parse_uuid(request.form.get("warehouse_id")), company_id=cid).first()
-            prod = db.session.query(CompanyProduct).filter_by(id=parse_uuid(request.form.get("product_id")), company_id=cid).first()
-            if not wh or not prod:
-                raise InventoryServiceError("Select a valid warehouse and product.")
-            qty = _dec(request.form.get("qty"))
-
-            if action == "reorder_level":
-                set_reorder_level(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, reorder_level=_dec(request.form.get("reorder_level")))
-                flash("Reorder level updated.", "success")
-            elif action == "opening_stock":
-                cost_raw = (request.form.get("unit_cost_inr") or "").strip()
-                record_opening_stock(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, qty=qty, unit_cost_inr=_dec(cost_raw) if cost_raw else None, serial_numbers=_split_serials(request.form.get("serial_numbers")), reason=request.form.get("reason") or "Opening stock")
-                flash("Opening stock recorded.", "success")
-            elif action == "adjust_in":
-                cost_raw = (request.form.get("unit_cost_inr") or "").strip()
-                record_stock_adjustment_in(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, qty=qty, unit_cost_inr=_dec(cost_raw) if cost_raw else None, serial_numbers=_split_serials(request.form.get("serial_numbers")), reason=request.form.get("reason") or "")
-                flash("Stock adjustment in recorded.", "success")
-            elif action == "adjust_out":
-                record_stock_adjustment_out(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, qty=qty, serial_ids=request.form.getlist("serial_ids"), reason=request.form.get("reason") or "")
-                flash("Stock adjustment out recorded.", "success")
-            elif action == "direct_transfer":
-                dst = db.session.query(Warehouse).filter_by(id=parse_uuid(request.form.get("to_warehouse_id")), company_id=cid).first()
-                if not dst:
-                    raise InventoryServiceError("Select a valid destination warehouse.")
-                transfer_inventory_direct(ctx=ctx, actor=g.current_user, from_warehouse=wh, to_warehouse=dst, product=prod, qty=qty, serial_ids=request.form.getlist("serial_ids"), notes=request.form.get("reason") or "")
-                flash("Warehouse transfer completed.", "success")
-            elif action == "mark_damaged":
-                mark_inventory_damaged(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, qty=qty, serial_ids=request.form.getlist("serial_ids"), reason=request.form.get("reason") or "")
-                flash("Stock marked damaged.", "success")
-            elif action == "request_recovery":
-                est_raw = (request.form.get("estimated_loss_inr") or "").strip()
-                request_damage_recovery_review(
-                    ctx=ctx,
-                    actor=g.current_user,
-                    warehouse=wh,
-                    product=prod,
-                    qty=qty,
-                    serial_ids=request.form.getlist("serial_ids"),
-                    reason=request.form.get("reason") or "",
-                    recovery_source=request.form.get("recovery_source") or "other",
-                    estimated_loss_inr=_dec(est_raw) if est_raw else None,
-                )
-                flash("Damage recovery review requested.", "success")
-            elif action == "recover_damaged":
-                recover_damaged_inventory(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, qty=qty, serial_ids=request.form.getlist("serial_ids"), reason=request.form.get("reason") or "Recovered")
-                flash("Damaged stock recovered.", "success")
-            elif action == "write_off":
-                write_off_damaged_inventory(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, qty=qty, serial_ids=request.form.getlist("serial_ids"), reason=request.form.get("reason") or "Written off")
-                flash("Damaged stock written off.", "success")
-            elif action == "grn_receipt":
-                sup = db.session.query(Supplier).filter_by(id=parse_uuid(request.form.get("supplier_id")), company_id=cid).first()
-                cost_raw = (request.form.get("unit_cost_inr") or "").strip()
-                record_grn_receipt(
-                    ctx=ctx,
-                    actor=g.current_user,
-                    warehouse=wh,
-                    product=prod,
-                    qty=qty,
-                    supplier=sup,
-                    unit_cost_inr=_dec(cost_raw) if cost_raw else None,
-                    serial_numbers=_split_serials(request.form.get("serial_numbers")),
-                    reason=request.form.get("reason") or "GRN Receipt",
-                )
-                flash("GRN stock receipt recorded.", "success")
-            elif action == "project_issue":
-                proj = db.session.query(Project).filter_by(id=parse_uuid(request.form.get("project_id")), company_id=cid).first()
-                if not proj:
-                    raise InventoryServiceError("Select a valid project.")
-                record_project_material_issue(
-                    ctx=ctx,
-                    actor=g.current_user,
-                    warehouse=wh,
-                    product=prod,
-                    project=proj,
-                    qty=qty,
-                    serial_ids=request.form.getlist("serial_ids"),
-                    reason=request.form.get("reason") or "",
-                )
-                flash(f"Material issued to {proj.project_number}.", "success")
-            elif action in ("project_return_good", "project_return_damaged"):
-                proj = db.session.query(Project).filter_by(id=parse_uuid(request.form.get("project_id")), company_id=cid).first()
-                if not proj:
-                    raise InventoryServiceError("Select a valid project.")
-                cond = "good" if action == "project_return_good" else "damaged"
-                record_project_material_return(
-                    ctx=ctx,
-                    actor=g.current_user,
-                    warehouse=wh,
-                    product=prod,
-                    project=proj,
-                    qty=qty,
-                    condition=cond,
-                    serial_ids=request.form.getlist("serial_ids"),
-                    reason=request.form.get("reason") or "",
-                )
-                flash(f"Project material return ({cond}) recorded.", "success")
-            elif action in ("supplier_return", "supplier_return_damaged"):
-                sup = db.session.query(Supplier).filter_by(id=parse_uuid(request.form.get("supplier_id")), company_id=cid).first()
-                if not sup:
-                    raise InventoryServiceError("Select a valid supplier.")
-                record_supplier_return(
-                    ctx=ctx,
-                    actor=g.current_user,
-                    warehouse=wh,
-                    product=prod,
-                    supplier=sup,
-                    qty=qty,
-                    from_damaged=(action == "supplier_return_damaged"),
-                    serial_ids=request.form.getlist("serial_ids"),
-                    reason=request.form.get("reason") or "",
-                )
-                flash(f"Returned stock to {sup.name}.", "success")
+            _process_stock_operation_post(ctx, cid)
             return redirect("/inventory")
         except (AuthorizationError, InventoryServiceError) as exc:
             flash(str(exc), "danger")
@@ -226,27 +247,63 @@ def inventory_overview():
         for v in db.session.query(InventoryValuation).filter_by(company_id=cid).all()
     }
     total_val = sum((Decimal(str(v.total_stock_value_inr or 0)) for v in valuations.values()), Decimal("0.00"))
+    low_stock_count = sum(1 for b in balances if b.reorder_level > 0 and b.on_hand_qty <= b.reorder_level)
+    total_available_qty = sum((Decimal(str(b.available_qty or 0)) for b in balances), Decimal("0"))
+    total_reserved_qty = sum((Decimal(str(b.reserved_qty or 0)) for b in balances), Decimal("0"))
+    total_damaged_qty = sum((Decimal(str(b.damaged_qty or 0)) for b in balances), Decimal("0"))
 
     return render_template(
         "inventory/overview.html",
         active_nav="inventory",
-        page_title="Inventory",
+        page_title="Stock & Valuations",
         balances=balances,
         valuations=valuations,
         total_stock_value_inr=total_val,
-        warehouses=db.session.query(Warehouse).filter_by(company_id=cid, is_active=True).order_by(Warehouse.is_default.desc(), Warehouse.name).all(),
-        products=db.session.query(CompanyProduct).filter_by(company_id=cid, is_active=True).order_by(CompanyProduct.name).all(),
-        suppliers=db.session.query(Supplier).filter_by(company_id=cid, is_active=True).order_by(Supplier.name).all(),
-        projects=db.session.query(Project).filter_by(company_id=cid).order_by(Project.created_at.desc()).limit(50).all(),
-        recovery_sources=RECOVERY_SOURCES,
+        low_stock_count=low_stock_count,
+        total_available_qty=total_available_qty,
+        total_reserved_qty=total_reserved_qty,
+        total_damaged_qty=total_damaged_qty,
         wh_filter=str(wh_filter) if wh_filter else "",
         q_filter=q_filter,
-        pending_damage_count=db.session.query(InventoryDamageRecoveryRequest).filter_by(company_id=cid, status="pending").count(),
-        dispatched_transfer_count=db.session.query(InventoryTransfer).filter_by(company_id=cid, status="dispatched", mode="two_step").count(),
-        can_financial=ctx.has("inventory:manage_financial_stock"),
-        can_transfers=ctx.has("inventory:manage_transfers"),
-        can_damage=ctx.has("inventory:manage_damage"),
-        can_reorder=ctx.has("inventory:manage_reorder_levels"),
+        **_shared_inventory_refs(ctx, cid),
+    )
+
+
+@inventory_bp.route("/inventory/operations", methods=["GET", "POST"])
+@permission_required("inventory:read_balances")
+def inventory_operations():
+    ctx = g.workspace_ctx
+    cid = uuid.UUID(ctx.company_id)
+
+    if request.method == "POST":
+        try:
+            _process_stock_operation_post(ctx, cid)
+            return redirect("/inventory/operations")
+        except (AuthorizationError, InventoryServiceError) as exc:
+            flash(str(exc), "danger")
+
+    recent_movements = (
+        db.session.query(InventoryMovement)
+        .filter_by(company_id=cid)
+        .order_by(InventoryMovement.created_at.desc())
+        .limit(15)
+        .all()
+    )
+    cost_map = {
+        mc.movement_id: mc
+        for mc in db.session.query(InventoryMovementCost)
+        .filter(InventoryMovementCost.movement_id.in_([m.id for m in recent_movements]))
+        .all()
+    } if recent_movements else {}
+
+    return render_template(
+        "inventory/operations.html",
+        active_nav="inv_operations",
+        page_title="Stock Operations Console",
+        recent_movements=recent_movements,
+        cost_map=cost_map,
+        preselected_action=(request.args.get("action") or "").strip(),
+        **_shared_inventory_refs(ctx, cid),
     )
 
 

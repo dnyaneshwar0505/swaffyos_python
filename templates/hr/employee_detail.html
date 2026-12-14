@@ -1,0 +1,234 @@
+{% extends "layouts/hr_shell.html" %}
+{% set active_nav = "hr" %}
+{% set page_title = emp.full_name ~ " (" ~ emp.employee_code ~ ")" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">{{ emp.department.name if emp.department else 'Unassigned' }} &bull; {{ emp.designation.name if emp.designation else emp.employment_type|replace('_',' ')|title }}</p>
+{% endblock %}
+
+{% block page_actions %}
+<a href="/hr" class="adm-btn adm-btn-ghost btn-sm"><i class="bi bi-arrow-left"></i><span>All Employees</span></a>
+{% if can_manage %}
+<button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-open="empDocDrawer"><i class="bi bi-file-earmark-plus"></i><span>Upload Doc</span></button>
+<button type="button" class="adm-btn adm-btn-primary btn-sm" data-adm-drawer-open="empEditDrawer"><i class="bi bi-pencil"></i><span>Edit Profile</span></button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% set monthly_gross = emp.base_salary_inr + emp.hra_inr + emp.allowances_inr %}
+{% set monthly_net = monthly_gross - emp.pf_deduction_inr %}
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Status</div>
+    <div class="adm-metric-value {{ 'text-success' if emp.status == 'active' else 'text-warning' }}">{{ emp.status|replace('_',' ')|upper }}</div>
+    <div class="adm-metric-meta">Joined {{ emp.joining_date.isoformat() if emp.joining_date else '-' }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Monthly Gross Package</div>
+    <div class="adm-metric-value hr-amt">INR {{ monthly_gross|inr }}</div>
+    <div class="adm-metric-meta">Base {{ emp.base_salary_inr|inr }} + HRA {{ emp.hra_inr|inr }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Estimated Monthly Net</div>
+    <div class="adm-metric-value hr-amt text-success">INR {{ monthly_net|inr }}</div>
+    <div class="adm-metric-meta">PF Ded INR {{ emp.pf_deduction_inr|inr }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">KYC Documents</div>
+    <div class="adm-metric-value">{{ documents|length }}</div>
+    <div class="adm-metric-meta">{{ leaves|length }} leave records</div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-5">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title">Personal, Bank &amp; Statutory Compliance</span>
+      </div>
+      <div class="p-3 small">
+        <div class="adm-prop-row"><span class="adm-prop-k">Phone / Email</span><span class="adm-prop-v">{{ emp.phone or '-' }} / {{ emp.email or '-' }}</span></div>
+        <div class="adm-prop-row"><span class="adm-prop-k">Linked User</span><span class="adm-prop-v">{{ emp.user.email if emp.user else 'Not linked' }}</span></div>
+        <div class="adm-prop-row"><span class="adm-prop-k">PAN Number</span><span class="adm-prop-v hr-amt">{{ emp.pan or '-' }}</span></div>
+        <div class="adm-prop-row"><span class="adm-prop-k">UAN / ESI</span><span class="adm-prop-v hr-amt">{{ emp.uan_number or '-' }} / {{ emp.esi_number or '-' }}</span></div>
+        <div class="adm-prop-row"><span class="adm-prop-k">Aadhaar Last 4</span><span class="adm-prop-v hr-amt">{{ ('XXXX-' ~ emp.aadhaar_last4) if emp.aadhaar_last4 else '-' }}</span></div>
+        <div class="adm-prop-row"><span class="adm-prop-k">Bank Account / IFSC</span><span class="adm-prop-v hr-amt">{{ emp.bank_account or '-' }} / {{ emp.ifsc or '-' }}</span></div>
+        <div class="adm-prop-row"><span class="adm-prop-k">Emergency Contact</span><span class="adm-prop-v">{{ emp.emergency_contact or '-' }}</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title">Payslip &amp; Salary History</span>
+        <a href="/hr/payroll" class="small text-decoration-none">Payroll Console</a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Month</th>
+              <th class="text-end">Payable Days</th>
+              <th class="text-end">Gross (INR)</th>
+              <th class="text-end">Deductions</th>
+              <th class="text-end">Net Pay</th>
+              <th class="text-end">PDF</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in slips %}
+            <tr>
+              <td class="hr-amt fw-semibold">{{ s.payroll_run.pay_month if s.payroll_run else '-' }}</td>
+              <td class="text-end hr-amt">{{ s.payable_days }} / {{ s.working_days }}</td>
+              <td class="text-end hr-amt">{{ s.gross_inr|inr }}</td>
+              <td class="text-end hr-amt">{{ s.deductions_inr|inr }}</td>
+              <td class="text-end hr-amt fw-semibold text-success">INR {{ s.net_pay_inr|inr }}</td>
+              <td class="text-end"><a href="/api/hr/payslip/{{ s.id }}/pdf" target="_blank" class="adm-btn adm-btn-ghost btn-sm">Payslip</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center text-muted py-4 small">No payslips generated yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title">Recent Attendance Log</span>
+        <a href="/hr/attendance" class="small text-decoration-none">Daily Roster</a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Date</th><th>Status</th><th>Hours / OT</th><th>Notes</th></tr></thead>
+          <tbody>
+            {% for a in attendance %}
+            <tr>
+              <td class="hr-amt small">{{ a.work_date.isoformat() }}</td>
+              <td><span class="adm-pill">{{ a.status|replace('_',' ')|upper }}</span></td>
+              <td class="hr-amt small">{{ a.hours_worked or '-' }} / {{ a.overtime_hours or 0 }}</td>
+              <td class="small text-muted">{{ a.notes or '-' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-4 small">No attendance records logged yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <span class="adm-panel-title">KYC &amp; HR Documents</span>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Type</th><th>Title</th><th>Expires</th><th class="text-end">Actions</th></tr></thead>
+          <tbody>
+            {% for d in documents %}
+            <tr>
+              <td><span class="adm-pill">{{ d.doc_type|replace('_',' ')|upper }}</span></td>
+              <td class="fw-semibold small">{{ d.title }}</td>
+              <td class="hr-amt small">{{ d.expires_on.isoformat() if d.expires_on else '-' }}</td>
+              <td class="text-end text-nowrap">
+                <a href="{{ d.file_url }}" target="_blank" class="adm-btn adm-btn-ghost btn-sm">Open</a>
+                {% if can_manage %}
+                <form method="post" class="d-inline m-0">
+                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                  <input type="hidden" name="action" value="delete_document" />
+                  <input type="hidden" name="document_id" value="{{ d.id }}" />
+                  <button class="adm-btn adm-btn-ghost btn-sm text-danger">Delete</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-4 small">No KYC documents uploaded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if can_manage %}
+<!-- Edit Profile Drawer -->
+<div id="empEditDrawer" class="adm-drawer" aria-hidden="true" style="width: min(560px, 100vw);">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Edit {{ emp.full_name }}</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="empEditDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="update_employee" />
+    <input type="hidden" name="employee_id" value="{{ emp.id }}" />
+    <div class="row g-2 mb-3">
+      <div class="col-6"><label class="form-label mb-1">Full Name *</label><input type="text" name="full_name" value="{{ emp.full_name }}" class="form-control form-control-sm" required /></div>
+      <div class="col-6"><label class="form-label mb-1">Phone</label><input type="text" name="phone" value="{{ emp.phone }}" class="form-control form-control-sm" /></div>
+      <div class="col-6"><label class="form-label mb-1">Email</label><input type="email" name="email" value="{{ emp.email }}" class="form-control form-control-sm" /></div>
+      <div class="col-6">
+        <label class="form-label mb-1">Status</label>
+        <select name="status" class="form-select form-select-sm">
+          {% for st in ['active', 'on_notice', 'inactive', 'exited'] %}
+          <option value="{{ st }}" {% if emp.status == st %}selected{% endif %}>{{ st|replace('_',' ')|title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6"><label class="form-label mb-1">Department</label><select name="department_id" class="form-select form-select-sm"><option value="">— None —</option>{% for d in departments %}<option value="{{ d.id }}" {% if emp.department_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></div>
+      <div class="col-6"><label class="form-label mb-1">Designation</label><select name="designation_id" class="form-select form-select-sm"><option value="">— None —</option>{% for dg in designations %}<option value="{{ dg.id }}" {% if emp.designation_id == dg.id %}selected{% endif %}>{{ dg.name }}</option>{% endfor %}</select></div>
+      <div class="col-6"><label class="form-label mb-1">Employment Type</label><select name="employment_type" class="form-select form-select-sm">{% for v, l in employment_types %}<option value="{{ v }}" {% if emp.employment_type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+      <div class="col-6"><label class="form-label mb-1">System User Link</label><select name="user_id" class="form-select form-select-sm"><option value="">— None —</option>{% for u in company_users %}<option value="{{ u.id }}" {% if emp.user_id == u.id %}selected{% endif %}>{{ u.email }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-3"><label class="form-label mb-1">Basic</label><input type="number" step="0.01" name="base_salary_inr" value="{{ emp.base_salary_inr }}" class="form-control form-control-sm hr-amt" /></div>
+      <div class="col-3"><label class="form-label mb-1">HRA</label><input type="number" step="0.01" name="hra_inr" value="{{ emp.hra_inr }}" class="form-control form-control-sm hr-amt" /></div>
+      <div class="col-3"><label class="form-label mb-1">Allowances</label><input type="number" step="0.01" name="allowances_inr" value="{{ emp.allowances_inr }}" class="form-control form-control-sm hr-amt" /></div>
+      <div class="col-3"><label class="form-label mb-1">PF Ded</label><input type="number" step="0.01" name="pf_deduction_inr" value="{{ emp.pf_deduction_inr }}" class="form-control form-control-sm hr-amt" /></div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-3"><label class="form-label mb-1">PAN</label><input type="text" name="pan" value="{{ emp.pan }}" class="form-control form-control-sm font-mono text-uppercase" /></div>
+      <div class="col-3"><label class="form-label mb-1">UAN #</label><input type="text" name="uan_number" value="{{ emp.uan_number }}" class="form-control form-control-sm font-mono" /></div>
+      <div class="col-3"><label class="form-label mb-1">ESI #</label><input type="text" name="esi_number" value="{{ emp.esi_number }}" class="form-control form-control-sm font-mono" /></div>
+      <div class="col-3"><label class="form-label mb-1">Aadhaar 4</label><input type="text" name="aadhaar_last4" value="{{ emp.aadhaar_last4 }}" class="form-control form-control-sm font-mono" maxlength="4" /></div>
+      <div class="col-5"><label class="form-label mb-1">Bank Account #</label><input type="text" name="bank_account" value="{{ emp.bank_account }}" class="form-control form-control-sm font-mono" /></div>
+      <div class="col-3"><label class="form-label mb-1">IFSC</label><input type="text" name="ifsc" value="{{ emp.ifsc }}" class="form-control form-control-sm font-mono text-uppercase" /></div>
+      <div class="col-4"><label class="form-label mb-1">Emergency</label><input type="text" name="emergency_contact" value="{{ emp.emergency_contact }}" class="form-control form-control-sm" /></div>
+    </div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="empEditDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Update Profile</button>
+    </div>
+  </form>
+</div>
+
+<!-- Upload KYC Doc Drawer -->
+<div id="empDocDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Upload Document for {{ emp.full_name }}</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="empDocDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" enctype="multipart/form-data" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="upload_document" />
+    <input type="hidden" name="employee_id" value="{{ emp.id }}" />
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Document Type</label><select name="doc_type" class="form-select form-select-sm"><option value="kyc_id">Aadhaar / PAN KYC</option><option value="offer_letter">Offer Letter</option><option value="bank_proof">Bank Cancelled Cheque</option><option value="safety_cert">Safety / Electrical Cert</option><option value="other">Other</option></select></div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Document Title *</label><input type="text" name="title" class="form-control form-control-sm" required /></div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Expiry Date (Optional)</label><input type="date" name="expires_on" class="form-control form-control-sm" /></div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">File Upload</label><input type="file" name="doc_file" class="form-control form-control-sm" /></div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Or External URL</label><input type="url" name="file_url" class="form-control form-control-sm" placeholder="https://..." /></div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="empDocDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Upload Document</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

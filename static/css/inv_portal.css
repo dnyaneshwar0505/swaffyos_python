@@ -1,0 +1,46 @@
+/* SwaffyOS Inventory & Procurement Portal — Minimal Precision Extension (Obsidian & Chalk) */
+.inv-shell {
+  --inv-accent: #f59e0b;
+}
+
+.inv-op-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-surface);
+  color: var(--adm-text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.inv-op-card:hover {
+  border-color: var(--inv-accent, #f59e0b);
+  background: var(--adm-hover);
+}
+
+.inv-op-card.active {
+  border-color: var(--inv-accent, #f59e0b);
+  background: color-mix(in srgb, var(--inv-accent, #f59e0b) 8%, var(--adm-surface));
+}
+
+.inv-spec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: 5px;
+  font-size: 0.69rem;
+  font-weight: 500;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-inset);
+  color: var(--adm-text-muted);
+}
+
+.inv-stock-low {
+  color: var(--adm-danger, #dc2626);
+  font-weight: 600;
+}

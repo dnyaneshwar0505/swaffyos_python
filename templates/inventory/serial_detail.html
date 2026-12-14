@@ -1,48 +1,106 @@
-{% extends "layouts/workspace_shell.html" %}
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">{{ product.name if product else 'Tracked Item' }} &bull; Lifecycle ledger and registered warranties</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/inventory" class="adm-btn"><i class="bi bi-arrow-left"></i>Stock &amp; Valuations</a>
+{% endblock %}
+
 {% block content %}
-{% set inv_tab = 'overview' %}
-{% include "inventory/_subnav.html" %}
-<div class="card shadow-sm mb-3">
-  <div class="card-header bg-white d-flex justify-content-between align-items-center">
-    <span class="fw-semibold font-mono">Serial #{{ serial.serial_number }}</span>
-    <span class="badge text-bg-primary">{{ serial.status }}</span>
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Serial Number</div>
+    <div class="adm-metric-value font-mono" style="font-size:1.1rem;">{{ serial.serial_number }}</div>
+    <div class="adm-metric-meta">
+      <span class="adm-pill crm-pill-blue"><span class="adm-dot"></span>{{ serial.status|replace('_',' ')|title }}</span>
+    </div>
   </div>
-  <div class="card-body small row g-3">
-    <div class="col-md-4"><strong>Product:</strong> {% if product %}<a href="/products/{{ product.id }}">{{ product.name }}</a>{% else %}-{% endif %}</div>
-    <div class="col-md-4"><strong>Current Warehouse:</strong> {{ warehouse.code if warehouse else '-' }} — {{ warehouse.name if warehouse else '' }}</div>
-    <div class="col-md-4"><strong>Unit Cost:</strong> {{ serial.unit_cost_inr|inr if serial.unit_cost_inr else 'N/A' }}</div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Catalog SKU</div>
+    <div class="adm-metric-value" style="font-size:0.98rem;">
+      {% if product %}<a href="/products/{{ product.id }}" class="crm-link">{{ product.name }}</a>{% else %}-{% endif %}
+    </div>
+    <div class="adm-metric-meta font-mono">{{ product.sku if product and product.sku else '-' }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Current Warehouse</div>
+    <div class="adm-metric-value font-mono" style="font-size:1.05rem;">{{ warehouse.code if warehouse else '-' }}</div>
+    <div class="adm-metric-meta">{{ warehouse.name if warehouse else '-' }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Recorded Unit Cost</div>
+    <div class="adm-metric-value font-mono">{{ serial.unit_cost_inr|inr if serial.unit_cost_inr else 'N/A' }}</div>
+    <div class="adm-metric-meta">{{ movements|length }} lifecycle events</div>
   </div>
 </div>
 
-<div class="card shadow-sm mb-3">
-  <div class="card-header bg-white fw-semibold">Stock Movement History ({{ movements|length }})</div>
-  <div class="table-responsive"><table class="table table-sm mb-0 small align-middle">
-    <thead class="table-light"><tr><th>Date</th><th>Warehouse</th><th>Movement Type</th><th class="text-end">Delta</th><th>Reason</th></tr></thead>
-    <tbody>
-      {% for m in movements %}
-        <tr><td>{{ m.created_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ m.warehouse.code if m.warehouse else '-' }}</td><td><span class="badge text-bg-light border">{{ m.movement_type }}</span></td><td class="text-end">{{ m.qty_delta }}</td><td>{{ m.reason }}</td></tr>
-      {% else %}<tr><td colspan="5" class="text-muted">No movements recorded for this serial.</td></tr>{% endfor %}
-    </tbody>
-  </table></div>
+<div class="adm-panel mb-4">
+  <div class="adm-panel-head">
+    <h2 class="adm-panel-title">Stock Movement History ({{ movements|length }})</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead><tr><th>Timestamp</th><th>Warehouse</th><th>Movement Type</th><th class="text-end">Delta</th><th>Reason</th></tr></thead>
+      <tbody>
+        {% for m in movements %}
+        <tr>
+          <td class="font-mono" style="font-size:0.75rem;color:var(--adm-text-muted);">{{ m.created_at|app_dt }}</td>
+          <td class="font-mono">{{ m.warehouse.code if m.warehouse else '-' }}</td>
+          <td><span class="adm-pill font-mono" style="font-size:0.68rem;">{{ m.movement_type }}</span></td>
+          <td class="text-end font-mono fw-semibold">{{ m.qty_delta }}</td>
+          <td style="font-size:0.79rem;">{{ m.reason or '-' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center py-4" style="color:var(--adm-text-muted);">No movements recorded for this serial.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 
 {% if damage_requests %}
-<div class="card shadow-sm mb-3">
-  <div class="card-header bg-white fw-semibold">Damage &amp; Recovery Requests</div>
-  <div class="table-responsive"><table class="table table-sm mb-0 small">
-    <thead class="table-light"><tr><th>Request</th><th>Status</th><th>Source</th><th>Reason</th></tr></thead>
-    <tbody>{% for r in damage_requests %}<tr><td><a href="/inventory/damage/{{ r.id }}">{{ r.id|string|truncate(8, True, '') }}</a></td><td>{{ r.status }}</td><td>{{ r.recovery_source }}</td><td>{{ r.reason }}</td></tr>{% endfor %}</tbody>
-  </table></div>
+<div class="adm-panel mb-4">
+  <div class="adm-panel-head">
+    <h2 class="adm-panel-title">Damage &amp; Recovery Requests ({{ damage_requests|length }})</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead><tr><th>Request</th><th>Status</th><th>Source</th><th>Reason</th></tr></thead>
+      <tbody>
+        {% for r in damage_requests %}
+        <tr>
+          <td class="font-mono"><a href="/inventory/damage/{{ r.id }}" class="crm-link">{{ r.id|string|truncate(8, True, '') }}</a></td>
+          <td><span class="adm-pill"><span class="adm-dot"></span>{{ r.status|title }}</span></td>
+          <td>{{ r.recovery_source|replace('_',' ')|title }}</td>
+          <td style="font-size:0.79rem;">{{ r.reason }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 {% endif %}
 
 {% if warranties %}
-<div class="card shadow-sm">
-  <div class="card-header bg-white fw-semibold">Registered Warranties</div>
-  <div class="table-responsive"><table class="table table-sm mb-0 small">
-    <thead class="table-light"><tr><th>Product</th><th>Start</th><th>End</th><th>Status</th></tr></thead>
-    <tbody>{% for w in warranties %}<tr><td>{{ w.product_name }}</td><td>{{ w.start_date }}</td><td>{{ w.end_date }}</td><td>{{ w.status }}</td></tr>{% endfor %}</tbody>
-  </table></div>
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <h2 class="adm-panel-title">Registered Warranties ({{ warranties|length }})</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead><tr><th>Product</th><th>Start Date</th><th>End Date</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for w in warranties %}
+        <tr>
+          <td class="fw-medium">{{ w.product_name }}</td>
+          <td class="font-mono">{{ w.start_date }}</td>
+          <td class="font-mono">{{ w.end_date }}</td>
+          <td><span class="adm-pill adm-pill-success">{{ w.status|title }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 {% endif %}
 {% endblock %}

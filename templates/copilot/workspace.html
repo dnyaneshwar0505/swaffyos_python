@@ -1,39 +1,60 @@
-{% extends "layouts/workspace_shell.html" %}
+{% extends "layouts/ops_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Grounded operational intelligence across inventory, solar projects, cash flow, and service records.</p>
+{% endblock %}
+{% block page_actions %}
+<span class="adm-pill crm-pill-purple"><span class="adm-dot"></span>RBAC-Grounded Scope</span>
+<a href="/copilot" class="adm-btn"><i class="bi bi-plus-lg"></i>New Thread</a>
+{% endblock %}
+
 {% block content %}
-<div class="row g-3">
+<div class="row g-4 align-items-start">
+  <!-- Left Column: Chat Workspace -->
   <div class="col-lg-8">
-    <div class="card shadow-sm mb-3">
-      <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <span class="fw-semibold"><i class="bi bi-stars text-primary me-1"></i>Swaffy AI Business Copilot</span>
-        <span class="badge text-bg-light border">Strictly Grounded in Authorized Data</span>
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-stars" style="color:var(--ops-accent, #8b5cf6);"></i>
+          <h2 class="adm-panel-title">Swaffy AI Business Copilot</h2>
+        </div>
+        <span class="font-mono" style="font-size:0.72rem;color:var(--adm-text-muted);">{{ workspace_ctx.company_name }}</span>
       </div>
-      <div class="card-body" id="copilotChatThread" style="max-height: 440px; overflow-y: auto;">
+
+      <div class="ops-chat-thread" id="copilotChatThread">
         {% if active_conv and active_conv.messages %}
           {% for msg in active_conv.messages %}
-            <div class="mb-3 p-3 rounded {% if msg.role == 'user' %}bg-primary-subtle ms-4{% else %}bg-light border me-4{% endif %}">
-              <div class="small fw-semibold mb-1">{{ 'You' if msg.role == 'user' else 'Swaffy AI Copilot' }}</div>
-              <div class="small" style="white-space: pre-wrap;">{{ msg.content }}</div>
-              {% if msg.citations_json %}
-                <div class="mt-2 d-flex gap-1 flex-wrap">
-                  {% for c in msg.citations_json %}
-                    <a href="{{ c.href }}" class="badge text-bg-light border text-decoration-none"><i class="bi bi-box-arrow-up-right me-1"></i>{{ c.label }}</a>
-                  {% endfor %}
-                </div>
-              {% endif %}
+          <div class="ops-chat-msg {% if msg.role == 'user' %}is-user{% else %}is-assistant{% endif %}">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="fw-semibold" style="font-size:0.74rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--adm-text-muted);">
+                {{ 'You' if msg.role == 'user' else 'Swaffy AI Copilot' }}
+              </span>
             </div>
+            <div style="white-space: pre-wrap;">{{ msg.content }}</div>
+            {% if msg.citations_json %}
+            <div class="mt-2 d-flex gap-1 flex-wrap">
+              {% for c in msg.citations_json %}
+              <a href="{{ c.href }}" class="adm-pill text-decoration-none"><i class="bi bi-box-arrow-up-right" style="font-size:0.68rem;"></i>{{ c.label }}</a>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </div>
           {% endfor %}
         {% else %}
-          <div class="text-muted small py-3">
-            Ask any operational, inventory, project, financial, or forecasting question about your authorized company data.
+          <div class="copilot-empty-note text-center my-auto py-5" style="color:var(--adm-text-muted);">
+            <i class="bi bi-stars d-block fs-3 mb-2" style="color:var(--ops-accent, #8b5cf6);"></i>
+            <div class="fw-semibold mb-1" style="color:var(--adm-text);">Ask a question about your operations</div>
+            <div class="small">Answers cite live company records restricted to your workspace role permissions.</div>
           </div>
         {% endif %}
       </div>
-      <div class="card-footer bg-white">
-        <form method="post" id="copilotAskForm" class="d-flex gap-2 mb-2">
+
+      <div class="adm-section-foot flex-column align-items-stretch gap-2">
+        <form method="post" id="copilotAskForm" class="d-flex gap-2">
           <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
           <input type="hidden" name="conversation_id" id="copilotConvId" value="{{ active_conv.id if active_conv else '' }}" />
-          <input type="text" name="question" id="copilotQuestionInput" class="form-control form-control-sm" placeholder="e.g. Which warehouse has the highest stock value? What is our 30-day cash flow forecast?" required />
-          <button type="submit" id="copilotAskBtn" class="btn btn-primary btn-sm px-3">Ask</button>
+          <input type="text" name="question" id="copilotQuestionInput" class="adm-input"
+            placeholder="e.g. Which warehouse has the highest stock value? What is our 30-day cash flow forecast?" required />
+          <button type="submit" id="copilotAskBtn" class="adm-btn adm-btn-primary px-3"><i class="bi bi-send"></i>Ask</button>
         </form>
         <div class="d-flex gap-1 flex-wrap">
           {% for prompt in [
@@ -45,43 +66,68 @@
             'Which products have the highest damage rate?',
             '30-day cash flow forecast'
           ] %}
-            <button type="button" class="btn btn-outline-secondary btn-sm py-0" style="font-size:0.75rem;" onclick="document.getElementById('copilotQuestionInput').value='{{ prompt }}'">{{ prompt }}</button>
+          <button type="button" class="ops-prompt-chip" onclick="document.getElementById('copilotQuestionInput').value='{{ prompt }}'">{{ prompt }}</button>
           {% endfor %}
         </div>
       </div>
     </div>
   </div>
-  <div class="col-lg-4">
-    <div class="card shadow-sm mb-3">
-      <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <span class="fw-semibold">Conversations</span>
-        <a href="/copilot" class="btn btn-outline-primary btn-sm py-0">+ New</a>
+
+  <!-- Right Column: Threads & Authorized Data Scope -->
+  <div class="col-lg-4 d-flex flex-column gap-3">
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Saved Threads ({{ conversations|length }})</h2>
+        <a href="/copilot" class="adm-btn adm-btn-sm">+ New</a>
       </div>
-      <div class="list-group list-group-flush small">
+      <div class="d-flex flex-column">
         {% for c in conversations %}
-          <a href="/copilot?c={{ c.id }}" class="list-group-item list-group-item-action {% if active_conv and active_conv.id == c.id %}active{% endif %}">
-            <div class="text-truncate fw-semibold">{{ c.title }}</div>
-            <div class="opacity-75">{{ c.updated_at.strftime('%Y-%m-%d %H:%M') if c.updated_at else '' }}</div>
-          </a>
+        <a href="/copilot?c={{ c.id }}" class="adm-role-item text-decoration-none {% if active_conv and active_conv.id == c.id %}active{% endif %}">
+          <div class="min-w-0">
+            <div class="text-truncate fw-medium" style="font-size:0.8rem;">{{ c.title }}</div>
+            <div class="crm-table-sub font-mono">{{ c.updated_at|app_dt if c.updated_at else '' }}</div>
+          </div>
+          <i class="bi bi-chevron-right text-muted" style="font-size:0.74rem;"></i>
+        </a>
         {% else %}
-          <div class="list-group-item text-muted">No saved threads yet.</div>
+        <div class="p-3 small" style="color:var(--adm-text-muted);">No saved conversations yet.</div>
         {% endfor %}
       </div>
     </div>
-    <div class="card shadow-sm">
-      <div class="card-header bg-white fw-semibold">Authorized Data Scope</div>
-      <div class="card-body small">
-        <div class="d-flex justify-content-between py-1 border-bottom"><span>Inventory &amp; Reorder</span><span class="badge text-bg-{{ 'success' if insights.permissions.get('inventory') else 'secondary' }}">{{ 'Allowed' if insights.permissions.get('inventory') else 'Restricted' }}</span></div>
-        <div class="d-flex justify-content-between py-1 border-bottom"><span>Projects &amp; Budgets</span><span class="badge text-bg-{{ 'success' if insights.permissions.get('projects') else 'secondary' }}">{{ 'Allowed' if insights.permissions.get('projects') else 'Restricted' }}</span></div>
-        <div class="d-flex justify-content-between py-1 border-bottom"><span>Finance &amp; Cash-Flow</span><span class="badge text-bg-{{ 'success' if insights.permissions.get('finance') else 'secondary' }}">{{ 'Allowed' if insights.permissions.get('finance') else 'Restricted' }}</span></div>
-        <div class="d-flex justify-content-between py-1 border-bottom"><span>HR &amp; Payroll</span><span class="badge text-bg-{{ 'success' if insights.permissions.get('hr') else 'secondary' }}">{{ 'Allowed' if insights.permissions.get('hr') else 'Restricted' }}</span></div>
-        <div class="d-flex justify-content-between py-1"><span>After-Sales Service</span><span class="badge text-bg-{{ 'success' if insights.permissions.get('service') else 'secondary' }}">{{ 'Allowed' if insights.permissions.get('service') else 'Restricted' }}</span></div>
+
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Authorized Data Scope</h2>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <tbody>
+            {% for label, key in [
+              ('Inventory & Reorder', 'inventory'),
+              ('Projects & Budgets', 'projects'),
+              ('Finance & Cash-Flow', 'finance'),
+              ('HR & Payroll', 'hr'),
+              ('After-Sales Service', 'service')
+            ] %}
+            {% set allowed = insights.permissions.get(key) %}
+            <tr>
+              <td style="font-size:0.8rem;font-weight:500;">{{ label }}</td>
+              <td class="text-end">
+                <span class="adm-pill {% if allowed %}adm-pill-success{% else %}crm-pill-slate{% endif %}">
+                  <span class="adm-dot"></span>{{ 'Allowed' if allowed else 'Restricted' }}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
     </div>
   </div>
 </div>
 {% endblock %}
-{% block scripts %}
+
+{% block ops_scripts %}
 <script>
 (() => {
   const form = document.getElementById("copilotAskForm");
@@ -92,15 +138,15 @@
   if (!form || !thread || !input) return;
 
   function appendMsg(role, content, citations) {
-    const empty = thread.querySelector(".text-muted.py-3");
+    const empty = thread.querySelector(".copilot-empty-note");
     if (empty) empty.remove();
     const wrap = document.createElement("div");
-    wrap.className = `mb-3 p-3 rounded ${role === "user" ? "bg-primary-subtle ms-4" : "bg-light border me-4"}`;
+    wrap.className = `ops-chat-msg ${role === "user" ? "is-user" : "is-assistant"}`;
     const head = document.createElement("div");
-    head.className = "small fw-semibold mb-1";
+    head.className = "fw-semibold mb-1";
+    head.style.cssText = "font-size:0.74rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--adm-text-muted);";
     head.textContent = role === "user" ? "You" : "Swaffy AI Copilot";
     const body = document.createElement("div");
-    body.className = "small";
     body.style.whiteSpace = "pre-wrap";
     body.textContent = content;
     wrap.append(head, body);
@@ -110,8 +156,8 @@
       for (const c of citations) {
         const a = document.createElement("a");
         a.href = c.href;
-        a.className = "badge text-bg-light border text-decoration-none";
-        a.innerHTML = '<i class="bi bi-box-arrow-up-right me-1"></i>';
+        a.className = "adm-pill text-decoration-none";
+        a.innerHTML = '<i class="bi bi-box-arrow-up-right" style="font-size:0.68rem;"></i>';
         a.append(document.createTextNode(c.label));
         cites.appendChild(a);
       }

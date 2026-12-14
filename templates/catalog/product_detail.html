@@ -1,42 +1,88 @@
-{% extends "layouts/workspace_shell.html" %}
+{% extends "layouts/inv_shell.html" %}
+{% block main_width_class %}adm-main-narrow{% endblock %}
+{% block page_subtitle %}
+<p class="adm-page-sub">{{ product.category|replace('_',' ')|title }} &bull; {{ product.brand or 'Catalog SKU' }} {{ product.model_number or '' }}</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/products" class="adm-btn"><i class="bi bi-arrow-left"></i>Products</a>
+{% endblock %}
+
 {% block content %}
-<div class="card shadow-sm"><div class="card-header bg-white d-flex justify-content-between"><span class="fw-semibold">{{ product.name }}</span><span class="badge text-bg-light border">{{ product.category }}</span></div><div class="card-body">
-  {% if can_view_cost and cost_record %}<div class="alert alert-info py-2"><strong>Restricted Purchase Cost:</strong> ₹{{ cost_record.purchase_cost_inr or "-" }} {% if cost_record.internal_pricing_notes %}— {{ cost_record.internal_pricing_notes }}{% endif %}</div>{% endif %}
-  <form method="post">
-    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
-    <div class="row g-3">
-      <div class="col-md-4"><label class="form-label small">Name</label><input type="text" name="name" value="{{ product.name }}" class="form-control form-control-sm" required /></div>
-      <div class="col-md-3"><label class="form-label small">Brand</label><input type="text" name="brand" value="{{ product.brand }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-3"><label class="form-label small">Model Number</label><input type="text" name="model_number" value="{{ product.model_number }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-2"><label class="form-label small">SKU</label><input type="text" name="sku" value="{{ product.sku }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-3"><label class="form-label small">Category</label><select name="category" class="form-select form-select-sm">{% for v, l in categories %}<option value="{{ v }}" {% if product.category == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-      <div class="col-md-3"><label class="form-label small">Product Type</label><select name="product_type" class="form-select form-select-sm">{% for v, l in product_types %}<option value="{{ v }}" {% if product.product_type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-      <div class="col-md-3"><label class="form-label small">Segment</label><select name="segment_compatibility" class="form-select form-select-sm">{% for v, l in segments %}<option value="{{ v }}" {% if product.segment_compatibility == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-      <div class="col-md-3"><label class="form-label small">Unit</label><select name="unit_of_measure" class="form-select form-select-sm">{% for v, l in units %}<option value="{{ v }}" {% if product.unit_of_measure == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-      <div class="col-md-4"><label class="form-label small">Preferred Supplier</label><select name="preferred_supplier_id" class="form-select form-select-sm"><option value="">— None —</option>{% for s in suppliers %}<option value="{{ s.id }}" {% if product.preferred_supplier_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></div>
-      <div class="col-md-2"><label class="form-label small">Selling Price (₹)</label><input type="number" step="0.01" name="base_selling_price_inr" value="{{ product.base_selling_price_inr }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-2"><label class="form-label small">GST %</label><input type="number" step="0.01" name="gst_rate_pct" value="{{ product.gst_rate_pct }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-2"><label class="form-label small">HSN</label><input type="text" name="hsn_code" value="{{ product.hsn_code }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-1 pt-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_serial_tracked" {% if product.is_serial_tracked %}checked{% endif %} id="snE" /><label class="form-check-label small" for="snE">Serial</label></div></div>
-      <div class="col-md-1 pt-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" {% if product.is_active %}checked{% endif %} id="actE" /><label class="form-check-label small" for="actE">Active</label></div></div>
-      <div class="col-12"><label class="form-label small">Description</label><textarea name="description" rows="2" class="form-control form-control-sm">{{ product.description }}</textarea></div>
-      <div class="col-12"><hr class="my-1" /><div class="fw-semibold small text-muted mb-1">Solar Technical Specs</div></div>
-      <div class="col-md-2"><label class="form-label small">Panel Wp</label><input type="number" step="0.1" name="spec_ratedWattageW" value="{{ specs.get('ratedWattageW', '') }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-2"><label class="form-label small">Efficiency %</label><input type="number" step="0.1" name="spec_efficiencyPct" value="{{ specs.get('efficiencyPct', '') }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-2"><label class="form-label small">Cell Tech</label><input type="text" name="spec_cellTechnology" value="{{ specs.get('cellTechnology', '') }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-2"><label class="form-label small">Inverter kW</label><input type="number" step="0.1" name="spec_ratedCapacityKw" value="{{ specs.get('ratedCapacityKw', '') }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-2"><label class="form-label small">MPPT Count</label><input type="number" step="1" name="spec_mpptCount" value="{{ specs.get('mpptCount', '') }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-2"><label class="form-label small">Phase</label><input type="text" name="spec_phase" value="{{ specs.get('phase', '') }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-3"><label class="form-label small">Battery Cap (kWh)</label><input type="number" step="0.01" name="spec_capacityValue" value="{{ specs.get('capacityValue', '') }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-3"><label class="form-label small">Usable Cap (kWh)</label><input type="number" step="0.01" name="spec_usableCapacityKwh" value="{{ specs.get('usableCapacityKwh', '') }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-3"><label class="form-label small">Warranty (Years)</label><input type="number" step="1" name="spec_warrantyYears" value="{{ specs.get('warrantyYears', '') }}" class="form-control form-control-sm" /></div>
-      {% if can_manage_pricing %}
-      <div class="col-12"><hr class="my-1" /></div>
-      <div class="col-md-4"><label class="form-label small">Purchase Cost (₹)</label><input type="number" step="0.01" name="purchase_cost_inr" value="{{ cost_record.purchase_cost_inr if cost_record and cost_record.purchase_cost_inr else '' }}" class="form-control form-control-sm" /></div>
-      <div class="col-md-8"><label class="form-label small">Internal Notes</label><input type="text" name="internal_pricing_notes" value="{{ cost_record.internal_pricing_notes if cost_record else '' }}" class="form-control form-control-sm" /></div>
-      {% endif %}
+{% if can_view_cost and cost_record %}
+<div class="adm-section mb-3" style="border-color: var(--adm-info);">
+  <div class="adm-panel-body py-2 px-3 small d-flex justify-content-between align-items-center">
+    <span><strong>Restricted Purchase Cost:</strong> <span class="font-mono fw-semibold">{{ cost_record.purchase_cost_inr|inr if cost_record.purchase_cost_inr else '-' }}</span></span>
+    {% if cost_record.internal_pricing_notes %}<span style="color:var(--adm-text-muted);">{{ cost_record.internal_pricing_notes }}</span>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+
+  <section class="adm-section">
+    <div class="adm-section-head">
+      <div>
+        <h2 class="adm-section-title">Product Definition &amp; Tax Settings</h2>
+      </div>
+      <span class="adm-pill {% if product.is_active %}adm-pill-success{% else %}crm-pill-slate{% endif %}">
+        <span class="adm-dot"></span>{{ 'Active' if product.is_active else 'Archived' }}
+      </span>
     </div>
-    {% if can_manage %}<button type="submit" class="btn btn-primary btn-sm mt-3">Update Product</button>{% endif %}
-  </form>
-</div></div>
+    <div class="crm-form-grid">
+      <div class="row g-3">
+        <div class="col-md-5"><label class="crm-field-label">Name <span class="crm-req">*</span></label><input type="text" name="name" value="{{ product.name }}" class="adm-input" required {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-3"><label class="crm-field-label">Brand</label><input type="text" name="brand" value="{{ product.brand }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-2"><label class="crm-field-label">Model #</label><input type="text" name="model_number" value="{{ product.model_number }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-2"><label class="crm-field-label">SKU</label><input type="text" name="sku" value="{{ product.sku }}" class="adm-input font-mono text-uppercase" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-3"><label class="crm-field-label">Category</label><select name="category" class="adm-select" {{ 'disabled' if not can_manage else '' }}>{% for v, l in categories %}<option value="{{ v }}" {% if product.category == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><label class="crm-field-label">Product Type</label><select name="product_type" class="adm-select" {{ 'disabled' if not can_manage else '' }}>{% for v, l in product_types %}<option value="{{ v }}" {% if product.product_type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><label class="crm-field-label">Segment</label><select name="segment_compatibility" class="adm-select" {{ 'disabled' if not can_manage else '' }}>{% for v, l in segments %}<option value="{{ v }}" {% if product.segment_compatibility == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><label class="crm-field-label">Unit</label><select name="unit_of_measure" class="adm-select" {{ 'disabled' if not can_manage else '' }}>{% for v, l in units %}<option value="{{ v }}" {% if product.unit_of_measure == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-4"><label class="crm-field-label">Preferred Supplier</label><select name="preferred_supplier_id" class="adm-select" {{ 'disabled' if not can_manage else '' }}><option value="">-- None --</option>{% for s in suppliers %}<option value="{{ s.id }}" {% if product.preferred_supplier_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-2"><label class="crm-field-label">Selling Price (INR)</label><input type="number" step="0.01" name="base_selling_price_inr" value="{{ product.base_selling_price_inr }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-2"><label class="crm-field-label">GST %</label><input type="number" step="0.01" name="gst_rate_pct" value="{{ product.gst_rate_pct }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-2"><label class="crm-field-label">HSN</label><input type="text" name="hsn_code" value="{{ product.hsn_code }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-1 pt-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_serial_tracked" {% if product.is_serial_tracked %}checked{% endif %} id="snE" {{ 'disabled' if not can_manage else '' }} /><label class="form-check-label small" for="snE">Serial</label></div></div>
+        <div class="col-md-1 pt-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" {% if product.is_active %}checked{% endif %} id="actE" {{ 'disabled' if not can_manage else '' }} /><label class="form-check-label small" for="actE">Active</label></div></div>
+        <div class="col-12"><label class="crm-field-label">Description</label><textarea name="description" rows="2" class="adm-textarea" {{ 'disabled' if not can_manage else '' }}>{{ product.description }}</textarea></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="adm-section">
+    <div class="adm-section-head"><h2 class="adm-section-title">Solar Technical Specifications</h2></div>
+    <div class="crm-form-grid">
+      <div class="row g-3">
+        <div class="col-md-2"><label class="crm-field-label">Panel Wp</label><input type="number" step="0.1" name="spec_ratedWattageW" value="{{ specs.get('ratedWattageW', '') }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-2"><label class="crm-field-label">Efficiency %</label><input type="number" step="0.1" name="spec_efficiencyPct" value="{{ specs.get('efficiencyPct', '') }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-2"><label class="crm-field-label">Cell Tech</label><input type="text" name="spec_cellTechnology" value="{{ specs.get('cellTechnology', '') }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-2"><label class="crm-field-label">Inverter kW</label><input type="number" step="0.1" name="spec_ratedCapacityKw" value="{{ specs.get('ratedCapacityKw', '') }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-2"><label class="crm-field-label">MPPT Count</label><input type="number" step="1" name="spec_mpptCount" value="{{ specs.get('mpptCount', '') }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-2"><label class="crm-field-label">Phase</label><input type="text" name="spec_phase" value="{{ specs.get('phase', '') }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-4"><label class="crm-field-label">Battery Cap (kWh)</label><input type="number" step="0.01" name="spec_capacityValue" value="{{ specs.get('capacityValue', '') }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-4"><label class="crm-field-label">Usable Cap (kWh)</label><input type="number" step="0.01" name="spec_usableCapacityKwh" value="{{ specs.get('usableCapacityKwh', '') }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-4"><label class="crm-field-label">Warranty (Years)</label><input type="number" step="1" name="spec_warrantyYears" value="{{ specs.get('warrantyYears', '') }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+      </div>
+    </div>
+    {% if not can_manage_pricing and can_manage %}
+    <div class="adm-section-foot"><button type="submit" class="adm-btn adm-btn-primary">Update Product</button></div>
+    {% endif %}
+  </section>
+
+  {% if can_manage_pricing %}
+  <section class="adm-section">
+    <div class="adm-section-head"><h2 class="adm-section-title">Restricted Purchase Costing</h2></div>
+    <div class="crm-form-grid">
+      <div class="row g-3">
+        <div class="col-md-4"><label class="crm-field-label">Purchase Cost (INR)</label><input type="number" step="0.01" name="purchase_cost_inr" value="{{ cost_record.purchase_cost_inr if cost_record and cost_record.purchase_cost_inr else '' }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-8"><label class="crm-field-label">Internal Pricing Notes</label><input type="text" name="internal_pricing_notes" value="{{ cost_record.internal_pricing_notes if cost_record else '' }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
+      </div>
+    </div>
+    {% if can_manage %}
+    <div class="adm-section-foot"><button type="submit" class="adm-btn adm-btn-primary"><i class="bi bi-check2"></i>Update Product</button></div>
+    {% endif %}
+  </section>
+  {% endif %}
+</form>
 {% endblock %}

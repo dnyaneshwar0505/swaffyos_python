@@ -1,38 +1,71 @@
-{% extends "layouts/workspace_shell.html" %}
-{% block topbar_actions %}<a href="/products" class="btn btn-outline-secondary btn-sm">Back to Products</a>{% endblock %}
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Master curated solar SKUs ready to import directly into your company catalog with custom pricing.</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/products" class="adm-btn"><i class="bi bi-arrow-left"></i>Back to Products</a>
+{% endblock %}
+
 {% block content %}
-<div class="card shadow-sm mb-3"><div class="card-body">
-  <form method="get" class="row g-2 align-items-end">
-    <div class="col-md-5"><input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Search master solar SKUs..." /></div>
-    <div class="col-md-5"><select name="category" class="form-select form-select-sm"><option value="">All categories</option>{% for v, l in categories %}<option value="{{ v }}" {% if category_filter == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-    <div class="col-md-2"><button type="submit" class="btn btn-outline-secondary btn-sm w-100">Filter</button></div>
-  </form>
-</div></div>
-<div class="card shadow-sm"><div class="table-responsive"><table class="table table-hover mb-0 align-middle">
-  <thead class="table-light"><tr><th>Shared Solar SKU</th><th>Category</th><th>HSN / GST</th><th>Specs</th><th>Import to Workspace</th></tr></thead>
-  <tbody>
-    {% for sp in shared_products %}
-      <tr>
-        <td><strong>{{ sp.name }}</strong><div class="small text-muted">{{ sp.brand }} {{ sp.model_number }}</div></td>
-        <td>{{ category_labels.get(sp.category, sp.category) }}</td>
-        <td class="small">{{ sp.hsn_code or '-' }} ({{ sp.default_gst_rate_pct }}%)</td>
-        <td class="small text-muted">{% for k, v in sp.specs.items() %}{{ k }}: {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
-        <td>
-          {% if can_manage %}
-            <form method="post" class="d-flex gap-1">
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <form method="get" action="/products/shared" class="d-flex flex-wrap align-items-center gap-2 w-100">
+      <div style="flex: 1 1 240px; max-width: 340px;">
+        <input type="text" name="q" value="{{ query }}" class="adm-input" placeholder="Search master solar SKUs..." />
+      </div>
+      <div style="width: 220px;">
+        <select name="category" class="adm-select">
+          <option value="">All Categories</option>
+          {% for v, l in categories %}<option value="{{ v }}" {% if category_filter == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="adm-btn adm-btn-primary">Filter</button>
+      {% if query or category_filter %}<a href="/products/shared" class="adm-btn">Reset</a>{% endif %}
+      <span class="ms-auto font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ shared_products|length }} master SKUs</span>
+    </form>
+  </div>
+
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Shared Solar SKU</th>
+          <th>Category</th>
+          <th>HSN / GST</th>
+          <th>Technical Specs</th>
+          <th class="text-end">Import to Workspace</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sp in shared_products %}
+        <tr>
+          <td>
+            <div class="fw-semibold">{{ sp.name }}</div>
+            <div class="crm-table-sub">{{ sp.brand }} {{ sp.model_number }}</div>
+          </td>
+          <td style="font-size:0.79rem;">{{ category_labels.get(sp.category, sp.category) }}</td>
+          <td class="font-mono" style="font-size:0.76rem;">{{ sp.hsn_code or '-' }} ({{ sp.default_gst_rate_pct }}%)</td>
+          <td style="font-size:0.75rem;color:var(--adm-text-muted);">
+            {% for k, v in sp.specs.items() %}{{ k }}: {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}
+          </td>
+          <td class="text-end">
+            {% if can_manage %}
+            <form method="post" class="d-inline-flex gap-1 align-items-center">
               <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
               <input type="hidden" name="shared_product_id" value="{{ sp.id }}" />
-              <input type="number" step="0.01" name="base_selling_price_inr" value="0" placeholder="Price ₹" class="form-control form-control-sm" style="max-width:110px" />
-              <button type="submit" class="btn btn-primary btn-sm">Import</button>
+              <input type="number" step="0.01" name="base_selling_price_inr" value="0" placeholder="Price INR" class="adm-input font-mono" style="height:28px;width:110px;" />
+              <button type="submit" class="adm-btn adm-btn-primary adm-btn-sm">Import</button>
             </form>
-          {% else %}
-            <span class="text-muted small">View only</span>
-          {% endif %}
-        </td>
-      </tr>
-    {% else %}
-      <tr><td colspan="5" class="text-muted small">No matching shared products.</td></tr>
-    {% endfor %}
-  </tbody>
-</table></div></div>
+            {% else %}
+            <span class="small" style="color:var(--adm-text-muted);">View only</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center py-5" style="color:var(--adm-text-muted);">No matching shared products.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
 {% endblock %}

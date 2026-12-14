@@ -1,58 +1,235 @@
-{% extends "layouts/workspace_shell.html" %}
+{% extends "layouts/crm_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Track acquisition spend, cost per lead, conversion velocity, and collected revenue ROI across channels.</p>
+{% endblock %}
+{% block page_actions %}
+{% if can_manage %}
+<button type="button" class="adm-btn adm-btn-primary" data-adm-drawer-open="launchCampaignDrawer">
+  <i class="bi bi-plus-lg"></i>Launch Campaign
+</button>
+{% endif %}
+{% endblock %}
+
 {% block content %}
-<div class="row g-3">
-  <div class="col-lg-8">
-    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Campaign Attribution &amp; ROI ({{ roi_rows|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 align-middle">
-      <thead class="table-light"><tr><th>Campaign</th><th>Channel</th><th class="text-end">Spend</th><th class="text-end">Leads</th><th class="text-end">CPL</th><th class="text-end">Collected</th><th class="text-end">ROI</th>{% if can_manage %}<th></th>{% endif %}</tr></thead>
+{% set mkt = namespace(spend=0, leads=0, won=0, collected=0) %}
+{% for r in roi_rows %}
+  {% set mkt.spend = mkt.spend + (r.campaign.spend_inr|float) %}
+  {% set mkt.leads = mkt.leads + (r.leads_count or 0) %}
+  {% set mkt.won = mkt.won + (r.won_count or 0) %}
+  {% set mkt.collected = mkt.collected + (r.collected_inr|float) %}
+{% endfor %}
+
+<!-- 4-Column Marketing Metric Strip -->
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Active Campaigns</div>
+    <div class="adm-metric-value">{{ roi_rows|length }}</div>
+    <div class="adm-metric-meta">Tracked UTM &amp; webhook sources</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Ad Spend</div>
+    <div class="adm-metric-value font-mono">{{ mkt.spend|inr }}</div>
+    <div class="adm-metric-meta">Cumulative campaign expenditure</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Attributed Leads</div>
+    <div class="adm-metric-value">{{ mkt.leads }} <span style="font-size:0.85rem;font-weight:500;color:var(--adm-text-muted);">({{ mkt.won }} won)</span></div>
+    <div class="adm-metric-meta">Cross-channel inquiry volume</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Collected Revenue</div>
+    <div class="adm-metric-value font-mono text-success">{{ mkt.collected|inr }}</div>
+    <div class="adm-metric-meta">Paid invoice collections attributed</div>
+  </div>
+</div>
+
+<!-- Campaign Attribution & ROI Table -->
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <h2 class="adm-panel-title">Campaign Attribution &amp; ROI ({{ roi_rows|length }})</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Campaign &amp; UTM Tag</th>
+          <th>Channel</th>
+          <th>Status</th>
+          <th class="text-end">Budget</th>
+          <th class="text-end">Actual Spend</th>
+          <th class="text-end">Leads (Won)</th>
+          <th class="text-end">CPL</th>
+          <th class="text-end">Collected</th>
+          <th class="text-end">ROI</th>
+          {% if can_manage %}<th class="text-end">Actions</th>{% endif %}
+        </tr>
+      </thead>
       <tbody>
         {% for r in roi_rows %}
           {% set c = r.campaign %}
           <tr>
-            <td><strong>{{ c.name }}</strong> <span class="badge text-bg-light border">{{ c.status }}</span>{% if c.utm_campaign %}<div class="small text-muted">utm: {{ c.utm_source }} / {{ c.utm_medium }} / {{ c.utm_campaign }}</div>{% endif %}</td>
-            <td class="small">{{ c.channel }}</td>
-            <td class="text-end">{{ c.spend_inr|inr }}</td>
-            <td class="text-end">{{ r.leads_count }} ({{ r.won_count }} won)</td>
-            <td class="text-end">{{ r.cpl_inr|inr }}</td>
-            <td class="text-end">{{ r.collected_inr|inr }}</td>
-            <td class="text-end">{% if r.roi_pct is not none %}{{ r.roi_pct }}%{% else %}-{% endif %}</td>
+            <td>
+              <div class="fw-semibold">{{ c.name }}</div>
+              {% if c.utm_campaign or c.utm_source %}
+              <div class="crm-table-sub font-mono">utm: {{ c.utm_source or '-' }} / {{ c.utm_medium or '-' }} / {{ c.utm_campaign or '-' }}</div>
+              {% endif %}
+            </td>
+            <td style="font-size:0.79rem;">{{ c.channel|replace('_',' ')|title }}</td>
+            <td>
+              <span class="adm-pill {% if c.status == 'active' %}adm-pill-success{% elif c.status == 'paused' %}adm-pill-warn{% else %}crm-pill-slate{% endif %}">
+                <span class="adm-dot"></span>{{ c.status|title }}
+              </span>
+            </td>
+            <td class="text-end font-mono">{{ c.budget_inr|inr }}</td>
+            <td class="text-end font-mono">{{ c.spend_inr|inr }}</td>
+            <td class="text-end font-mono">{{ r.leads_count }} <span class="text-muted">({{ r.won_count }})</span></td>
+            <td class="text-end font-mono">{{ r.cpl_inr|inr }}</td>
+            <td class="text-end font-mono fw-semibold text-success">{{ r.collected_inr|inr }}</td>
+            <td class="text-end font-mono fw-semibold">{% if r.roi_pct is not none %}{{ r.roi_pct }}%{% else %}-{% endif %}</td>
             {% if can_manage %}
             <td class="text-end">
-              <button class="btn btn-outline-secondary btn-sm py-0" type="button" data-bs-toggle="collapse" data-bs-target="#editCamp-{{ c.id }}">Edit</button>
-              <div class="collapse mt-1 text-start" id="editCamp-{{ c.id }}">
-                <form method="post" class="row g-1 border rounded p-2 bg-light" style="min-width:240px;">
-                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="update" /><input type="hidden" name="campaign_id" value="{{ c.id }}" />
-                  <div class="col-12"><input type="text" name="name" value="{{ c.name }}" class="form-control form-control-sm" required /></div>
-                  <div class="col-6"><select name="status" class="form-select form-select-sm">{% for v, l in statuses %}<option value="{{ v }}" {{ 'selected' if c.status == v else '' }}>{{ l }}</option>{% endfor %}</select></div>
-                  <div class="col-6"><input type="number" step="0.01" name="spend_inr" value="{{ c.spend_inr }}" placeholder="Spend" class="form-control form-control-sm" /></div>
-                  <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Update</button></div>
-                </form>
-              </div>
+              <button type="button" class="adm-btn adm-btn-sm"
+                data-campaign-edit='{{ {
+                  "id": c.id|string,
+                  "name": c.name,
+                  "channel": c.channel,
+                  "status": c.status,
+                  "budget_inr": (c.budget_inr|string),
+                  "spend_inr": (c.spend_inr|string),
+                  "utm_source": c.utm_source or "",
+                  "utm_medium": c.utm_medium or "",
+                  "utm_campaign": c.utm_campaign or "",
+                  "notes": c.notes or ""
+                }|tojson }}'>Edit</button>
             </td>
             {% endif %}
           </tr>
         {% else %}
-          <tr><td colspan="{{ 8 if can_manage else 7 }}" class="text-muted small">No campaigns created yet.</td></tr>
+          <tr><td colspan="{{ 10 if can_manage else 9 }}" class="text-center py-5" style="color:var(--adm-text-muted);">No campaigns launched yet.</td></tr>
         {% endfor %}
       </tbody>
-    </table></div></div>
+    </table>
   </div>
-  {% if can_manage %}
-  <div class="col-lg-4">
-    <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Launch Campaign</div><div class="card-body">
-      <form method="post" class="row g-2">
-        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create" />
-        <div class="col-12"><label class="form-label small">Campaign Name</label><input type="text" name="name" class="form-control form-control-sm" required /></div>
-        <div class="col-6"><label class="form-label small">Channel</label><select name="channel" class="form-select form-select-sm">{% for v, l in channels %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
-        <div class="col-6"><label class="form-label small">Status</label><select name="status" class="form-select form-select-sm">{% for v, l in statuses %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
-        <div class="col-6"><label class="form-label small">Budget (₹)</label><input type="number" step="0.01" name="budget_inr" value="0" class="form-control form-control-sm" /></div>
-        <div class="col-6"><label class="form-label small">Actual Spend (₹)</label><input type="number" step="0.01" name="spend_inr" value="0" class="form-control form-control-sm" /></div>
-        <div class="col-4"><label class="form-label small">UTM Source</label><input type="text" name="utm_source" class="form-control form-control-sm" /></div>
-        <div class="col-4"><label class="form-label small">UTM Medium</label><input type="text" name="utm_medium" class="form-control form-control-sm" /></div>
-        <div class="col-4"><label class="form-label small">UTM Campaign</label><input type="text" name="utm_campaign" class="form-control form-control-sm" /></div>
-        <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100 mt-1">Create Campaign</button></div>
-      </form>
-    </div></div>
-  </div>
-  {% endif %}
 </div>
+
+{% if can_manage %}
+<!-- Drawer 1: Launch Campaign -->
+<aside id="launchCampaignDrawer" class="adm-drawer adm-drawer-lg">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 class="adm-panel-title">Launch Marketing Campaign</h3>
+      <p class="adm-section-desc">Configure spend budget and UTM parameters for automated lead attribution.</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="launchCampaignDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="d-flex flex-column flex-grow-1 overflow-hidden">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="create" />
+    <div class="adm-drawer-body">
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="crm-field-label">Campaign Name <span class="crm-req">*</span></label>
+          <input type="text" name="name" class="adm-input" placeholder="e.g. Q3 Pune Residential Solar Meta Ads" required />
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Channel</label>
+          <select name="channel" class="adm-select">{% for v, l in channels %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Status</label>
+          <select name="status" class="adm-select">{% for v, l in statuses %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Planned Budget (INR)</label>
+          <input type="number" step="0.01" name="budget_inr" value="0" class="adm-input font-mono" />
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Actual Spend (INR)</label>
+          <input type="number" step="0.01" name="spend_inr" value="0" class="adm-input font-mono" />
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">UTM Source</label>
+          <input type="text" name="utm_source" class="adm-input font-mono" placeholder="google / meta" />
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">UTM Medium</label>
+          <input type="text" name="utm_medium" class="adm-input font-mono" placeholder="cpc / paid_social" />
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">UTM Campaign</label>
+          <input type="text" name="utm_campaign" class="adm-input font-mono" placeholder="solar_2026" />
+        </div>
+        <div class="col-12">
+          <label class="crm-field-label">Campaign Notes</label>
+          <textarea name="notes" rows="2" class="adm-textarea"></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="adm-drawer-foot">
+      <button type="button" class="adm-btn" data-adm-drawer-close="launchCampaignDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary"><i class="bi bi-check2"></i>Create Campaign</button>
+    </div>
+  </form>
+</aside>
+
+<!-- Drawer 2: Edit Campaign -->
+<aside id="editCampaignDrawer" class="adm-drawer adm-drawer-lg">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 id="ecDrawerTitle" class="adm-panel-title">Edit Campaign</h3>
+      <p class="adm-section-desc">Update spend, campaign status, or UTM parameters.</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="editCampaignDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="d-flex flex-column flex-grow-1 overflow-hidden">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="update" />
+    <input type="hidden" name="campaign_id" id="ecCampId" value="" />
+    <div class="adm-drawer-body">
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="crm-field-label">Campaign Name <span class="crm-req">*</span></label>
+          <input type="text" name="name" id="ecName" class="adm-input" required />
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Channel</label>
+          <select name="channel" id="ecChannel" class="adm-select">{% for v, l in channels %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Status</label>
+          <select name="status" id="ecStatus" class="adm-select">{% for v, l in statuses %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Budget (INR)</label>
+          <input type="number" step="0.01" name="budget_inr" id="ecBudget" class="adm-input font-mono" />
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Actual Spend (INR)</label>
+          <input type="number" step="0.01" name="spend_inr" id="ecSpend" class="adm-input font-mono" />
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">UTM Source</label>
+          <input type="text" name="utm_source" id="ecUtmSource" class="adm-input font-mono" />
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">UTM Medium</label>
+          <input type="text" name="utm_medium" id="ecUtmMedium" class="adm-input font-mono" />
+        </div>
+        <div class="col-md-4">
+          <label class="crm-field-label">UTM Campaign</label>
+          <input type="text" name="utm_campaign" id="ecUtmCampaign" class="adm-input font-mono" />
+        </div>
+        <div class="col-12">
+          <label class="crm-field-label">Notes</label>
+          <textarea name="notes" id="ecNotes" rows="2" class="adm-textarea"></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="adm-drawer-foot">
+      <button type="button" class="adm-btn" data-adm-drawer-close="editCampaignDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary"><i class="bi bi-check2"></i>Update Campaign</button>
+    </div>
+  </form>
+</aside>
+{% endif %}
 {% endblock %}

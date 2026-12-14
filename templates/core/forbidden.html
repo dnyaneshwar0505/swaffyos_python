@@ -1,10 +1,20 @@
 {% extends "layouts/workspace_shell.html" %}
 {% block content %}
-<div class="card shadow-sm border-danger">
-  <div class="card-body">
-    <h2 class="h5 text-danger fw-bold">403 — Access Denied</h2>
-    <p>{{ message|default("You do not have permission to access this resource.") }}</p>
-    <a href="/workspace" class="btn btn-outline-secondary">Return to Dashboard</a>
+<div class="card shadow-sm border-danger mx-auto mt-3" style="max-width: 560px;">
+  <div class="card-body p-4 text-center">
+    <div class="rounded-circle bg-danger bg-opacity-10 text-danger d-inline-flex align-items-center justify-content-center mb-3" style="width: 56px; height: 56px;">
+      <i class="bi bi-shield-lock-fill fs-3"></i>
+    </div>
+    <h2 class="h5 text-danger fw-bold mb-2">403 &mdash; Access Denied</h2>
+    <p class="small text-muted mb-4">{{ message|default("You do not have permission to access this module or page.") }}</p>
+    <div class="d-flex justify-content-center gap-2 flex-wrap">
+      <a href="/select-portal" class="btn btn-primary btn-sm"><i class="bi bi-grid-3x3-gap me-1"></i>Select Portal</a>
+      <a href="/workspace" class="btn btn-outline-secondary btn-sm">Dashboard</a>
+      <form method="post" action="/logout" class="d-inline">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+        <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-box-arrow-right me-1"></i>Sign Out</button>
+      </form>
+    </div>
   </div>
 </div>
 {% endblock %}

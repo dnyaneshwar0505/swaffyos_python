@@ -1,50 +1,54 @@
-{% extends "layouts/workspace_shell.html" %}
-{% block topbar_actions %}
-  {% if can_manage %}
-    <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_invoice" /><button class="btn btn-success btn-sm"><i class="bi bi-receipt me-1"></i>Draft Project Invoice</button></form>
-  {% endif %}
-  <a href="/api/projects/{{ project.id }}/commissioning-pdf" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-earmark-pdf me-1"></i>Commissioning Certificate PDF</a>
+{% extends "layouts/ops_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">{{ project.project_number }} &bull; {{ project.segment|title }} &bull; {{ project.customer_name }} &bull; {{ project.site_city or project.site_address or 'Site execution' }}</p>
 {% endblock %}
-{% block content %}
-<div class="row g-2 mb-3">
-  <div class="col-md-3"><div class="card shadow-sm"><div class="card-body p-3"><div class="small text-muted">Project</div><div class="fs-5 fw-bold">{{ project.project_number }}</div><div class="small text-muted">{{ project.project_name }} ({{ project.status }})</div></div></div></div>
-  <div class="col-md-3"><div class="card shadow-sm"><div class="card-body p-3"><div class="small text-muted">Capacity / Customer</div><div class="fs-5 fw-bold">{{ project.system_capacity_kw }} kW</div><div class="small text-muted">{{ project.customer_name }}</div></div></div></div>
-  <div class="col-md-3"><div class="card shadow-sm"><div class="card-body p-3"><div class="small text-muted">Contract / Invoiced</div><div class="fs-5 fw-bold">{{ pnl.contract_value_inr|inr }}</div><div class="small text-success">Collected: {{ pnl.collected_inr|inr }}</div></div></div></div>
-  <div class="col-md-3"><div class="card shadow-sm"><div class="card-body p-3"><div class="small text-muted">Project Net Profit</div><div class="fs-5 fw-bold text-{{ 'success' if pnl.net_profit_inr >= 0 else 'danger' }}">{{ pnl.net_profit_inr|inr }} ({{ pnl.margin_pct }}%)</div><div class="small text-muted">Mat {{ pnl.material_cost_inr|inr }} + Exp {{ pnl.direct_expenses_inr|inr }}</div>{% if pnl.over_budget %}<span class="badge text-bg-danger mt-1">Over Budget!</span>{% endif %}</div></div></div>
-</div>
-
+{% block page_actions %}
+<a href="/projects" class="adm-btn"><i class="bi bi-arrow-left"></i>Projects</a>
 {% if can_manage %}
-<div class="card shadow-sm mb-3">
-  <div class="card-header bg-white d-flex justify-content-between align-items-center">
-    <span class="fw-semibold">Project Details &amp; Budgets</span>
-    <button class="btn btn-link btn-sm p-0 text-decoration-none" type="button" data-bs-toggle="collapse" data-bs-target="#editProjBox">Edit Project / Budgets</button>
+<button type="button" class="adm-btn" data-adm-drawer-open="editProjectDrawer"><i class="bi bi-sliders2"></i>Edit Project &amp; Budgets</button>
+<form method="post" class="d-inline">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+  <input type="hidden" name="action" value="create_invoice" />
+  <button type="submit" class="adm-btn"><i class="bi bi-receipt text-success"></i>Draft Project Invoice</button>
+</form>
+{% endif %}
+<a href="/api/projects/{{ project.id }}/commissioning-pdf" target="_blank" class="adm-btn adm-btn-primary"><i class="bi bi-file-earmark-pdf"></i>Commissioning PDF</a>
+{% endblock %}
+
+{% block content %}
+<!-- 4-Column Project Execution & P&L Strip -->
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Project Status</div>
+    <div class="adm-metric-value font-mono" style="font-size:1.1rem;">{{ project.project_number }}</div>
+    <div class="adm-metric-meta">
+      <span class="adm-pill {% if project.status == 'completed' %}adm-pill-success{% elif project.status in ('delayed','cancelled') %}adm-pill-danger{% elif project.status == 'on_hold' %}adm-pill-warn{% else %}crm-pill-purple{% endif %}">
+        <span class="adm-dot"></span>{{ project.status|replace('_',' ')|title }}
+      </span>
+    </div>
   </div>
-  <div class="collapse" id="editProjBox">
-    <div class="card-body">
-      <form method="post" class="row g-2 mb-3">
-        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="update_project" />
-        <div class="col-md-4"><label class="form-label small mb-0">Project Name</label><input type="text" name="project_name" value="{{ project.project_name }}" class="form-control form-control-sm" required /></div>
-        <div class="col-md-2"><label class="form-label small mb-0">Status</label><select name="status" class="form-select form-select-sm">{% for v, l in project_statuses %}<option value="{{ v }}" {% if project.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-        <div class="col-md-3"><label class="form-label small mb-0">Project Manager</label><select name="assigned_pm_id" class="form-select form-select-sm"><option value="">— Unassigned —</option>{% for u in company_users %}<option value="{{ u.id }}" {% if project.assigned_pm_id == u.id %}selected{% endif %}>{{ u.email }}</option>{% endfor %}</select></div>
-        <div class="col-md-3"><label class="form-label small mb-0">Target Start Date</label><input type="date" name="target_start_date" value="{{ project.target_start_date or '' }}" class="form-control form-control-sm" /></div>
-        <div class="col-md-3"><label class="form-label small mb-0">Expected Completion</label><input type="date" name="expected_completion_date" value="{{ project.expected_completion_date or '' }}" class="form-control form-control-sm" /></div>
-        <div class="col-md-5"><label class="form-label small mb-0">Site Address</label><input type="text" name="site_address" value="{{ project.site_address }}" class="form-control form-control-sm" /></div>
-        <div class="col-md-4"><label class="form-label small mb-0">Notes</label><input type="text" name="notes" value="{{ project.notes }}" class="form-control form-control-sm" /></div>
-        <div class="col-12"><button type="submit" class="btn btn-primary btn-sm">Save Project Details</button></div>
-      </form>
-      <form method="post" class="row g-2 border-top pt-2">
-        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="update_budgets" />
-        <div class="col-md-3"><label class="form-label small mb-0">Material Budget ₹</label><input type="number" step="0.01" name="budget_inr" value="{{ project.budget_inr }}" class="form-control form-control-sm" /></div>
-        <div class="col-md-3"><label class="form-label small mb-0">Labor Budget ₹</label><input type="number" step="0.01" name="labor_budget_inr" value="{{ project.labor_budget_inr }}" class="form-control form-control-sm" /></div>
-        <div class="col-md-3"><label class="form-label small mb-0">Other Budget ₹</label><input type="number" step="0.01" name="other_budget_inr" value="{{ project.other_budget_inr }}" class="form-control form-control-sm" /></div>
-        <div class="col-md-3 d-flex align-items-end"><button type="submit" class="btn btn-outline-primary btn-sm w-100">Save Budgets</button></div>
-      </form>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">System Size &amp; Client</div>
+    <div class="adm-metric-value font-mono">{{ project.system_capacity_kw }} kW</div>
+    <div class="adm-metric-meta text-truncate">{{ project.customer_name }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Contract &amp; Collections</div>
+    <div class="adm-metric-value font-mono">{{ pnl.contract_value_inr|inr }}</div>
+    <div class="adm-metric-meta text-success font-mono">Collected: {{ pnl.collected_inr|inr }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Project Net Profit</div>
+    <div class="adm-metric-value font-mono text-{{ 'success' if pnl.net_profit_inr >= 0 else 'danger' }}">{{ pnl.net_profit_inr|inr }} <span style="font-size:0.85rem;font-weight:500;">({{ pnl.margin_pct }}%)</span></div>
+    <div class="adm-metric-meta font-mono">
+      Mat {{ pnl.material_cost_inr|inr }} + Exp {{ pnl.direct_expenses_inr|inr }}
+      {% if pnl.over_budget %}<span class="badge text-bg-danger ms-1">Over Budget</span>{% endif %}
     </div>
   </div>
 </div>
-{% endif %}
 
-<ul class="nav nav-tabs mb-3" role="tablist">
+<!-- Workspace Sub-Tabs -->
+<ul class="nav ops-tab-nav" role="tablist">
   <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabStages" type="button">Execution Stages &amp; Team</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabBOM" type="button">BOM &amp; Stock Consumption ({{ bom_rows|length }})</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabQC" type="button">QC &amp; Site Photos ({{ qc_items|length }})</button></li>
@@ -52,202 +56,468 @@
 </ul>
 
 <div class="tab-content">
+  <!-- TAB 1: Stages & Team -->
   <div class="tab-pane fade show active" id="tabStages">
-    <div class="row g-3">
+    <div class="row g-4 align-items-start">
       <div class="col-lg-7">
-        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Execution Stages</div><div class="card-body">
-          {% for s in project.stages %}
-            <div class="border-bottom pb-2 mb-2">
-              <div class="d-flex justify-content-between align-items-center"><strong>{{ s.stage_order }}. {{ s.title }}</strong><span class="badge text-bg-light border">{{ s.status }}</span></div>
-              <div class="small text-muted">Due: {{ s.target_due_date or '-' }}</div>
-              {% if s.blocker_reason %}<div class="small text-danger">Reason: {{ s.blocker_reason }}</div>{% endif %}
+        <div class="adm-panel">
+          <div class="adm-panel-head">
+            <h2 class="adm-panel-title">Milestone Stages ({{ project.stages|length }})</h2>
+          </div>
+          <div class="table-responsive">
+            <table class="adm-table">
+              <thead>
+                <tr>
+                  <th>Stage &amp; Blocker</th>
+                  <th>Owner &amp; Due</th>
+                  <th>Status</th>
+                  {% if can_manage %}<th>Controls</th>{% endif %}
+                </tr>
+              </thead>
+              <tbody>
+                {% for s in project.stages %}
+                <tr>
+                  <td>
+                    <div class="fw-semibold">{{ s.stage_order }}. {{ s.title }}</div>
+                    {% if s.notes %}<div class="crm-table-sub">{{ s.notes }}</div>{% endif %}
+                    {% if s.blocker_reason %}<div class="crm-table-sub text-danger">Blocker: {{ s.blocker_reason }}</div>{% endif %}
+                  </td>
+                  <td style="font-size:0.76rem;">
+                    <div>{{ s.responsible_user.email if s.responsible_user else 'Unassigned' }}</div>
+                    <div class="crm-table-sub font-mono">Due: {{ s.target_due_date or '-' }}</div>
+                  </td>
+                  <td>
+                    <span class="adm-pill {% if s.status == 'completed' %}adm-pill-success{% elif s.status in ('blocked','delayed') %}adm-pill-danger{% elif s.status == 'in_progress' %}crm-pill-purple{% else %}crm-pill-slate{% endif %}">
+                      <span class="adm-dot"></span>{{ s.status|replace('_',' ')|title }}
+                    </span>
+                  </td>
+                  {% if can_manage %}
+                  <td>
+                    <form method="post" class="d-flex gap-1 flex-wrap mb-1">
+                      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                      <input type="hidden" name="action" value="transition_stage" />
+                      <input type="hidden" name="stage_id" value="{{ s.id }}" />
+                      <select name="target_status" class="adm-select" style="height:27px;width:125px;font-size:0.73rem;">
+                        {% for v, l in stage_statuses %}<option value="{{ v }}" {% if s.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+                      </select>
+                      <input type="text" name="blocker_reason" class="adm-input" style="height:27px;width:135px;font-size:0.73rem;" placeholder="Blocker reason" />
+                      <button type="submit" class="adm-btn adm-btn-sm">Update</button>
+                    </form>
+                    <form method="post" class="d-flex gap-1 flex-wrap">
+                      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                      <input type="hidden" name="action" value="update_stage_details" />
+                      <input type="hidden" name="stage_id" value="{{ s.id }}" />
+                      <select name="responsible_user_id" class="adm-select" style="height:27px;width:135px;font-size:0.73rem;">
+                        <option value="">-- Owner --</option>
+                        {% for u in company_users %}<option value="{{ u.id }}" {% if s.responsible_user_id == u.id %}selected{% endif %}>{{ u.email }}</option>{% endfor %}
+                      </select>
+                      <input type="date" name="target_due_date" value="{{ s.target_due_date or '' }}" class="adm-input" style="height:27px;width:125px;font-size:0.73rem;" />
+                      <input type="text" name="notes" value="{{ s.notes or '' }}" placeholder="Notes" class="adm-input" style="height:27px;width:110px;font-size:0.73rem;" />
+                      <button type="submit" class="adm-btn adm-btn-sm">Assign</button>
+                    </form>
+                  </td>
+                  {% endif %}
+                </tr>
+                {% else %}
+                <tr><td colspan="{{ 4 if can_manage else 3 }}" class="text-center py-4" style="color:var(--adm-text-muted);">No execution stages defined.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-5 d-flex flex-column gap-3">
+        <div class="adm-panel">
+          <div class="adm-panel-head">
+            <h2 class="adm-panel-title">Project Execution Team ({{ project.team_members|length }})</h2>
+          </div>
+          <div class="adm-panel-body">
+            {% for m in project.team_members %}
+            <div class="adm-inset-box d-flex justify-content-between align-items-center mb-2 py-2">
+              <div class="small">
+                <div class="fw-semibold">{{ m.user.email }}</div>
+                <div class="crm-table-sub">{{ m.assignment_role|replace('_',' ')|title }}</div>
+              </div>
               {% if can_manage %}
-                <form method="post" class="d-flex gap-2 flex-wrap mt-2">
-                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="transition_stage" /><input type="hidden" name="stage_id" value="{{ s.id }}" />
-                  <select name="target_status" class="form-select form-select-sm" style="width:auto;">{% for v, l in stage_statuses %}<option value="{{ v }}" {% if s.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
-                  <input type="text" name="blocker_reason" class="form-control form-control-sm" style="max-width:210px;" placeholder="Reason if blocked/delayed" />
-                  <button type="submit" class="btn btn-outline-secondary btn-sm">Update Status</button>
-                </form>
-                <form method="post" class="d-flex gap-2 flex-wrap mt-1 align-items-center small">
-                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="update_stage_details" /><input type="hidden" name="stage_id" value="{{ s.id }}" />
-                  <select name="responsible_user_id" class="form-select form-select-sm" style="max-width:170px;"><option value="">— Owner —</option>{% for u in company_users %}<option value="{{ u.id }}" {% if s.responsible_user_id == u.id %}selected{% endif %}>{{ u.email }}</option>{% endfor %}</select>
-                  <input type="date" name="target_due_date" value="{{ s.target_due_date or '' }}" class="form-control form-control-sm" style="max-width:140px;" />
-                  <input type="text" name="notes" value="{{ s.notes or '' }}" placeholder="Stage notes" class="form-control form-control-sm" style="max-width:150px;" />
-                  <button type="submit" class="btn btn-outline-primary btn-sm py-0">Assign/Due</button>
-                </form>
+              <form method="post" class="m-0">
+                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                <input type="hidden" name="action" value="remove_member" />
+                <input type="hidden" name="member_id" value="{{ m.id }}" />
+                <button class="adm-btn adm-btn-sm adm-btn-danger">Remove</button>
+              </form>
               {% endif %}
             </div>
-          {% endfor %}
-        </div></div>
-      </div>
-      <div class="col-lg-5">
-        <div class="card shadow-sm mb-3"><div class="card-header bg-white fw-semibold">Project Team</div><div class="card-body small">
-          {% for m in project.team_members %}
-            <div class="d-flex justify-content-between align-items-center border-bottom pb-1 mb-1"><span><strong>{{ m.user.email }}</strong> ({{ m.assignment_role }})</span>{% if can_manage %}<form method="post"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="remove_member" /><input type="hidden" name="member_id" value="{{ m.id }}" /><button class="btn btn-outline-secondary btn-sm">Remove</button></form>{% endif %}</div>
-          {% endfor %}
-          {% if can_manage %}
-            <form method="post" class="d-flex gap-2 mt-2">
-              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="assign_member" />
-              <select name="user_id" class="form-select form-select-sm">{% for u in company_users %}<option value="{{ u.id }}">{{ u.email }}</option>{% endfor %}</select>
-              <select name="assignment_role" class="form-select form-select-sm">{% for v, l in assignment_roles %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
-              <button type="submit" class="btn btn-primary btn-sm">Assign</button>
+            {% else %}
+            <div class="small mb-2" style="color:var(--adm-text-muted);">No team members assigned yet.</div>
+            {% endfor %}
+
+            {% if can_manage %}
+            <form method="post" class="row g-2 pt-2 border-top" style="border-color:var(--adm-border) !important;">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="assign_member" />
+              <div class="col-5">
+                <select name="user_id" class="adm-select">
+                  {% for u in company_users %}<option value="{{ u.id }}">{{ u.email }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="col-4">
+                <select name="assignment_role" class="adm-select">
+                  {% for v, l in assignment_roles %}<option value="{{ v }}">{{ l }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="col-3">
+                <button type="submit" class="adm-btn adm-btn-primary w-100">Assign</button>
+              </div>
             </form>
-          {% endif %}
-        </div></div>
-        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Stage Audit History</div><div class="card-body small">
-          {% for h in project.stage_history[:12] %}
-            <div class="mb-1"><strong>{{ h.stage.title }}</strong>: {{ h.from_status }} → {{ h.to_status }} {% if h.reason %}<span class="text-muted">({{ h.reason }})</span>{% endif %}</div>
-          {% else %}<span class="text-muted">No stage transitions yet.</span>{% endfor %}
-        </div></div>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="adm-panel">
+          <div class="adm-panel-head">
+            <h2 class="adm-panel-title">Stage Transition History</h2>
+          </div>
+          <div class="adm-panel-body">
+            <div class="crm-timeline">
+              {% for h in project.stage_history[:12] %}
+              <div class="crm-timeline-item">
+                <div class="fw-semibold">{{ h.stage.title }}</div>
+                <div style="color:var(--adm-text-muted);">{{ h.from_status|replace('_',' ')|title }} &rarr; {{ h.to_status|replace('_',' ')|title }}{% if h.reason %} ({{ h.reason }}){% endif %}</div>
+              </div>
+              {% else %}
+              <div class="small" style="color:var(--adm-text-muted);">No stage transitions logged yet.</div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 
+  <!-- TAB 2: BOM & Stock Consumption -->
   <div class="tab-pane fade" id="tabBOM">
-    <div class="row g-3">
-      <div class="col-lg-7">
-        <div class="card shadow-sm"><div class="card-header bg-white d-flex justify-content-between align-items-center">
-          <span class="fw-semibold">Project BOM (Planned / Reserved / Issued / Returned / Installed)</span>
-          {% if can_manage and project.quotation_id %}
-            <form method="post" class="d-flex gap-1 align-items-center">
-              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="sync_bom" />
-              <select name="warehouse_id" class="form-select form-select-sm" style="width:auto;">{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }}</option>{% endfor %}</select>
-              <button class="btn btn-outline-primary btn-sm py-0">Sync from Quote</button>
+    <div class="row g-4 align-items-start">
+      <div class="col-lg-8">
+        <div class="adm-panel">
+          <div class="adm-panel-head">
+            <h2 class="adm-panel-title">Project Bill of Materials</h2>
+            {% if can_manage and project.quotation_id %}
+            <form method="post" class="d-flex gap-2 align-items-center">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="sync_bom" />
+              <select name="warehouse_id" class="adm-select" style="width:auto;height:27px;">
+                {% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }}</option>{% endfor %}
+              </select>
+              <button class="adm-btn adm-btn-sm">Sync from Quote</button>
             </form>
-          {% endif %}
-        </div><div class="table-responsive"><table class="table table-sm mb-0 small align-middle">
-          <thead class="table-light"><tr><th>Product (WH)</th><th class="text-end">Plan</th><th class="text-end">Resv</th><th class="text-end">Iss</th><th class="text-end">Ret</th><th class="text-end">Inst</th><th>Actions</th></tr></thead>
-          <tbody>
-            {% for b in bom_rows %}
-              <tr>
-                <td><strong>{{ b.company_product.name }}</strong> <span class="text-muted">({{ b.warehouse.code }})</span></td>
-                <td class="text-end">{{ b.planned_qty }}</td><td class="text-end">{{ b.reserved_qty }}</td><td class="text-end">{{ b.issued_qty }}</td><td class="text-end text-muted">{{ b.returned_qty }}</td><td class="text-end">{{ b.installed_qty }}</td>
-                <td>
+            {% endif %}
+          </div>
+          <div class="table-responsive">
+            <table class="adm-table">
+              <thead>
+                <tr>
+                  <th>Product &amp; Warehouse</th>
+                  <th class="text-end">Planned</th>
+                  <th class="text-end">Reserved</th>
+                  <th class="text-end">Issued</th>
+                  <th class="text-end">Returned</th>
+                  <th class="text-end">Installed</th>
+                  {% if can_manage %}<th>Stock Actions</th>{% endif %}
+                </tr>
+              </thead>
+              <tbody>
+                {% for b in bom_rows %}
+                <tr>
+                  <td>
+                    <div class="fw-semibold">{{ b.company_product.name }}</div>
+                    <div class="crm-table-sub font-mono">{{ b.warehouse.code }}</div>
+                  </td>
+                  <td class="text-end font-mono">{{ b.planned_qty }}</td>
+                  <td class="text-end font-mono">{{ b.reserved_qty }}</td>
+                  <td class="text-end font-mono">{{ b.issued_qty }}</td>
+                  <td class="text-end font-mono text-muted">{{ b.returned_qty }}</td>
+                  <td class="text-end font-mono fw-semibold text-success">{{ b.installed_qty }}</td>
                   {% if can_manage %}
-                  <div class="d-flex gap-1 flex-wrap">
-                    <form method="post" class="d-flex gap-1 flex-wrap align-items-center">
-                      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="issue_bom" /><input type="hidden" name="reservation_id" value="{{ b.id }}" />
-                      <input type="number" step="0.001" name="qty" value="{{ b.reserved_qty if b.reserved_qty > 0 else b.planned_qty }}" class="form-control form-control-sm" style="width:70px;" />
-                      {% set sn_opts = avail_serials_map.get((b.warehouse_id, b.company_product_id), []) %}
-                      {% if b.company_product.is_serial_tracked and sn_opts %}
-                        <select name="serial_ids" multiple size="2" class="form-select form-select-sm" style="width:130px;">{% for sn in sn_opts %}<option value="{{ sn.id }}">{{ sn.serial_number }}</option>{% endfor %}</select>
+                  <td>
+                    <div class="d-flex gap-1 flex-wrap align-items-center">
+                      <form method="post" class="d-flex gap-1 flex-wrap align-items-center">
+                        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                        <input type="hidden" name="action" value="issue_bom" />
+                        <input type="hidden" name="reservation_id" value="{{ b.id }}" />
+                        <input type="number" step="0.001" name="qty" value="{{ b.reserved_qty if b.reserved_qty > 0 else b.planned_qty }}" class="adm-input font-mono" style="height:27px;width:68px;" />
+                        {% set sn_opts = avail_serials_map.get((b.warehouse_id, b.company_product_id), []) %}
+                        {% if b.company_product.is_serial_tracked and sn_opts %}
+                        <select name="serial_ids" multiple size="2" class="form-select form-select-sm" style="width:130px;">
+                          {% for sn in sn_opts %}<option value="{{ sn.id }}">{{ sn.serial_number }}</option>{% endfor %}
+                        </select>
+                        {% endif %}
+                        <button class="adm-btn adm-btn-primary adm-btn-sm">Issue</button>
+                      </form>
+                      {% if b.reserved_qty > 0 %}
+                      <form method="post"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="release_bom" /><input type="hidden" name="reservation_id" value="{{ b.id }}" /><button class="adm-btn adm-btn-sm">Release</button></form>
                       {% endif %}
-                      <button class="btn btn-primary btn-sm py-0">Issue</button>
-                    </form>
-                    {% if b.reserved_qty > 0 %}
-                      <form method="post"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="release_bom" /><input type="hidden" name="reservation_id" value="{{ b.id }}" /><button class="btn btn-outline-warning btn-sm py-0">Release</button></form>
-                    {% endif %}
-                    {% if (b.issued_qty - b.returned_qty) > b.installed_qty %}
-                      <form method="post"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="install_bom" /><input type="hidden" name="reservation_id" value="{{ b.id }}" /><input type="hidden" name="qty" value="{{ (b.issued_qty - b.returned_qty) - b.installed_qty }}" /><button class="btn btn-outline-success btn-sm py-0">Mark Installed</button></form>
-                    {% endif %}
-                    {% if (b.issued_qty - b.returned_qty) > 0 and not b.company_product.is_serial_tracked %}
-                      <form method="post" class="d-flex gap-1"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="return_bom" /><input type="hidden" name="reservation_id" value="{{ b.id }}" /><input type="number" step="0.001" name="qty" value="1" max="{{ b.issued_qty - b.returned_qty }}" class="form-control form-control-sm" style="width:58px;" /><button class="btn btn-outline-secondary btn-sm py-0">Return</button></form>
-                    {% endif %}
-                  </div>
+                      {% if (b.issued_qty - b.returned_qty) > b.installed_qty %}
+                      <form method="post"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="install_bom" /><input type="hidden" name="reservation_id" value="{{ b.id }}" /><input type="hidden" name="qty" value="{{ (b.issued_qty - b.returned_qty) - b.installed_qty }}" /><button class="adm-btn adm-btn-sm" style="color:var(--adm-success);">Mark Installed</button></form>
+                      {% endif %}
+                      {% if (b.issued_qty - b.returned_qty) > 0 and not b.company_product.is_serial_tracked %}
+                      <form method="post" class="d-flex gap-1"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="return_bom" /><input type="hidden" name="reservation_id" value="{{ b.id }}" /><input type="number" step="0.001" name="qty" value="1" max="{{ b.issued_qty - b.returned_qty }}" class="adm-input font-mono" style="height:27px;width:58px;" /><button class="adm-btn adm-btn-sm">Return</button></form>
+                      {% endif %}
+                    </div>
+                  </td>
                   {% endif %}
-                </td>
-              </tr>
-            {% else %}<tr><td colspan="7" class="text-muted">No BOM allocations yet.</td></tr>{% endfor %}
-          </tbody>
-        </table></div></div>
+                </tr>
+                {% else %}
+                <tr><td colspan="{{ 7 if can_manage else 6 }}" class="text-center py-4" style="color:var(--adm-text-muted);">No BOM reservations allocated yet.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
+
       {% if can_manage %}
-      <div class="col-lg-5">
-        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Reserve Stock for Project</div><div class="card-body">
-          <form method="post" class="row g-2">
-            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="reserve_bom" />
-            <div class="col-6"><select name="warehouse_id" class="form-select form-select-sm" required>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} — {{ w.name }}</option>{% endfor %}</select></div>
-            <div class="col-6"><select name="company_product_id" class="form-select form-select-sm" required>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
-            <div class="col-6"><input type="number" step="0.001" name="qty" value="1" placeholder="Reserve Qty" class="form-control form-control-sm" required /></div>
-            <div class="col-6"><button type="submit" class="btn btn-primary btn-sm w-100">Reserve Stock</button></div>
+      <div class="col-lg-4">
+        <section class="adm-section">
+          <div class="adm-section-head">
+            <h2 class="adm-section-title">Reserve Stock for Project</h2>
+          </div>
+          <form method="post">
+            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+            <input type="hidden" name="action" value="reserve_bom" />
+            <div class="crm-form-grid">
+              <div class="row g-3">
+                <div class="col-12">
+                  <label class="crm-field-label">Source Warehouse <span class="crm-req">*</span></label>
+                  <select name="warehouse_id" class="adm-select" required>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>{% endfor %}</select>
+                </div>
+                <div class="col-12">
+                  <label class="crm-field-label">Catalog Product <span class="crm-req">*</span></label>
+                  <select name="company_product_id" class="adm-select" required>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
+                </div>
+                <div class="col-12">
+                  <label class="crm-field-label">Reserve Quantity <span class="crm-req">*</span></label>
+                  <input type="number" step="0.001" name="qty" value="1" class="adm-input font-mono" required />
+                </div>
+              </div>
+            </div>
+            <div class="adm-section-foot">
+              <button type="submit" class="adm-btn adm-btn-primary w-100">Reserve Stock</button>
+            </div>
           </form>
-        </div></div>
+        </section>
       </div>
       {% endif %}
     </div>
   </div>
 
+  <!-- TAB 3: QC & Site Photos -->
   <div class="tab-pane fade" id="tabQC">
-    <div class="row g-3">
+    <div class="row g-4 align-items-start">
       <div class="col-lg-7">
-        <div class="card shadow-sm mb-3"><div class="card-header bg-white d-flex justify-content-between align-items-center">
-          <span class="fw-semibold">Quality Inspection Checklist</span>
-          {% if can_manage %}<form method="post"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="seed_qc" /><button class="btn btn-outline-primary btn-sm py-0">Seed Standard QC</button></form>{% endif %}
-        </div><div class="card-body small">
-          {% for q in qc_items %}
-            <div class="border-bottom pb-2 mb-2">
-              <div class="d-flex justify-content-between"><strong>[{{ q.category }}] {{ q.checklist_title }}</strong><span class="badge text-bg-{{ 'success' if q.status == 'passed' else ('danger' if q.status == 'failed' else 'secondary') }}">{{ q.status }}</span></div>
-              {% if can_manage %}
-              <form method="post" class="row g-1 mt-1">
-                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="save_qc_item" /><input type="hidden" name="item_id" value="{{ q.id }}" />
-                <div class="col-4"><select name="status" class="form-select form-select-sm">{% for v, l in qc_statuses %}<option value="{{ v }}" {% if q.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-                <div class="col-5"><input type="text" name="measured_value" value="{{ q.measured_value }}" placeholder="Reading (e.g. 1.2 Ohm)" class="form-control form-control-sm" /></div>
-                <div class="col-3"><button class="btn btn-outline-primary btn-sm w-100">Save</button></div>
-              </form>
-              {% endif %}
-            </div>
-          {% else %}<span class="text-muted">No QC items yet. Click "Seed Standard QC".</span>{% endfor %}
+        <div class="adm-panel">
+          <div class="adm-panel-head">
+            <h2 class="adm-panel-title">Quality Inspection Checklist ({{ qc_items|length }})</h2>
+            {% if can_manage %}
+            <form method="post" class="m-0">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="seed_qc" />
+              <button class="adm-btn adm-btn-sm">Seed Standard QC</button>
+            </form>
+            {% endif %}
+          </div>
+          <div class="table-responsive">
+            <table class="adm-table">
+              <thead><tr><th>Category</th><th>Inspection Item</th><th>Status</th>{% if can_manage %}<th>Reading &amp; Save</th>{% endif %}</tr></thead>
+              <tbody>
+                {% for q in qc_items %}
+                <tr>
+                  <td><span class="adm-pill font-mono" style="font-size:0.68rem;">{{ q.category|upper }}</span></td>
+                  <td style="font-size:0.79rem;font-weight:500;">{{ q.checklist_title }}</td>
+                  <td>
+                    <span class="adm-pill {% if q.status == 'passed' %}adm-pill-success{% elif q.status == 'failed' %}adm-pill-danger{% else %}crm-pill-slate{% endif %}">
+                      <span class="adm-dot"></span>{{ q.status|title }}
+                    </span>
+                  </td>
+                  {% if can_manage %}
+                  <td>
+                    <form method="post" class="d-flex gap-1 align-items-center">
+                      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                      <input type="hidden" name="action" value="save_qc_item" />
+                      <input type="hidden" name="item_id" value="{{ q.id }}" />
+                      <select name="status" class="adm-select" style="height:27px;width:105px;font-size:0.73rem;">{% for v, l in qc_statuses %}<option value="{{ v }}" {% if q.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+                      <input type="text" name="measured_value" value="{{ q.measured_value }}" placeholder="Reading (e.g. 1.2 Ohm)" class="adm-input font-mono" style="height:27px;width:135px;font-size:0.73rem;" />
+                      <button class="adm-btn adm-btn-sm">Save</button>
+                    </form>
+                  </td>
+                  {% endif %}
+                </tr>
+                {% else %}
+                <tr><td colspan="{{ 4 if can_manage else 3 }}" class="text-center py-4" style="color:var(--adm-text-muted);">No QC items yet. Click "Seed Standard QC".</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
           {% if can_manage %}
-          <form method="post" class="row g-2 mt-2 pt-2 border-top">
-            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="save_qc_item" />
-            <div class="col-3"><select name="category" class="form-select form-select-sm"><option value="electrical">Electrical</option><option value="mechanical">Mechanical</option><option value="safety">Safety</option></select></div>
-            <div class="col-6"><input type="text" name="checklist_title" placeholder="Custom QC check item..." class="form-control form-control-sm" required /></div>
-            <div class="col-3"><button class="btn btn-outline-primary btn-sm w-100">+ Add QC</button></div>
-          </form>
+          <div class="adm-panel-head border-top border-bottom-0">
+            <form method="post" class="d-flex gap-2 w-100 flex-wrap">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="save_qc_item" />
+              <select name="category" class="adm-select" style="width:140px;">
+                <option value="electrical">Electrical</option>
+                <option value="mechanical">Mechanical</option>
+                <option value="safety">Safety</option>
+              </select>
+              <input type="text" name="checklist_title" placeholder="Custom QC check item..." class="adm-input" style="flex:1 1 200px;" required />
+              <button class="adm-btn adm-btn-primary">+ Add QC</button>
+            </form>
+          </div>
           {% endif %}
-        </div></div>
+        </div>
       </div>
+
       <div class="col-lg-5">
-        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Geo-Tagged Site Photos ({{ site_photos|length }})</div><div class="card-body small">
-          {% for ph in site_photos %}
-            <div class="border rounded p-2 mb-2">
-              <div class="fw-semibold">{{ ph.caption }}</div>
-              <div class="text-muted">{% if ph.latitude %}Lat/Lng: {{ ph.latitude }}, {{ ph.longitude }} • {% endif %}<a href="{{ ph.file_url }}" target="_blank">View Photo</a></div>
+        <div class="adm-panel">
+          <div class="adm-panel-head">
+            <h2 class="adm-panel-title">Geo-Tagged Site Photos ({{ site_photos|length }})</h2>
+          </div>
+          <div class="adm-panel-body">
+            {% for ph in site_photos %}
+            <div class="adm-inset-box d-flex justify-content-between align-items-center mb-2">
+              <div class="small">
+                <div class="fw-semibold">{{ ph.caption }}</div>
+                {% if ph.latitude %}<div class="crm-table-sub font-mono">{{ ph.latitude }}, {{ ph.longitude }}</div>{% endif %}
+              </div>
+              <a href="{{ ph.file_url }}" target="_blank" class="adm-btn adm-btn-sm">View</a>
             </div>
-          {% endfor %}
-          {% if can_manage %}
-          <form method="post" enctype="multipart/form-data" class="row g-2 mt-2">
-            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="add_site_photo" />
-            <div class="col-12"><input type="text" name="caption" placeholder="Photo caption" class="form-control form-control-sm" required /></div>
-            <div class="col-6"><input type="text" name="latitude" placeholder="Latitude" class="form-control form-control-sm" /></div>
-            <div class="col-6"><input type="text" name="longitude" placeholder="Longitude" class="form-control form-control-sm" /></div>
-            <div class="col-12"><input type="file" name="photo_file" class="form-control form-control-sm" /></div>
-            <div class="col-12"><input type="url" name="file_url" placeholder="Or photo HTTPS URL" class="form-control form-control-sm" /></div>
-            <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Upload Site Photo</button></div>
-          </form>
-          {% endif %}
-        </div></div>
+            {% else %}
+            <div class="small mb-2" style="color:var(--adm-text-muted);">No site photos uploaded yet.</div>
+            {% endfor %}
+
+            {% if can_manage %}
+            <form method="post" enctype="multipart/form-data" class="row g-2 mt-2 pt-3 border-top" style="border-color:var(--adm-border) !important;">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="add_site_photo" />
+              <div class="col-12"><label class="crm-field-label">Photo Caption <span class="crm-req">*</span></label><input type="text" name="caption" placeholder="e.g. Earthing Pit & ACDB Installation" class="adm-input" required /></div>
+              <div class="col-6"><label class="crm-field-label">Latitude</label><input type="text" name="latitude" placeholder="18.5204" class="adm-input font-mono" /></div>
+              <div class="col-6"><label class="crm-field-label">Longitude</label><input type="text" name="longitude" placeholder="73.8567" class="adm-input font-mono" /></div>
+              <div class="col-12"><label class="crm-field-label">Upload File</label><input type="file" name="photo_file" class="form-control form-control-sm" /></div>
+              <div class="col-12"><label class="crm-field-label">Or HTTPS Photo URL</label><input type="url" name="file_url" placeholder="https://..." class="adm-input font-mono" /></div>
+              <div class="col-12"><button type="submit" class="adm-btn adm-btn-primary w-100">Upload Site Photo</button></div>
+            </form>
+            {% endif %}
+          </div>
+        </div>
       </div>
     </div>
   </div>
 
+  <!-- TAB 4: DISCOM & Subsidy Regulatory Milestones -->
   <div class="tab-pane fade" id="tabReg">
-    <div class="row g-3">
+    <div class="row g-4 align-items-start">
       <div class="col-lg-7">
-        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">DISCOM, CEIG &amp; PM Surya Ghar Subsidy Milestones</div><div class="table-responsive"><table class="table table-sm mb-0 small">
-          <thead class="table-light"><tr><th>Milestone</th><th>Authority / Ref</th><th>Status</th><th class="text-end">Subsidy ₹</th></tr></thead>
-          <tbody>{% for rm in reg_milestones %}<tr><td class="fw-semibold">{{ rm.milestone_type }}</td><td>{{ rm.authority_name }} {{ rm.application_ref }}</td><td><span class="badge text-bg-light border">{{ rm.status }}</span></td><td class="text-end">{{ rm.subsidy_amount_inr|inr }}</td></tr>{% else %}<tr><td colspan="4" class="text-muted">No regulatory milestones recorded yet.</td></tr>{% endfor %}</tbody>
-        </table></div></div>
+        <div class="adm-panel">
+          <div class="adm-panel-head">
+            <h2 class="adm-panel-title">DISCOM, CEIG &amp; PM Surya Ghar Milestones ({{ reg_milestones|length }})</h2>
+          </div>
+          <div class="table-responsive">
+            <table class="adm-table">
+              <thead><tr><th>Milestone</th><th>Authority &amp; Ref</th><th>Dates</th><th class="text-end">Subsidy INR</th><th>Status</th></tr></thead>
+              <tbody>
+                {% for rm in reg_milestones %}
+                <tr>
+                  <td class="fw-semibold">{{ rm.milestone_type|replace('_',' ')|title }}</td>
+                  <td>
+                    <div style="font-size:0.79rem;">{{ rm.authority_name or '-' }}</div>
+                    <div class="crm-table-sub font-mono">{{ rm.application_ref or '-' }}</div>
+                  </td>
+                  <td class="font-mono" style="font-size:0.73rem;">
+                    <div>Sub: {{ rm.submitted_on or '-' }}</div>
+                    <div class="crm-table-sub">App: {{ rm.approved_on or '-' }}</div>
+                  </td>
+                  <td class="text-end font-mono fw-semibold">{{ rm.subsidy_amount_inr|inr }}</td>
+                  <td><span class="adm-pill"><span class="adm-dot"></span>{{ rm.status|replace('_',' ')|title }}</span></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="text-center py-4" style="color:var(--adm-text-muted);">No regulatory milestones logged yet.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
+
       {% if can_manage %}
       <div class="col-lg-5">
-        <div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Update Regulatory / Subsidy Milestone</div><div class="card-body">
-          <form method="post" class="row g-2">
-            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="save_regulatory" />
-            <div class="col-12"><select name="milestone_type" class="form-select form-select-sm">{% for v, l in reg_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
-            <div class="col-6"><input type="text" name="authority_name" placeholder="DISCOM / CEIG" class="form-control form-control-sm" /></div>
-            <div class="col-6"><input type="text" name="application_ref" placeholder="Application #" class="form-control form-control-sm" /></div>
-            <div class="col-6"><select name="status" class="form-select form-select-sm">{% for v, l in reg_statuses %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
-            <div class="col-6"><input type="number" step="0.01" name="subsidy_amount_inr" value="0" placeholder="Subsidy ₹" class="form-control form-control-sm" /></div>
-            <div class="col-6"><label class="form-label small mb-0">Submitted</label><input type="date" name="submitted_on" class="form-control form-control-sm" /></div>
-            <div class="col-6"><label class="form-label small mb-0">Approved</label><input type="date" name="approved_on" class="form-control form-control-sm" /></div>
-            <div class="col-12"><input type="text" name="notes" placeholder="DISCOM / subsidy remarks" class="form-control form-control-sm" /></div>
-            <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Save Regulatory Status</button></div>
+        <section class="adm-section">
+          <div class="adm-section-head">
+            <h2 class="adm-section-title">Update Regulatory / Subsidy Milestone</h2>
+          </div>
+          <form method="post">
+            <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+            <input type="hidden" name="action" value="save_regulatory" />
+            <div class="crm-form-grid">
+              <div class="row g-2">
+                <div class="col-12"><label class="crm-field-label">Milestone Type</label><select name="milestone_type" class="adm-select">{% for v, l in reg_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+                <div class="col-6"><label class="crm-field-label">Authority Name</label><input type="text" name="authority_name" placeholder="DISCOM / CEIG" class="adm-input" /></div>
+                <div class="col-6"><label class="crm-field-label">Application Ref #</label><input type="text" name="application_ref" placeholder="Ref / CA #" class="adm-input font-mono" /></div>
+                <div class="col-6"><label class="crm-field-label">Status</label><select name="status" class="adm-select">{% for v, l in reg_statuses %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+                <div class="col-6"><label class="crm-field-label">Subsidy Amount (INR)</label><input type="number" step="0.01" name="subsidy_amount_inr" value="0" class="adm-input font-mono" /></div>
+                <div class="col-6"><label class="crm-field-label">Submitted Date</label><input type="date" name="submitted_on" class="adm-input" /></div>
+                <div class="col-6"><label class="crm-field-label">Approved Date</label><input type="date" name="approved_on" class="adm-input" /></div>
+                <div class="col-12"><label class="crm-field-label">Remarks</label><input type="text" name="notes" placeholder="DISCOM / subsidy remarks" class="adm-input" /></div>
+              </div>
+            </div>
+            <div class="adm-section-foot">
+              <button type="submit" class="adm-btn adm-btn-primary w-100">Save Regulatory Status</button>
+            </div>
           </form>
-        </div></div>
+        </section>
       </div>
       {% endif %}
     </div>
   </div>
 </div>
+
+{% if can_manage %}
+<!-- Slide-Over Drawer: Edit Project Details & Budgets -->
+<aside id="editProjectDrawer" class="adm-drawer adm-drawer-lg">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 class="adm-panel-title">Edit Project &amp; Cost Budgets</h3>
+      <p class="adm-section-desc">{{ project.project_number }} &mdash; {{ project.project_name }}</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="editProjectDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <div class="adm-drawer-body">
+    <form method="post" class="mb-4">
+      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+      <input type="hidden" name="action" value="update_project" />
+      <div class="adm-nav-label p-0 mb-2">Project Metadata &amp; Schedule</div>
+      <div class="row g-3">
+        <div class="col-md-6"><label class="crm-field-label">Project Name <span class="crm-req">*</span></label><input type="text" name="project_name" value="{{ project.project_name }}" class="adm-input" required /></div>
+        <div class="col-md-6"><label class="crm-field-label">Execution Status</label><select name="status" class="adm-select">{% for v, l in project_statuses %}<option value="{{ v }}" {% if project.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-6"><label class="crm-field-label">Project Manager</label><select name="assigned_pm_id" class="adm-select"><option value="">-- Unassigned --</option>{% for u in company_users %}<option value="{{ u.id }}" {% if project.assigned_pm_id == u.id %}selected{% endif %}>{{ u.email }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><label class="crm-field-label">Target Start</label><input type="date" name="target_start_date" value="{{ project.target_start_date or '' }}" class="adm-input" /></div>
+        <div class="col-md-3"><label class="crm-field-label">Expected Completion</label><input type="date" name="expected_completion_date" value="{{ project.expected_completion_date or '' }}" class="adm-input" /></div>
+        <div class="col-12"><label class="crm-field-label">Site Address</label><input type="text" name="site_address" value="{{ project.site_address }}" class="adm-input" /></div>
+        <div class="col-12"><label class="crm-field-label">Execution Notes</label><textarea name="notes" rows="2" class="adm-textarea">{{ project.notes }}</textarea></div>
+        <div class="col-12 d-flex justify-content-end"><button type="submit" class="adm-btn adm-btn-primary">Save Project Details</button></div>
+      </div>
+    </form>
+
+    <form method="post" class="pt-4 border-top" style="border-color:var(--adm-border) !important;">
+      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+      <input type="hidden" name="action" value="update_budgets" />
+      <div class="adm-nav-label p-0 mb-2">Cost &amp; Margin Budgets</div>
+      <div class="row g-3">
+        <div class="col-md-4"><label class="crm-field-label">Material Budget (INR)</label><input type="number" step="0.01" name="budget_inr" value="{{ project.budget_inr }}" class="adm-input font-mono" /></div>
+        <div class="col-md-4"><label class="crm-field-label">Labor Budget (INR)</label><input type="number" step="0.01" name="labor_budget_inr" value="{{ project.labor_budget_inr }}" class="adm-input font-mono" /></div>
+        <div class="col-md-4"><label class="crm-field-label">Other Budget (INR)</label><input type="number" step="0.01" name="other_budget_inr" value="{{ project.other_budget_inr }}" class="adm-input font-mono" /></div>
+        <div class="col-12 d-flex justify-content-end"><button type="submit" class="adm-btn">Save Budgets</button></div>
+      </div>
+    </form>
+  </div>
+</aside>
+{% endif %}
 {% endblock %}

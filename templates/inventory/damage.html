@@ -1,48 +1,105 @@
-{% extends "layouts/workspace_shell.html" %}
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Financial disposition queue for damaged inventory: insurer/OEM claims, recoveries, and GL write-offs.</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/inventory/operations?action=request_recovery" class="adm-btn adm-btn-primary"><i class="bi bi-plus-lg"></i>New Recovery Request</a>
+{% endblock %}
+
 {% block content %}
-{% set inv_tab = 'damage' %}
-{% include "inventory/_subnav.html" %}
-<div class="row g-2 mb-3">
-  <div class="col-6 col-md-3"><div class="card shadow-sm"><div class="card-body p-3"><div class="small text-muted">Pending Reviews</div><div class="fs-5 fw-bold text-warning">{{ analytics.pending_count }}</div></div></div></div>
-  <div class="col-6 col-md-3"><div class="card shadow-sm"><div class="card-body p-3"><div class="small text-muted">Est. Damage Loss</div><div class="fs-5 fw-bold">{{ analytics.estimated_loss_inr|inr }}</div></div></div></div>
-  <div class="col-6 col-md-3"><div class="card shadow-sm"><div class="card-body p-3"><div class="small text-muted">Recovered Value (GL)</div><div class="fs-5 fw-bold text-success">{{ analytics.recovered_inr|inr }}</div></div></div></div>
-  <div class="col-6 col-md-3"><div class="card shadow-sm"><div class="card-body p-3"><div class="small text-muted">Written-Off Expense (GL)</div><div class="fs-5 fw-bold text-danger">{{ analytics.written_off_inr|inr }}</div></div></div></div>
+<!-- 4-Column Damage GL Metric Strip -->
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Pending Reviews</div>
+    <div class="adm-metric-value text-warning">{{ analytics.pending_count }}</div>
+    <div class="adm-metric-meta">Awaiting financial disposition</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Estimated Loss Exposure</div>
+    <div class="adm-metric-value font-mono">{{ analytics.estimated_loss_inr|inr }}</div>
+    <div class="adm-metric-meta">Reported valuation at risk</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Recovered Value (GL)</div>
+    <div class="adm-metric-value font-mono text-success">{{ analytics.recovered_inr|inr }}</div>
+    <div class="adm-metric-meta">Vendor / insurance credits posted</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Written-Off Expense (GL)</div>
+    <div class="adm-metric-value font-mono text-danger">{{ analytics.written_off_inr|inr }}</div>
+    <div class="adm-metric-meta">Expensed inventory losses</div>
+  </div>
 </div>
-<div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Damage Recovery Review Queue ({{ requests|length }})</div><div class="table-responsive"><table class="table table-sm mb-0 align-middle">
-  <thead class="table-light"><tr><th>Product &amp; Warehouse</th><th>Qty / Serials</th><th>Reason &amp; Loss</th><th>Status</th><th>Decision</th></tr></thead>
-  <tbody>
-    {% for r in requests %}
-      {% set prod = products_map.get(r.company_product_id) %}
-      {% set wh = warehouses_map.get(r.warehouse_id) %}
-      {% set sns = serials_by_req.get(r.id, []) %}
-      <tr>
-        <td><a href="/inventory/damage/{{ r.id }}" class="fw-semibold">{{ prod.name if prod else r.company_product_id }}</a><div class="small text-muted">{{ wh.code if wh else '' }}</div></td>
-        <td>{{ r.qty }}{% if sns %}<div class="small text-muted">{% for s in sns %}<a href="/inventory/serials/{{ s.id }}" class="text-decoration-none">{{ s.serial_number }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}</td>
-        <td class="small">{{ r.reason }}<div class="text-muted">Est: {{ r.estimated_loss_inr|inr }}{% if r.review_notes %} • {{ r.review_notes }}{% endif %}</div></td>
-        <td><span class="badge text-bg-{{ 'warning' if r.status == 'pending' else ('success' if r.status == 'approved' else ('danger' if r.status == 'written_off' else 'secondary')) }}">{{ r.status }}</span></td>
-        <td>
-          {% if r.status == 'pending' %}
-            <form method="post" class="d-flex gap-1 flex-wrap align-items-center">
-              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="request_id" value="{{ r.id }}" />
-              <input type="text" name="review_notes" placeholder="Review note" class="form-control form-control-sm" style="max-width:130px;" />
-              {% if can_financial %}
-                <input type="number" step="0.01" name="recovered_amount_inr" placeholder="Recov ₹" class="form-control form-control-sm" style="max-width:95px;" />
-                <button type="submit" name="decision" value="approve" class="btn btn-success btn-sm">Recover</button>
-                <button type="submit" name="decision" value="write_off" class="btn btn-danger btn-sm">Write Off</button>
-                <button type="submit" name="decision" value="reject" class="btn btn-outline-danger btn-sm">Reject</button>
+
+<!-- Damage Recovery Queue Table -->
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <h2 class="adm-panel-title">Damage Recovery Review Queue ({{ requests|length }})</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Product &amp; Warehouse</th>
+          <th class="text-end">Qty / Serials</th>
+          <th>Recovery Source &amp; Reason</th>
+          <th class="text-end">Est. Loss</th>
+          <th>Status</th>
+          <th>Decision &amp; GL Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in requests %}
+          {% set prod = products_map.get(r.company_product_id) %}
+          {% set wh = warehouses_map.get(r.warehouse_id) %}
+          {% set sns = serials_by_req.get(r.id, []) %}
+          <tr>
+            <td>
+              <a href="/inventory/damage/{{ r.id }}" class="crm-link">{{ prod.name if prod else r.company_product_id }}</a>
+              <div class="crm-table-sub font-mono">{{ wh.code if wh else '' }}</div>
+            </td>
+            <td class="text-end font-mono">
+              <div class="fw-semibold">{{ r.qty }}</div>
+              {% if sns %}
+              <div class="crm-table-sub">{% for s in sns %}<a href="/inventory/serials/{{ s.id }}" class="text-decoration-none">{{ s.serial_number }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>
               {% endif %}
-              {% if can_damage or can_financial %}
-                <button type="submit" name="decision" value="cancel" class="btn btn-outline-secondary btn-sm">Cancel</button>
+            </td>
+            <td style="font-size:0.78rem;">
+              <div><span class="adm-pill" style="font-size:0.66rem;">{{ r.recovery_source|replace('_',' ')|title }}</span> &bull; {{ r.reason }}</div>
+              {% if r.review_notes %}<div class="crm-table-sub">{{ r.review_notes }}</div>{% endif %}
+            </td>
+            <td class="text-end font-mono fw-semibold">{{ r.estimated_loss_inr|inr }}</td>
+            <td>
+              <span class="adm-pill {% if r.status == 'approved' %}adm-pill-success{% elif r.status == 'written_off' %}adm-pill-danger{% elif r.status == 'pending' %}adm-pill-warn{% else %}crm-pill-slate{% endif %}">
+                <span class="adm-dot"></span>{{ r.status|replace('_',' ')|title }}
+              </span>
+            </td>
+            <td>
+              {% if r.status == 'pending' %}
+              <form method="post" class="d-flex gap-1 flex-wrap align-items-center">
+                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                <input type="hidden" name="request_id" value="{{ r.id }}" />
+                <input type="text" name="review_notes" placeholder="Review note" class="adm-input" style="height:27px;width:130px;font-size:0.74rem;" />
+                {% if can_financial %}
+                  <input type="number" step="0.01" name="recovered_amount_inr" placeholder="Recov INR" class="adm-input font-mono" style="height:27px;width:95px;font-size:0.74rem;" />
+                  <button type="submit" name="decision" value="approve" class="adm-btn adm-btn-sm" style="color:var(--adm-success);">Recover</button>
+                  <button type="submit" name="decision" value="write_off" class="adm-btn adm-btn-sm adm-btn-danger">Write Off</button>
+                  <button type="submit" name="decision" value="reject" class="adm-btn adm-btn-sm">Reject</button>
+                {% endif %}
+                {% if can_damage or can_financial %}
+                  <button type="submit" name="decision" value="cancel" class="adm-btn adm-btn-sm">Cancel</button>
+                {% endif %}
+              </form>
+              {% else %}
+              <a href="/inventory/damage/{{ r.id }}" class="adm-btn adm-btn-sm">Audit View</a>
               {% endif %}
-            </form>
-          {% else %}
-            <a href="/inventory/damage/{{ r.id }}" class="btn btn-outline-secondary btn-sm py-0">Audit View</a>
-          {% endif %}
-        </td>
-      </tr>
-    {% else %}
-      <tr><td colspan="5" class="text-muted small">No damage recovery requests yet.</td></tr>
-    {% endfor %}
-  </tbody>
-</table></div></div>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6" class="text-center py-5" style="color:var(--adm-text-muted);">No damage recovery requests queued.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
 {% endblock %}

@@ -1,8 +1,9 @@
-{% extends "layouts/workspace_shell.html" %}
-{% block topbar_actions %}
-  <a href="/finance/invoices" class="btn btn-outline-secondary btn-sm">
-    <i class="bi bi-arrow-left me-1"></i>Back to Invoice Studio
-  </a>
+{% extends "layouts/admin_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Design A4 stationery, watermarks, bank QR details, and propagate branding across documents.</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/finance/invoices" class="adm-btn"><i class="bi bi-arrow-left"></i>Back to Invoice Studio</a>
 {% endblock %}
 
 {% block content %}
@@ -14,43 +15,44 @@
 </script>
 
 <div class="row g-3 align-items-start">
-  <!-- LEFT COLUMN (col-lg-5): Tabbed Universal Letterhead Settings -->
+  <!-- LEFT COLUMN: Minimal Segmented Letterhead Studio Config -->
   <div class="col-lg-5 d-print-none">
-    <div class="card shadow-sm">
-      <div class="card-header p-0 border-bottom-0">
-        <ul class="nav nav-tabs px-2 pt-2" role="tablist">
-          <li class="nav-item"><button class="nav-link active small py-2" data-bs-toggle="tab" data-bs-target="#tabEntity" type="button">1. Entity &amp; Taxes</button></li>
-          <li class="nav-item"><button class="nav-link small py-2" data-bs-toggle="tab" data-bs-target="#tabOffice" type="button">2. Office &amp; Contact</button></li>
-          <li class="nav-item"><button class="nav-link small py-2" data-bs-toggle="tab" data-bs-target="#tabLogoWm" type="button">3. Logo &amp; Watermark</button></li>
-          <li class="nav-item"><button class="nav-link small py-2" data-bs-toggle="tab" data-bs-target="#tabBankSig" type="button">4. Bank &amp; Signatory</button></li>
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <ul class="nav adm-tabs w-100 justify-content-between" role="tablist">
+          <li class="nav-item"><button class="adm-tab active" data-bs-toggle="tab" data-bs-target="#tabEntity" type="button">1. Entity</button></li>
+          <li class="nav-item"><button class="adm-tab" data-bs-toggle="tab" data-bs-target="#tabOffice" type="button">2. Office</button></li>
+          <li class="nav-item"><button class="adm-tab" data-bs-toggle="tab" data-bs-target="#tabLogoWm" type="button">3. Logo</button></li>
+          <li class="nav-item"><button class="adm-tab" data-bs-toggle="tab" data-bs-target="#tabBankSig" type="button">4. Bank</button></li>
         </ul>
       </div>
-      <div class="card-body py-3">
+
+      <div class="adm-panel-body">
         <div class="tab-content small" id="lhSettingsFormPane">
           <!-- Tab 1: Entity & Taxes -->
           <div class="tab-pane fade show active" id="tabEntity">
             <div class="row g-2">
-              <div class="col-12"><label class="form-label mb-1">Legal Company Name *</label><input type="text" id="lhLegalName" class="form-control form-control-sm" /></div>
-              <div class="col-md-6"><label class="form-label mb-1">Brand Name *</label><input type="text" id="lhBrandName" class="form-control form-control-sm" /></div>
-              <div class="col-md-6"><label class="form-label mb-1">State Code (GST Origin)</label><select id="lhStateCode" class="form-select form-select-sm">{% for code, label in state_codes %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select></div>
-              <div class="col-12"><label class="form-label mb-1">Brand Tagline</label><input type="text" id="lhTagline" class="form-control form-control-sm" /></div>
-              <div class="col-md-4"><label class="form-label mb-1">CIN</label><input type="text" id="lhCin" class="form-control form-control-sm font-mono text-uppercase" /></div>
-              <div class="col-md-4"><label class="form-label mb-1">GSTIN</label><input type="text" id="lhGstin" class="form-control form-control-sm font-mono text-uppercase" maxlength="15" /></div>
-              <div class="col-md-4"><label class="form-label mb-1">PAN</label><input type="text" id="lhPan" class="form-control form-control-sm font-mono text-uppercase" maxlength="10" /></div>
-              <div class="col-md-6"><label class="form-label mb-1">Primary Accent</label><input type="color" id="lhAccentColor" class="form-control form-control-sm form-control-color w-100" value="#fc012e" /></div>
-              <div class="col-md-6"><label class="form-label mb-1">Secondary Dark Navy</label><input type="color" id="lhSecondaryColor" class="form-control form-control-sm form-control-color w-100" value="#1b2432" /></div>
+              <div class="col-12"><label class="adm-prop-label mb-1 d-block">Legal Company Name *</label><input type="text" id="lhLegalName" class="adm-input" /></div>
+              <div class="col-md-6"><label class="adm-prop-label mb-1 d-block">Brand Name *</label><input type="text" id="lhBrandName" class="adm-input" /></div>
+              <div class="col-md-6"><label class="adm-prop-label mb-1 d-block">State Code (GST Origin)</label><select id="lhStateCode" class="adm-select">{% for code, label in state_codes %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select></div>
+              <div class="col-12"><label class="adm-prop-label mb-1 d-block">Brand Tagline</label><input type="text" id="lhTagline" class="adm-input" /></div>
+              <div class="col-md-4"><label class="adm-prop-label mb-1 d-block">CIN</label><input type="text" id="lhCin" class="adm-input font-mono text-uppercase" /></div>
+              <div class="col-md-4"><label class="adm-prop-label mb-1 d-block">GSTIN</label><input type="text" id="lhGstin" class="adm-input font-mono text-uppercase" maxlength="15" /></div>
+              <div class="col-md-4"><label class="adm-prop-label mb-1 d-block">PAN</label><input type="text" id="lhPan" class="adm-input font-mono text-uppercase" maxlength="10" /></div>
+              <div class="col-md-6"><label class="adm-prop-label mb-1 d-block">Primary Accent</label><input type="color" id="lhAccentColor" class="adm-input p-1" value="#fc012e" /></div>
+              <div class="col-md-6"><label class="adm-prop-label mb-1 d-block">Secondary Navy</label><input type="color" id="lhSecondaryColor" class="adm-input p-1" value="#1b2432" /></div>
             </div>
           </div>
 
           <!-- Tab 2: Office & Contact -->
           <div class="tab-pane fade" id="tabOffice">
             <div class="row g-2">
-              <div class="col-12"><label class="form-label mb-1">Registered Address</label><textarea id="lhAddress" rows="2" class="form-control form-control-sm"></textarea></div>
-              <div class="col-md-6"><label class="form-label mb-1">Primary Phone</label><input type="text" id="lhPhone" class="form-control form-control-sm" /></div>
-              <div class="col-md-6"><label class="form-label mb-1">Support / NOC Phone</label><input type="text" id="lhSupportPhone" class="form-control form-control-sm" /></div>
-              <div class="col-md-6"><label class="form-label mb-1">Website</label><input type="text" id="lhWebsite" class="form-control form-control-sm" /></div>
-              <div class="col-md-6"><label class="form-label mb-1">Email</label><input type="email" id="lhEmail" class="form-control form-control-sm" /></div>
-              <div class="col-12"><label class="form-label mb-1">Footer Manifesto / Tagline</label><input type="text" id="lhFooterTagline" class="form-control form-control-sm" /></div>
+              <div class="col-12"><label class="adm-prop-label mb-1 d-block">Registered Address</label><textarea id="lhAddress" rows="2" class="adm-textarea"></textarea></div>
+              <div class="col-md-6"><label class="adm-prop-label mb-1 d-block">Primary Phone</label><input type="text" id="lhPhone" class="adm-input" /></div>
+              <div class="col-md-6"><label class="adm-prop-label mb-1 d-block">Support / NOC Phone</label><input type="text" id="lhSupportPhone" class="adm-input" /></div>
+              <div class="col-md-6"><label class="adm-prop-label mb-1 d-block">Website</label><input type="text" id="lhWebsite" class="adm-input" /></div>
+              <div class="col-md-6"><label class="adm-prop-label mb-1 d-block">Email</label><input type="email" id="lhEmail" class="adm-input" /></div>
+              <div class="col-12"><label class="adm-prop-label mb-1 d-block">Footer Manifesto / Tagline</label><input type="text" id="lhFooterTagline" class="adm-input" /></div>
             </div>
           </div>
 
@@ -58,27 +60,27 @@
           <div class="tab-pane fade" id="tabLogoWm">
             <div class="row g-2">
               <div class="col-12">
-                <label class="form-label mb-1">Company Logo (URL or Upload PNG/JPG/WEBP)</label>
-                <div class="input-group input-group-sm">
-                  <input type="text" id="lhLogoUrl" class="form-control form-control-sm" placeholder="/static/uploads/..." />
-                  <label class="btn btn-outline-secondary mb-0">Upload<input type="file" id="lhLogoFile" accept="image/png,image/jpeg,image/webp" hidden /></label>
-                  <button type="button" id="btnClearLogo" class="btn btn-outline-danger">Clear</button>
+                <label class="adm-prop-label mb-1 d-block">Company Logo (URL or Upload)</label>
+                <div class="d-flex gap-1">
+                  <input type="text" id="lhLogoUrl" class="adm-input font-mono" placeholder="/static/uploads/..." />
+                  <label class="adm-btn mb-0">Upload<input type="file" id="lhLogoFile" accept="image/png,image/jpeg,image/webp" hidden /></label>
+                  <button type="button" id="btnClearLogo" class="adm-btn adm-btn-danger">Clear</button>
                 </div>
               </div>
               <div class="col-12">
-                <label class="form-label mb-1">Theme Accent Quick Presets</label>
+                <label class="adm-prop-label mb-1 d-block">Accent Quick Presets</label>
                 <div class="d-flex gap-2 flex-wrap">
-                  <button type="button" class="btn btn-sm border lh-swatch" data-accent="#fc012e" data-secondary="#1b2432" style="background:#fc012e;color:#fff;">Crimson + Navy</button>
-                  <button type="button" class="btn btn-sm border lh-swatch" data-accent="#0f766e" data-secondary="#0f172a" style="background:#0f766e;color:#fff;">Emerald Solar</button>
-                  <button type="button" class="btn btn-sm border lh-swatch" data-accent="#2563eb" data-secondary="#1e293b" style="background:#2563eb;color:#fff;">Royal Cobalt</button>
-                  <button type="button" class="btn btn-sm border lh-swatch" data-accent="#d97706" data-secondary="#1c1917" style="background:#d97706;color:#fff;">Amber Industrial</button>
+                  <button type="button" class="adm-btn adm-btn-sm lh-swatch" data-accent="#fc012e" data-secondary="#1b2432"><span class="adm-dot" style="background:#fc012e;"></span>Crimson</button>
+                  <button type="button" class="adm-btn adm-btn-sm lh-swatch" data-accent="#0f766e" data-secondary="#0f172a"><span class="adm-dot" style="background:#0f766e;"></span>Emerald</button>
+                  <button type="button" class="adm-btn adm-btn-sm lh-swatch" data-accent="#2563eb" data-secondary="#1e293b"><span class="adm-dot" style="background:#2563eb;"></span>Cobalt</button>
+                  <button type="button" class="adm-btn adm-btn-sm lh-swatch" data-accent="#d97706" data-secondary="#1c1917"><span class="adm-dot" style="background:#d97706;"></span>Amber</button>
                 </div>
               </div>
               <div class="col-12">
-                <label class="form-label mb-1">Watermark Image (Defaults to Logo if blank)</label>
-                <div class="input-group input-group-sm">
-                  <input type="text" id="lhWatermarkUrl" class="form-control form-control-sm" placeholder="/static/uploads/..." />
-                  <label class="btn btn-outline-secondary mb-0">Upload<input type="file" id="lhWatermarkFile" accept="image/png,image/jpeg,image/webp" hidden /></label>
+                <label class="adm-prop-label mb-1 d-block">Watermark Image</label>
+                <div class="d-flex gap-1">
+                  <input type="text" id="lhWatermarkUrl" class="adm-input font-mono" placeholder="/static/uploads/..." />
+                  <label class="adm-btn mb-0">Upload<input type="file" id="lhWatermarkFile" accept="image/png,image/jpeg,image/webp" hidden /></label>
                 </div>
               </div>
               <div class="col-12 pt-1">
@@ -88,11 +90,11 @@
                 </div>
               </div>
               <div class="col-md-6">
-                <label class="form-label mb-1 d-flex justify-content-between"><span>Opacity</span><span class="font-mono" id="lhWmOpacityVal">0.08</span></label>
+                <label class="adm-prop-label mb-1 d-flex justify-content-between"><span>Opacity</span><span class="font-mono" id="lhWmOpacityVal">0.08</span></label>
                 <input type="range" id="lhWmOpacity" class="form-range" min="0.02" max="0.30" step="0.01" value="0.08" />
               </div>
               <div class="col-md-6">
-                <label class="form-label mb-1 d-flex justify-content-between"><span>Diameter (px)</span><span class="font-mono" id="lhWmDiamVal">320px</span></label>
+                <label class="adm-prop-label mb-1 d-flex justify-content-between"><span>Diameter (px)</span><span class="font-mono" id="lhWmDiamVal">320px</span></label>
                 <input type="range" id="lhWmDiam" class="form-range" min="160" max="520" step="10" value="320" />
               </div>
             </div>
@@ -101,33 +103,34 @@
           <!-- Tab 4: Bank & Signatory -->
           <div class="tab-pane fade" id="tabBankSig">
             <div class="row g-2">
-              <div class="col-md-6"><label class="form-label mb-1">Bank Name</label><input type="text" id="lhBankName" class="form-control form-control-sm" /></div>
-              <div class="col-md-6"><label class="form-label mb-1">Branch</label><input type="text" id="lhBankBranch" class="form-control form-control-sm" /></div>
-              <div class="col-12"><label class="form-label mb-1">Beneficiary Name</label><input type="text" id="lhBeneficiaryName" class="form-control form-control-sm" /></div>
-              <div class="col-md-5"><label class="form-label mb-1">Account Number</label><input type="text" id="lhAccountNumber" class="form-control form-control-sm font-mono" /></div>
-              <div class="col-md-4"><label class="form-label mb-1">IFSC</label><input type="text" id="lhIfsc" class="form-control form-control-sm font-mono text-uppercase" /></div>
-              <div class="col-md-3"><label class="form-label mb-1">Account Type</label><select id="lhAccountType" class="form-select form-select-sm">{% for t in account_types %}<option value="{{ t }}">{{ t }}</option>{% endfor %}</select></div>
-              <div class="col-12"><label class="form-label mb-1">UPI VPA (Generates UPI QR on Invoices)</label><input type="text" id="lhUpiVpa" class="form-control form-control-sm font-mono" placeholder="merchant@icici" /></div>
-              <div class="col-md-6"><label class="form-label mb-1">Default Signatory Name</label><input type="text" id="lhSigName" class="form-control form-control-sm" /></div>
-              <div class="col-md-6"><label class="form-label mb-1">Designation</label><input type="text" id="lhSigDesig" class="form-control form-control-sm" /></div>
+              <div class="col-md-6"><label class="adm-prop-label mb-1 d-block">Bank Name</label><input type="text" id="lhBankName" class="adm-input" /></div>
+              <div class="col-md-6"><label class="adm-prop-label mb-1 d-block">Branch</label><input type="text" id="lhBankBranch" class="adm-input" /></div>
+              <div class="col-12"><label class="adm-prop-label mb-1 d-block">Beneficiary Name</label><input type="text" id="lhBeneficiaryName" class="adm-input" /></div>
+              <div class="col-md-5"><label class="adm-prop-label mb-1 d-block">Account Number</label><input type="text" id="lhAccountNumber" class="adm-input font-mono" /></div>
+              <div class="col-md-4"><label class="adm-prop-label mb-1 d-block">IFSC</label><input type="text" id="lhIfsc" class="adm-input font-mono text-uppercase" /></div>
+              <div class="col-md-3"><label class="adm-prop-label mb-1 d-block">Type</label><select id="lhAccountType" class="adm-select">{% for t in account_types %}<option value="{{ t }}">{{ t }}</option>{% endfor %}</select></div>
+              <div class="col-12"><label class="adm-prop-label mb-1 d-block">UPI VPA (Generates UPI QR)</label><input type="text" id="lhUpiVpa" class="adm-input font-mono" placeholder="merchant@icici" /></div>
+              <div class="col-md-6"><label class="adm-prop-label mb-1 d-block">Default Signatory Name</label><input type="text" id="lhSigName" class="adm-input" /></div>
+              <div class="col-md-6"><label class="adm-prop-label mb-1 d-block">Designation</label><input type="text" id="lhSigDesig" class="adm-input" /></div>
             </div>
           </div>
         </div>
       </div>
+
       {% if can_manage_settings %}
-      <div class="card-footer d-flex justify-content-between align-items-center">
-        <button type="button" id="btnResetLetterheadDefaults" class="btn btn-outline-secondary btn-sm">
-          <i class="bi bi-arrow-counterclockwise me-1"></i>Reset to Defaults
+      <div class="adm-section-foot justify-content-between">
+        <button type="button" id="btnResetLetterheadDefaults" class="adm-btn">
+          <i class="bi bi-arrow-counterclockwise"></i>Reset
         </button>
-        <button type="button" id="btnSavePropagateLetterhead" class="btn btn-primary btn-sm">
-          <i class="bi bi-check2-circle me-1"></i>Save &amp; Propagate Letterhead
+        <button type="button" id="btnSavePropagateLetterhead" class="adm-btn adm-btn-primary">
+          <i class="bi bi-check2-circle"></i>Save &amp; Propagate
         </button>
       </div>
       {% endif %}
     </div>
   </div>
 
-  <!-- RIGHT COLUMN (col-lg-7): Sticky Live Interactive Document Simulator -->
+  <!-- RIGHT COLUMN: Sticky Live Interactive A4 Simulator -->
   <div class="col-lg-7">
     <div class="studio-preview-pane">
       <div class="studio-zoom-bar d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2 d-print-none">
@@ -145,15 +148,15 @@
             <button type="button" class="btn btn-light border" data-zoom="0.62">Fit</button>
           </div>
           <div class="btn-group btn-group-sm" id="simOrientPills">
-            <button type="button" class="btn btn-dark active" data-orient="portrait">Portrait A4</button>
-            <button type="button" class="btn btn-light border" data-orient="landscape">Landscape A4</button>
+            <button type="button" class="btn btn-dark active" data-orient="portrait">Portrait</button>
+            <button type="button" class="btn btn-light border" data-orient="landscape">Landscape</button>
           </div>
           <div class="form-check form-switch mb-0">
             <input class="form-check-input" type="checkbox" id="simPreprintedToggle" />
             <label class="form-check-label small fw-semibold text-dark" for="simPreprintedToggle">Pre-Printed</label>
           </div>
-          <button type="button" id="btnSimDownloadPdf" class="btn btn-primary btn-sm">
-            <i class="bi bi-file-earmark-pdf me-1"></i>Download PDF
+          <button type="button" id="btnSimDownloadPdf" class="adm-btn adm-btn-sm adm-btn-primary">
+            <i class="bi bi-file-earmark-pdf"></i>PDF
           </button>
         </div>
       </div>
@@ -166,8 +169,7 @@
 </div>
 {% endblock %}
 
-{% block scripts %}
+{% block admin_scripts %}
 <script src="{{ url_for('static', filename='js/letterhead_renderer.js') }}"></script>
 <script src="{{ url_for('static', filename='js/letterhead_studio.js') }}"></script>
 {% endblock %}
-

@@ -99,7 +99,7 @@ def test_security_2fa_sessions_and_warehouse_manager_role(app, client):
         valid_code = compute_totp_code(decrypt_totp_secret(user.totp_secret_enc))
     ok = client.post("/login/2fa", data={"csrf_token": t_csrf, "totp_code": valid_code})
     assert ok.status_code == 302
-    assert "/workspace" in ok.location
+    assert "/select-portal" in ok.location
 
     # 2. Active session revocation ("Sign out all devices" invalidates current JWT)
     new_csrf = _csrf_cookie(client)
@@ -401,18 +401,19 @@ def test_plan4_accordion_nav_settings_hub_and_global_search(app, client):
     assert "swaffyAccordionNav" in ws_html
     assert "sidebarCollapseBtn" in ws_html
     assert "globalSearchModal" in ws_html
-    assert 'href="/settings"' in ws_html
+    assert 'href="/select-portal"' in ws_html
+    assert 'id="quickPortalWidget"' in ws_html
     assert "css/app.css?v=" in ws_html
     assert client.get("/favicon.ico").status_code == 200
 
-    # Verify sidebar HTML tags are balanced and all accordion groups stay inside <aside>
+    # Verify per-portal sidebar HTML tags are balanced and stay inside <aside>
     reports_html = client.get("/reports").get_data(as_text=True)
     for page_html in (ws_html, reports_html):
         aside_start = page_html.index('<aside id="workspace-sidebar"')
         aside_end = page_html.index("</aside>", aside_start)
         aside_block = page_html[aside_start:aside_end]
         assert aside_block.count("<div") == aside_block.count("</div>")
-        assert aside_block.count("swaffy-acc-group") == 5
+        assert aside_block.count("swaffy-acc-group") >= 1
         assert "swaffy-sidebar-footer" in aside_block
         assert "<main" in page_html[aside_end:]
 

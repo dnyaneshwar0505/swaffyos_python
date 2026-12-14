@@ -49,25 +49,7 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch { }
   });
 
-  // Light / Dark Theme Toggle
-  const rootEl = document.documentElement;
-  const savedTheme = localStorage.getItem("swaffyTheme") || "light";
-  rootEl.setAttribute("data-theme", savedTheme);
-  const themeBtn = document.getElementById("themeToggleBtn");
-  const themeIcon = document.getElementById("themeToggleIcon");
-  const syncThemeIcon = (theme) => {
-    if (!themeIcon) return;
-    themeIcon.className = theme === "dark" ? "bi bi-sun" : "bi bi-moon-stars";
-  };
-  syncThemeIcon(savedTheme);
-  if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-      const next = rootEl.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      rootEl.setAttribute("data-theme", next);
-      localStorage.setItem("swaffyTheme", next);
-      syncThemeIcon(next);
-    });
-  }
+  // Light / Dark Theme Toggle is handled by ThemeManager in common.js
 
   // Smart Accordion Sidebar + Icon-Only Collapse + Mobile Backdrop
   const sidebar = document.getElementById("workspace-sidebar");

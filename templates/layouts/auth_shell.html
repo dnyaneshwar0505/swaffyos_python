@@ -4,87 +4,142 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/auth3d.css') }}?v={{ asset_v|default('1') }}" />
 {% endblock %}
 {% block body %}
-<div id="swaffyAuthStage" class="sw-auth-stage">
-  <canvas id="swaffy3dCanvas" aria-hidden="true"></canvas>
+{% set display_brand = brand_name if workspace_ctx else platform_brand_name %}
+{% set display_sub = brand_subtitle if workspace_ctx else platform_subtitle %}
+{% set display_hq = brand_hq if workspace_ctx else platform_hq_city %}
+{% set display_tag = brand_tagline if workspace_ctx else platform_tagline %}
+{% set display_logo = brand_logo_url if (workspace_ctx and brand_logo_url) else url_for('static', filename='brand/android-chrome-192x192.png') %}
+{% set brand_words = display_brand.split() %}
+<div id="swaffyAuthStage" class="portal-stage">
+  <div class="ambient-orb orb-1" aria-hidden="true"></div>
+  <div class="ambient-orb orb-2" aria-hidden="true"></div>
+  <div class="ambient-orb orb-3" aria-hidden="true"></div>
 
-  <div class="sw-auth-shell container">
-    <div class="row align-items-center g-4 g-lg-5 justify-content-center">
-      <!-- Left Swaffy 3D Solar Brand & Horizon Scene -->
-      <div class="col-lg-6 d-none d-lg-block">
-        <div class="sw-hero-3d pe-lg-2">
-          <a href="/" class="sw-top-brand">
-            <div class="sw-top-brand-badge">
-              <img src="{{ url_for('static', filename='brand/android-chrome-192x192.png') }}" alt="Swaffy Logo" />
-            </div>
-            <div>
-              <div class="fw-bold text-white lh-sm" style="letter-spacing: 0.04em; font-size: 1rem;">SWAFFY SOLAR OS</div>
-              <div style="font-size: 0.75rem; color: #9aa6d6;">Solar Business Operating System</div>
-            </div>
-          </a>
-
-          <h1 class="sw-hero-title mb-3">
-            One Platform.<br />Complete <span class="sw-hero-accent">Solar Control.</span>
-          </h1>
-          <p class="sw-hero-subtitle mb-4">
-            From leads &amp; solar sizing to procurement, warehouse, EPC execution, GST billing and analytics.
-          </p>
-
-          <!-- 4 Solid Bottom Feature Badges -->
-          <div class="sw-feature-strip">
-            <div class="sw-feature-item">
-              <div class="sw-feature-icon"><i class="bi bi-bar-chart-fill"></i></div>
-              <div class="sw-feature-label">3D Telemetry</div>
-              <div class="sw-feature-sub">BOM &amp; Sites</div>
-            </div>
-            <div class="sw-feature-item">
-              <div class="sw-feature-icon"><i class="bi bi-box-seam-fill"></i></div>
-              <div class="sw-feature-label">Serial Core</div>
-              <div class="sw-feature-sub">100% Traceable</div>
-            </div>
-            <div class="sw-feature-item">
-              <div class="sw-feature-icon"><i class="bi bi-lightning-charge-fill"></i></div>
-              <div class="sw-feature-label">Swaffy AI</div>
-              <div class="sw-feature-sub">INR Ledger</div>
-            </div>
-            <div class="sw-feature-item">
-              <div class="sw-feature-icon"><i class="bi bi-layers-fill"></i></div>
-              <div class="sw-feature-label">Enterprise</div>
-              <div class="sw-feature-sub">End-to-End ERP</div>
-            </div>
-          </div>
-        </div>
+  <!-- Executive Top Bar (72px) -->
+  <header class="portal-topbar">
+    <a href="{{ '/select-portal' if workspace_ctx else '/' }}" class="brand-lockup">
+      <div class="brand-emblem">
+        <img src="{{ display_logo }}" alt="{{ display_brand }}" />
       </div>
-
-      <!-- Right Solid 3D Elevated Auth Card -->
-      <div class="col-12 col-sm-10 col-md-8 col-lg-6 d-flex justify-content-center">
-        <div class="sw-auth-card-wrap w-100" style="max-width: {% block max_width %}440px{% endblock %};">
-          <div class="card sw-auth-card border-0">
-            <div class="card-body p-4 p-md-4">
-              <a href="/" class="sw-card-logo-bar text-decoration-none">
-                <div class="sw-card-logo-thumb">
-                  <img src="{{ url_for('static', filename='brand/android-chrome-192x192.png') }}" alt="Swaffy Logo" />
-                </div>
-                <div class="min-w-0">
-                  <div class="fw-bold text-white lh-sm" style="letter-spacing: 0.04em; font-size: 1rem;">SWAFFY SOLAR OS</div>
-                  <div style="font-size: 0.74rem; color: #9aa6d6;">Solar Business Operating System</div>
-                </div>
-              </a>
-
-              {% with messages = get_flashed_messages(with_categories=true) %}
-                {% for cat, msg in messages %}
-                  <div class="alert alert-{{ 'danger' if cat == 'error' else cat }} py-2 small">{{ msg }}</div>
-                {% endfor %}
-              {% endwith %}
-
-              {% block auth_content %}{% endblock %}
-            </div>
-          </div>
+      <div class="min-w-0">
+        <div class="brand-title-text text-truncate">
+          {% if brand_words|length >= 2 %}
+            {{ brand_words[0] }} <span class="brand-title-accent">{{ brand_words[1:]|join(' ') }}</span>
+          {% else %}
+            {{ display_brand }}
+          {% endif %}
         </div>
+        <div class="brand-micro-sub">{{ display_sub }}</div>
+      </div>
+    </a>
+
+    <div class="topbar-pills">
+      {% block topbar_right %}
+      <span class="status-pill d-none d-md-inline-flex">
+        <span class="status-pulse-dot"></span>
+        <span>System Core: Operational</span>
+      </span>
+      <span class="status-pill d-none d-sm-inline-flex">
+        <i class="bi bi-shield-lock-fill text-danger"></i>
+        <span>Zero-Trust RBAC</span>
+      </span>
+      {% endblock %}
+
+      <div class="theme-capsule" role="group" aria-label="Theme toggle">
+        <button type="button" id="themeLightBtn" class="theme-capsule-btn" title="Light Studio"><i class="bi bi-sun-fill"></i></button>
+        <button type="button" id="themeDarkBtn" class="theme-capsule-btn" title="Dark Datacenter"><i class="bi bi-moon-stars-fill"></i></button>
       </div>
     </div>
+  </header>
+
+  <!-- 3-Column Operations Stage -->
+  <main class="portal-main">
+    <!-- Left Column: Hero Welcome -->
+    <section class="hero-section">
+      {% block hero_column %}
+      <div class="hero-eyebrow">WELCOME BACK</div>
+      <h1 class="hero-heading">
+        <span class="fw-bold-stack">Your Operations,</span>
+        <span class="fw-med-stack">Our Priority</span>
+      </h1>
+      <div class="accent-dash"></div>
+      <div class="hero-manifesto">SIMPLE TO MANAGE. BUILT TO GROW.</div>
+      {% endblock %}
+    </section>
+
+    <!-- Center Column: Glass Card or Orbital Hub -->
+    {% block stage_center %}
+    <section class="login-stage-center">
+      <div class="login-glass-card" style="max-width: {% block max_width %}460px{% endblock %};">
+        <div class="card-laser-line"></div>
+        <div class="card-glare"></div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% for cat, msg in messages %}
+            <div class="alert alert-{{ 'danger' if cat == 'error' else cat }} py-2 small mb-3">{{ msg }}</div>
+          {% endfor %}
+        {% endwith %}
+
+        {% block auth_content %}{% endblock %}
+      </div>
+    </section>
+    {% endblock %}
+
+    <!-- Right Column: Regional Telemetry Card -->
+    <aside class="info-panel">
+      <div class="info-glass">
+        <svg viewBox="0 0 220 120" class="w-100 mb-3" aria-hidden="true">
+          <line x1="28" y1="88" x2="112" y2="68" stroke="currentColor" stroke-opacity="0.22" stroke-dasharray="4 4" stroke-width="1.5" />
+          <line x1="112" y1="68" x2="192" y2="34" stroke="currentColor" stroke-opacity="0.22" stroke-dasharray="4 4" stroke-width="1.5" />
+          <line x1="112" y1="68" x2="178" y2="96" stroke="currentColor" stroke-opacity="0.22" stroke-dasharray="4 4" stroke-width="1.5" />
+          <circle cx="28" cy="88" r="4" fill="#64748b" />
+          <circle cx="192" cy="34" r="4" fill="#64748b" />
+          <circle cx="178" cy="96" r="4" fill="#64748b" />
+          <circle cx="112" cy="68" r="10" fill="none" stroke="var(--brand-accent, #fc012e)" stroke-width="1.5" class="beacon-wave-1" />
+          <circle cx="112" cy="68" r="10" fill="none" stroke="var(--brand-accent, #fc012e)" stroke-width="1.5" class="beacon-wave-2" />
+          <circle cx="112" cy="68" r="5.5" fill="var(--brand-accent, #fc012e)" />
+        </svg>
+        <div class="fw-bold fs-5 lh-sm text-uppercase mb-1">{{ display_hq }}</div>
+        <div class="small fw-semibold text-uppercase" style="letter-spacing: 0.12em; color: var(--sw-text-muted); line-height: 1.4;">
+          {{ display_tag }}
+        </div>
+        <div class="accent-dash mt-3 mb-0"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Vector Wave Highway SVG -->
+  <div class="fiber-wave-container" aria-hidden="true">
+    <svg viewBox="0 0 1600 240" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="fiberLaserGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#000833" stop-opacity="0.1" />
+          <stop offset="48%" stop-color="#fc012e" stop-opacity="0.85" />
+          <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0.15" />
+        </linearGradient>
+      </defs>
+      <path d="M0,185 C320,95 620,235 980,145 C1240,80 1440,150 1600,110" fill="none" stroke="currentColor" stroke-opacity="0.08" stroke-width="2" />
+      <path d="M0,205 C380,135 720,225 1120,155 C1350,115 1490,175 1600,145" fill="none" stroke="currentColor" stroke-opacity="0.06" stroke-width="1.5" />
+      <path d="M0,185 C320,95 620,235 980,145 C1240,80 1440,150 1600,110" fill="none" stroke="url(#fiberLaserGrad)" stroke-width="2.2" class="photon-path" />
+      <path d="M0,205 C380,135 720,225 1120,155 C1350,115 1490,175 1600,145" fill="none" stroke="#fc012e" stroke-opacity="0.55" stroke-width="1.8" class="photon-path-alt" />
+    </svg>
   </div>
+
+  <!-- Corporate Footer (48px) -->
+  <footer class="portal-footer">
+    <div class="d-flex align-items-center gap-2">
+      <span class="font-mono fw-semibold">{{ app_version|default('v1.0.0') }}</span>
+      <span style="width: 28px; height: 1px; background: var(--sw-border);"></span>
+    </div>
+    <div class="footer-manifesto">
+      <span>PEOPLE | OPERATIONS | OPPORTUNITIES</span>
+      <span class="footer-manifesto-dash"></span>
+    </div>
+    <div>&copy; 2026 {{ display_brand }}. All rights reserved.</div>
+  </footer>
 </div>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/auth3d.js') }}?v={{ asset_v|default('1') }}"></script>
+{% block auth_scripts %}{% endblock %}
 {% endblock %}

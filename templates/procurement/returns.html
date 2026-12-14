@@ -1,0 +1,120 @@
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Vendor debit returns from good or damaged stock and historical supplier unit price benchmarks.</p>
+{% endblock %}
+{% block page_actions %}
+{% if can_manage %}
+<button type="button" class="adm-btn adm-btn-primary" data-adm-drawer-open="createPurchaseReturnDrawer">
+  <i class="bi bi-arrow-return-left"></i>Post Purchase Return
+</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="row g-4 align-items-start">
+  <!-- Left: Purchase Returns Table -->
+  <div class="col-lg-7">
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Purchase Returns ({{ returns|length }})</h2>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Return #</th>
+              <th>Supplier</th>
+              <th>Product &amp; Reason</th>
+              <th class="text-end">Qty</th>
+              <th class="text-end">Total Credit</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rt in returns %}
+            <tr>
+              <td class="font-mono fw-semibold">
+                {{ rt.return_number }}
+                {% if rt.from_damaged %}<span class="adm-pill adm-pill-warn ms-1" style="font-size:0.64rem;">Damaged</span>{% endif %}
+              </td>
+              <td>{{ rt.supplier.name if rt.supplier else '-' }}</td>
+              <td>
+                <div style="font-weight:500;">{{ rt.product.name if rt.product else '-' }}</div>
+                <div class="crm-table-sub">{{ rt.reason or '-' }}</div>
+              </td>
+              <td class="text-end font-mono">{{ rt.qty }}</td>
+              <td class="text-end font-mono fw-semibold">{{ rt.total_amount_inr|inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center py-5" style="color:var(--adm-text-muted);">No purchase returns posted yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Supplier Purchase Price History -->
+  <div class="col-lg-5">
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Supplier Purchase Price History ({{ price_history|length }})</h2>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Product</th><th>Supplier</th><th class="text-end">Unit Price</th><th>Date</th></tr></thead>
+          <tbody>
+            {% for ph in price_history %}
+            <tr>
+              <td style="font-size:0.78rem;font-weight:500;">{{ ph.product.name if ph.product else '-' }}</td>
+              <td style="font-size:0.78rem;">{{ ph.supplier.name if ph.supplier else '-' }}</td>
+              <td class="text-end font-mono fw-semibold">{{ ph.unit_price_inr|inr }}</td>
+              <td class="font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ ph.recorded_at|app_dt }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center py-4" style="color:var(--adm-text-muted);">No price history logged yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if can_manage %}
+<aside id="createPurchaseReturnDrawer" class="adm-drawer adm-drawer-lg">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 class="adm-panel-title">Return Material to Supplier</h3>
+      <p class="adm-section-desc">Deduct warehouse inventory and generate vendor debit adjustment.</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="createPurchaseReturnDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="d-flex flex-column flex-grow-1 overflow-hidden">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="create_purchase_return" />
+    <div class="adm-drawer-body">
+      <div class="row g-3">
+        <div class="col-md-6"><label class="crm-field-label">Supplier <span class="crm-req">*</span></label><select name="supplier_id" class="adm-select" required>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-6"><label class="crm-field-label">From Warehouse <span class="crm-req">*</span></label><select name="warehouse_id" class="adm-select" required>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-8"><label class="crm-field-label">Product <span class="crm-req">*</span></label><select name="company_product_id" class="adm-select" required>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-4"><label class="crm-field-label">Return Qty <span class="crm-req">*</span></label><input type="number" step="0.001" name="qty" value="1" class="adm-input font-mono" required /></div>
+        <div class="col-md-4"><label class="crm-field-label">Unit Cost (Auto if blank)</label><input type="number" step="0.01" name="unit_cost_inr" class="adm-input font-mono" /></div>
+        <div class="col-md-4"><label class="crm-field-label">GST %</label><input type="number" step="0.01" name="gst_rate_pct" value="12" class="adm-input font-mono" /></div>
+        <div class="col-md-4 pt-4">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="from_damaged" id="retFromDmg" />
+            <label class="form-check-label small" for="retFromDmg">From Damaged Bin</label>
+          </div>
+        </div>
+        <div class="col-12"><label class="crm-field-label">Linked Supplier Bill (Optional)</label><select name="bill_id" class="adm-select"><option value="">-- Optional --</option>{% for b in bills if b.status != 'void' %}<option value="{{ b.id }}">{{ b.bill_number }} (Due {{ b.balance_due_inr|inr }})</option>{% endfor %}</select></div>
+        <div class="col-12"><label class="crm-field-label">Defect / Return Reason <span class="crm-req">*</span></label><input type="text" name="reason" placeholder="Transit damage, warranty swap, excess supply" class="adm-input" required /></div>
+      </div>
+    </div>
+    <div class="adm-drawer-foot">
+      <button type="button" class="adm-btn" data-adm-drawer-close="createPurchaseReturnDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-danger">Post Purchase Return</button>
+    </div>
+  </form>
+</aside>
+{% endif %}
+{% endblock %}

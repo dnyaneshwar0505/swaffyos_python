@@ -1,91 +1,83 @@
-{% extends "layouts/workspace_shell.html" %}
+{% extends "layouts/crm_shell.html" %}
 {% set comp = quotation.company_snapshot or {} %}
 {% set lh = letterhead_config or {} %}
 {% set editable = can_draft and quotation.status in ('draft', 'in_review') %}
 {% set accent = comp.get('primaryColor') or lh.get('accent_color') or '#fc012e' %}
 {% set navy = lh.get('secondary_color') or '#1b2432' %}
 
-{% block topbar_actions %}
-  <div class="d-flex gap-2 align-items-center flex-wrap d-print-none">
-    <a href="/settings/letterhead" class="btn btn-outline-secondary btn-sm">
-      <i class="bi bi-file-earmark-richtext me-1"></i>Letterhead Settings
-    </a>
-  </div>
-{% endblock %}
+{% block page_header %}{% endblock %}
+{% block page_actions %}{% endblock %}
 
 {% block content %}
 <script type="application/json" id="quoteStudioPresetsJson">{{ presets_data|tojson }}</script>
 
 {% if new_share_url %}
-  <div class="alert alert-success py-2 d-flex justify-content-between align-items-center d-print-none">
-    <div class="small"><strong>Customer Proposal Link:</strong> <a id="share-url-copy" href="{{ new_share_url }}" target="_blank">{{ new_share_url }}</a></div>
-    <button type="button" class="btn btn-outline-dark btn-sm py-0" data-copy-target="share-url-copy">Copy</button>
+  <div class="alert alert-success py-2 d-flex justify-content-between align-items-center d-print-none small mb-3">
+    <div><strong>Customer Proposal Link:</strong> <a id="share-url-copy" href="{{ new_share_url }}" target="_blank">{{ new_share_url }}</a></div>
+    <button type="button" class="adm-btn adm-btn-sm" data-copy-target="share-url-copy">Copy</button>
   </div>
 {% endif %}
 
 {% if customer_responses %}
-  <div class="alert alert-{{ 'warning' if customer_responses[0].response_type == 'change_requested' else ('success' if customer_responses[0].response_type == 'accepted' else 'danger') }} py-2 d-print-none small">
+  <div class="alert alert-{{ 'warning' if customer_responses[0].response_type == 'change_requested' else ('success' if customer_responses[0].response_type == 'accepted' else 'danger') }} py-2 d-print-none small mb-3">
     <strong>Latest Customer Response ({{ customer_responses[0].response_type|replace('_', ' ')|title }})</strong> by {{ customer_responses[0].responder_name }}:
     {{ customer_responses[0].responder_comment or 'No comment' }}
     {% if customer_responses[0].response_type == 'change_requested' and can_draft %}
-      <form method="post" class="d-inline ms-2"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_revision" /><button class="btn btn-dark btn-sm py-0">Create Revision R{{ quotation.revision_number + 1 }}</button></form>
+      <form method="post" class="d-inline ms-2">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+        <input type="hidden" name="action" value="create_revision" />
+        <button class="adm-btn adm-btn-sm">Create Revision R{{ quotation.revision_number + 1 }}</button>
+      </form>
     {% endif %}
   </div>
 {% endif %}
 
 <!-- Sticky Quotation Studio Top Action Bar -->
-<div class="card shadow-sm mb-3 sticky-top d-print-none" style="top: 0.5rem; z-index: 1020;">
-  <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-    <div class="d-flex align-items-center gap-2 flex-wrap">
-      <a href="/quotations" class="btn btn-outline-secondary btn-sm">
-        <i class="bi bi-arrow-left me-1"></i>Back to Quotations
-      </a>
-      <span class="badge text-bg-dark">Studio</span>
-      <span class="badge text-bg-light border font-mono text-dark">{{ quotation.quotation_number }} R{{ quotation.revision_number }}</span>
-      <span class="badge text-bg-primary text-uppercase">{{ quotation.status|replace('_', ' ') }}</span>
-      {% if revisions and revisions|length > 1 %}
-        <span class="small text-muted d-flex gap-1">
-          {% for r in revisions %}
-            <a href="/quotations/{{ r.id }}" class="badge {% if r.id == quotation.id %}text-bg-dark{% else %}text-bg-light border text-dark{% endif %} text-decoration-none">R{{ r.revision_number }}</a>
-          {% endfor %}
-        </span>
-      {% endif %}
-    </div>
+<div class="crm-studio-bar d-print-none">
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <a href="/quotations" class="adm-btn adm-btn-sm"><i class="bi bi-arrow-left"></i>Back to Quotations</a>
+    <span class="adm-pill font-mono"><span class="adm-dot"></span>{{ quotation.quotation_number }} R{{ quotation.revision_number }}</span>
+    <span class="adm-pill {% if quotation.status in ('accepted','converted') %}adm-pill-success{% elif quotation.status in ('approved','sent') %}crm-pill-blue{% elif quotation.status == 'rejected' %}adm-pill-danger{% else %}adm-pill-warn{% endif %}">
+      <span class="adm-dot"></span>{{ quotation.status|replace('_', ' ')|upper }}
+    </span>
+    {% if revisions and revisions|length > 1 %}
+      <div class="d-flex gap-1 align-items-center">
+        {% for r in revisions %}
+        <a href="/quotations/{{ r.id }}" class="adm-pill text-decoration-none font-mono {% if r.id == quotation.id %}adm-pill-accent{% endif %}" style="font-size:0.68rem;">R{{ r.revision_number }}</a>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
 
-    <div class="d-flex align-items-center gap-2 flex-wrap">
-      {% if quotation.status == 'draft' and can_draft %}<form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="in_review" /><button class="btn btn-outline-primary btn-sm">Submit Review</button></form>{% endif %}
-      {% if quotation.status == 'in_review' and can_draft %}<form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="draft" /><button class="btn btn-outline-secondary btn-sm">Return Draft</button></form>{% endif %}
-      {% if quotation.status == 'in_review' and can_approve %}<form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="approved" /><button class="btn btn-primary btn-sm">Approve</button></form>{% endif %}
-      {% if quotation.status == 'approved' and can_send %}<form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="sent" /><button class="btn btn-primary btn-sm">Mark Sent</button></form>{% endif %}
-      {% if quotation.status == 'sent' and (can_draft or can_approve) %}
-        <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="accepted" /><button class="btn btn-success btn-sm">Accepted</button></form>
-        <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="rejected" /><button class="btn btn-outline-danger btn-sm">Rejected</button></form>
-        <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="expired" /><button class="btn btn-outline-secondary btn-sm">Expired</button></form>
-      {% elif quotation.status == 'approved' and (can_draft or can_approve) %}
-        <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="rejected" /><button class="btn btn-outline-danger btn-sm">Reject</button></form>
-      {% endif %}
-      <a href="/api/quotations/{{ quotation.id }}/pdf?preview=1" target="_blank" class="btn btn-outline-dark btn-sm">
-        <i class="bi bi-file-earmark-pdf me-1"></i>Vector PDF
-      </a>
-      <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.print()">
-        <i class="bi bi-printer me-1"></i>Print
-      </button>
-      {% if quotation.status in ('approved', 'sent', 'accepted', 'converted') and can_send %}
-        <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="generate_pdf" /><button class="btn btn-primary btn-sm"><i class="bi bi-file-earmark-pdf me-1"></i>Generate Official PDF</button></form>
-        <a href="/api/quotations/{{ quotation.id }}/pdf" target="_blank" class="btn btn-outline-secondary btn-sm">Download PDF</a>
-        <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_share_link" /><button class="btn btn-outline-secondary btn-sm">Share Link</button></form>
-      {% endif %}
-      {% if can_draft and quotation.status not in ('draft', 'converted') %}
-        <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_revision" /><button class="btn btn-outline-primary btn-sm">New Rev (R{{ quotation.revision_number + 1 }})</button></form>
-      {% endif %}
-      {% if quotation.status in ('approved', 'accepted', 'converted') and (can_draft or can_approve) %}
-        <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_sales_order" /><button type="submit" class="btn btn-outline-success btn-sm">Create SO</button></form>
-        <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_invoice" /><button type="submit" class="btn btn-outline-primary btn-sm">Draft Invoice</button></form>
-      {% endif %}
-      {% if can_convert %}
-        <form method="post" action="/projects/convert/{{ quotation.id }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><button type="submit" class="btn btn-success btn-sm">Convert to Project</button></form>
-      {% endif %}
-    </div>
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    {% if quotation.status == 'draft' and can_draft %}<form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="in_review" /><button class="adm-btn adm-btn-sm">Submit Review</button></form>{% endif %}
+    {% if quotation.status == 'in_review' and can_draft %}<form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="draft" /><button class="adm-btn adm-btn-sm">Return Draft</button></form>{% endif %}
+    {% if quotation.status == 'in_review' and can_approve %}<form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="approved" /><button class="adm-btn adm-btn-sm adm-btn-primary">Approve</button></form>{% endif %}
+    {% if quotation.status == 'approved' and can_send %}<form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="sent" /><button class="adm-btn adm-btn-sm adm-btn-primary">Mark Sent</button></form>{% endif %}
+    {% if quotation.status == 'sent' and (can_draft or can_approve) %}
+      <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="accepted" /><button class="adm-btn adm-btn-sm" style="color:var(--adm-success);">Accepted</button></form>
+      <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="rejected" /><button class="adm-btn adm-btn-sm adm-btn-danger">Rejected</button></form>
+      <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="expired" /><button class="adm-btn adm-btn-sm">Expired</button></form>
+    {% elif quotation.status == 'approved' and (can_draft or can_approve) %}
+      <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="transition" /><input type="hidden" name="target_status" value="rejected" /><button class="adm-btn adm-btn-sm adm-btn-danger">Reject</button></form>
+    {% endif %}
+    <a href="/api/quotations/{{ quotation.id }}/pdf?preview=1" target="_blank" class="adm-btn adm-btn-sm"><i class="bi bi-file-earmark-pdf"></i>Vector PDF</a>
+    <button type="button" class="adm-btn adm-btn-sm" onclick="window.print()"><i class="bi bi-printer"></i>Print</button>
+    {% if quotation.status in ('approved', 'sent', 'accepted', 'converted') and can_send %}
+      <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="submission_token" value="{{ submission_token }}" /><input type="hidden" name="action" value="generate_pdf" /><button class="adm-btn adm-btn-sm adm-btn-primary"><i class="bi bi-file-earmark-pdf"></i>Generate Official PDF</button></form>
+      <a href="/api/quotations/{{ quotation.id }}/pdf" target="_blank" class="adm-btn adm-btn-sm">Download PDF</a>
+      <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_share_link" /><button class="adm-btn adm-btn-sm">Share Link</button></form>
+    {% endif %}
+    {% if can_draft and quotation.status not in ('draft', 'converted') %}
+      <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_revision" /><button class="adm-btn adm-btn-sm">New Rev (R{{ quotation.revision_number + 1 }})</button></form>
+    {% endif %}
+    {% if quotation.status in ('approved', 'accepted', 'converted') and (can_draft or can_approve) %}
+      <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_sales_order" /><button type="submit" class="adm-btn adm-btn-sm">Create SO</button></form>
+      <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="create_invoice" /><button type="submit" class="adm-btn adm-btn-sm">Draft Invoice</button></form>
+    {% endif %}
+    {% if can_convert %}
+      <form method="post" action="/projects/convert/{{ quotation.id }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><button type="submit" class="adm-btn adm-btn-sm adm-btn-primary">Convert to Project</button></form>
+    {% endif %}
   </div>
 </div>
 
@@ -97,222 +89,223 @@
     {% set hdis = '' if editable else 'disabled' %}
 
     <!-- Card 0: Company Profile, Branding Preset & Logo Upload -->
-    <div class="card shadow-sm mb-3">
-      <div class="card-header d-flex justify-content-between align-items-center">
-        <span class="fw-semibold small text-uppercase">0. Company Profile, Logo &amp; Branding Preset</span>
-        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-bs-toggle="collapse" data-bs-target="#collapseQuoteBranding">
-          <i class="bi bi-sliders me-1"></i>Edit Stationery
+    <section class="adm-section">
+      <div class="adm-section-head">
+        <h2 class="adm-section-title">0. Company Profile, Logo &amp; Branding Preset</h2>
+        <button type="button" class="adm-btn adm-btn-sm" data-bs-toggle="collapse" data-bs-target="#collapseQuoteBranding">
+          <i class="bi bi-sliders"></i>Edit Stationery
         </button>
       </div>
-      <div class="card-body py-2 px-3">
+      <div class="crm-form-grid">
         <div class="row g-2 align-items-center mb-2">
           <div class="col-md-6">
-            <label class="form-label small mb-1">Apply Branding Preset</label>
+            <label class="crm-field-label">Apply Branding Preset</label>
             <div class="input-group input-group-sm">
-              <select id="stQuotePresetSelect" class="form-select form-select-sm"></select>
-              <button type="button" id="btnApplyQuotePreset" class="btn btn-outline-primary" {{ bdis }}>Apply</button>
+              <select id="stQuotePresetSelect" class="adm-select"></select>
+              <button type="button" id="btnApplyQuotePreset" class="adm-btn adm-btn-sm" {{ bdis }}>Apply</button>
             </div>
           </div>
           <div class="col-md-6">
-            <div class="d-flex align-items-center gap-2 border rounded p-2 bg-light text-dark">
-              <img id="qThumbLogo" src="{{ comp.get('logoUrl') or lh.get('logo_url') or '' }}" alt="" style="width:34px;height:34px;object-fit:contain;border-radius:4px;background:#fff;border:1px solid #cbd5e1;" class="{% if not (comp.get('logoUrl') or lh.get('logo_url')) %}d-none{% endif %}" />
+            <div class="adm-inset-box d-flex align-items-center gap-2">
+              <img id="qThumbLogo" src="{{ comp.get('logoUrl') or lh.get('logo_url') or '' }}" alt="" style="width:34px;height:34px;object-fit:contain;border-radius:4px;background:#fff;border:1px solid var(--adm-border);" class="{% if not (comp.get('logoUrl') or lh.get('logo_url')) %}d-none{% endif %}" />
               <div class="min-w-0 flex-grow-1">
-                <div class="fw-bold small text-truncate" id="qThumbBrand">{{ comp.get('legalName') or brand_name }}</div>
-                <div class="font-mono text-muted" style="font-size:0.68rem;" id="qThumbGstin">GSTIN: {{ comp.get('gstin') or '-' }}</div>
+                <div class="fw-semibold small text-truncate" id="qThumbBrand">{{ comp.get('legalName') or brand_name }}</div>
+                <div class="font-mono" style="font-size:0.68rem;color:var(--adm-text-muted);" id="qThumbGstin">GSTIN: {{ comp.get('gstin') or '-' }}</div>
               </div>
-              <span class="badge font-mono" id="qThumbAccent" style="background:{{ accent }}; color:#fff; font-size:0.62rem;">{{ accent }}</span>
+              <span class="adm-pill font-mono" id="qThumbAccent" style="background:{{ accent }}; color:#fff; border-color:transparent; font-size:0.62rem;">{{ accent }}</span>
             </div>
           </div>
         </div>
 
         <div id="collapseQuoteBranding" class="collapse show">
-          <form method="post" enctype="multipart/form-data" class="row g-2 pt-2 border-top" id="quote-branding-form">
+          <form method="post" enctype="multipart/form-data" class="row g-2 pt-3 border-top" style="border-color:var(--adm-border) !important;" id="quote-branding-form">
             <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
             <input type="hidden" name="action" value="update_branding" />
 
-            <div class="col-md-5">
-              <label class="form-label small mb-1">Upload Company Logo (PNG/JPG, max 512 KB)</label>
-              <input id="inp-logo-file" type="file" name="logo_file" accept="image/png,image/jpeg" class="form-control form-control-sm" {{ bdis }} />
-            </div>
-            <div class="col-md-5">
-              <label class="form-label small mb-1">Or Logo HTTPS URL</label>
-              <input id="inp-logo-url" type="text" name="logo_url" value="{{ comp.get('logoUrl') or '' }}" placeholder="https://..." class="form-control form-control-sm" {{ bdis }} />
-            </div>
-            <div class="col-md-2">
-              <label class="form-label small mb-1">Accent</label>
-              <input id="inp-primary-color" type="color" name="primary_color" value="{{ accent }}" class="form-control form-control-color form-control-sm w-100" {{ bdis }} />
-            </div>
+            <div class="col-md-5"><label class="crm-field-label">Upload Company Logo (PNG/JPG, max 512 KB)</label><input id="inp-logo-file" type="file" name="logo_file" accept="image/png,image/jpeg" class="form-control form-control-sm" {{ bdis }} /></div>
+            <div class="col-md-5"><label class="crm-field-label">Or Logo HTTPS URL</label><input id="inp-logo-url" type="text" name="logo_url" value="{{ comp.get('logoUrl') or '' }}" placeholder="https://..." class="adm-input" {{ bdis }} /></div>
+            <div class="col-md-2"><label class="crm-field-label">Accent</label><input id="inp-primary-color" type="color" name="primary_color" value="{{ accent }}" class="form-control form-control-color form-control-sm w-100" {{ bdis }} /></div>
 
             {% if comp.get('logoUrl') and editable %}
-              <div class="col-12">
-                <div class="form-check">
-                  <input class="form-check-input" type="checkbox" name="clear_logo" id="clrLogoChk" />
-                  <label class="form-check-label small text-danger" for="clrLogoChk">Remove existing logo</label>
-                </div>
+            <div class="col-12">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="clear_logo" id="clrLogoChk" />
+                <label class="form-check-label small text-danger" for="clrLogoChk">Remove existing logo</label>
               </div>
+            </div>
             {% endif %}
 
-            <div class="col-md-6"><label class="form-label small mb-1">Company Legal Name</label><input id="inp-comp-name" type="text" name="legal_name" value="{{ comp.get('legalName') or brand_name }}" class="form-control form-control-sm" required {{ bdis }} /></div>
-            <div class="col-md-6"><label class="form-label small mb-1">Company GSTIN</label><input id="inp-comp-gstin" type="text" name="gstin" value="{{ comp.get('gstin') or '' }}" maxlength="15" class="form-control form-control-sm font-mono text-uppercase" {{ bdis }} /></div>
-            <div class="col-md-6"><label class="form-label small mb-1">Email</label><input id="inp-comp-email" type="email" name="contact_email" value="{{ comp.get('contactEmail') or '' }}" class="form-control form-control-sm" {{ bdis }} /></div>
-            <div class="col-md-6"><label class="form-label small mb-1">Phone</label><input id="inp-comp-phone" type="text" name="contact_phone" value="{{ comp.get('contactPhone') or '' }}" class="form-control form-control-sm" {{ bdis }} /></div>
-            <div class="col-12"><label class="form-label small mb-1">Registered Address</label><input id="inp-comp-addr" type="text" name="registered_address" value="{{ comp.get('registeredAddress') or '' }}" class="form-control form-control-sm" {{ bdis }} /></div>
-            <div class="col-md-4"><label class="form-label small mb-1">City</label><input id="inp-comp-city" type="text" name="city" value="{{ comp.get('city') or '' }}" class="form-control form-control-sm" {{ bdis }} /></div>
-            <div class="col-md-4"><label class="form-label small mb-1">State</label><input id="inp-comp-state" type="text" name="state" value="{{ comp.get('state') or '' }}" class="form-control form-control-sm" {{ bdis }} /></div>
-            <div class="col-md-4"><label class="form-label small mb-1">PIN Code</label><input id="inp-comp-pin" type="text" name="pin_code" value="{{ comp.get('pinCode') or '' }}" maxlength="6" class="form-control form-control-sm font-mono" {{ bdis }} /></div>
-            <div class="col-md-6"><label class="form-label small mb-1">Signatory Name</label><input id="inp-sig-name" type="text" name="signatory_name" value="{{ comp.get('signatoryName') or '' }}" class="form-control form-control-sm" {{ bdis }} /></div>
-            <div class="col-md-6"><label class="form-label small mb-1">Signatory Designation</label><input id="inp-sig-desig" type="text" name="signatory_designation" value="{{ comp.get('signatoryDesignation') or '' }}" class="form-control form-control-sm" {{ bdis }} /></div>
+            <div class="col-md-6"><label class="crm-field-label">Company Legal Name</label><input id="inp-comp-name" type="text" name="legal_name" value="{{ comp.get('legalName') or brand_name }}" class="adm-input" required {{ bdis }} /></div>
+            <div class="col-md-6"><label class="crm-field-label">Company GSTIN</label><input id="inp-comp-gstin" type="text" name="gstin" value="{{ comp.get('gstin') or '' }}" maxlength="15" class="adm-input font-mono text-uppercase" {{ bdis }} /></div>
+            <div class="col-md-6"><label class="crm-field-label">Email</label><input id="inp-comp-email" type="email" name="contact_email" value="{{ comp.get('contactEmail') or '' }}" class="adm-input" {{ bdis }} /></div>
+            <div class="col-md-6"><label class="crm-field-label">Phone</label><input id="inp-comp-phone" type="text" name="contact_phone" value="{{ comp.get('contactPhone') or '' }}" class="adm-input font-mono" {{ bdis }} /></div>
+            <div class="col-12"><label class="crm-field-label">Registered Address</label><input id="inp-comp-addr" type="text" name="registered_address" value="{{ comp.get('registeredAddress') or '' }}" class="adm-input" {{ bdis }} /></div>
+            <div class="col-md-4"><label class="crm-field-label">City</label><input id="inp-comp-city" type="text" name="city" value="{{ comp.get('city') or '' }}" class="adm-input" {{ bdis }} /></div>
+            <div class="col-md-4"><label class="crm-field-label">State</label><input id="inp-comp-state" type="text" name="state" value="{{ comp.get('state') or '' }}" class="adm-input" {{ bdis }} /></div>
+            <div class="col-md-4"><label class="crm-field-label">PIN Code</label><input id="inp-comp-pin" type="text" name="pin_code" value="{{ comp.get('pinCode') or '' }}" maxlength="6" class="adm-input font-mono" {{ bdis }} /></div>
+            <div class="col-md-6"><label class="crm-field-label">Signatory Name</label><input id="inp-sig-name" type="text" name="signatory_name" value="{{ comp.get('signatoryName') or '' }}" class="adm-input" {{ bdis }} /></div>
+            <div class="col-md-6"><label class="crm-field-label">Signatory Designation</label><input id="inp-sig-desig" type="text" name="signatory_designation" value="{{ comp.get('signatoryDesignation') or '' }}" class="adm-input" {{ bdis }} /></div>
 
-            <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2 pt-1">
+            <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2">
               {% if can_manage_settings and editable %}
-                <div class="form-check">
-                  <input class="form-check-input" type="checkbox" name="save_as_company_default" id="saveDefChk" />
-                  <label class="form-check-label small" for="saveDefChk">Save as default for future quotations</label>
-                </div>
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="save_as_company_default" id="saveDefChk" />
+                <label class="form-check-label small" for="saveDefChk">Save as default for future quotations</label>
+              </div>
               {% endif %}
               {% if editable %}
-                <button type="submit" class="btn btn-primary btn-sm">Apply Logo &amp; Company Details</button>
+              <button type="submit" class="adm-btn adm-btn-primary adm-btn-sm">Apply Logo &amp; Company Details</button>
               {% endif %}
             </div>
           </form>
         </div>
       </div>
-    </div>
+    </section>
 
     <!-- Card 1: Proposal, Customer Details, Discounts, Subsidy & Terms -->
-    <div class="card shadow-sm mb-3">
-      <div class="card-header fw-semibold small text-uppercase">1. Customer, Commercials &amp; Proposal Terms</div>
-      <div class="card-body py-2 px-3">
-        <form method="post" class="row g-2" id="quote-header-form">
-          <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="update_header" />
-
-          <div class="col-md-6"><label class="form-label small mb-1">Proposal Title *</label><input id="inp-q-title" type="text" name="title" value="{{ quotation.title }}" class="form-control form-control-sm" required {{ hdis }} /></div>
-          <div class="col-md-3"><label class="form-label small mb-1">Tax Mode</label><select id="inp-q-taxmode" name="tax_mode" class="form-select form-select-sm" {{ hdis }}>{% for v, l in tax_modes %}<option value="{{ v }}" {% if quotation.tax_mode == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-          <div class="col-md-3"><label class="form-label small mb-1">Capacity (kW)</label><input id="inp-q-cap" type="number" step="0.01" name="system_capacity_kw" value="{{ quotation.system_capacity_kw }}" class="form-control form-control-sm font-mono" {{ hdis }} /></div>
-
-          <div class="col-md-4"><label class="form-label small mb-1">Customer Name *</label><input id="inp-cust-name" type="text" name="customer_name" value="{{ quotation.customer_name }}" class="form-control form-control-sm" required {{ hdis }} /></div>
-          <div class="col-md-4"><label class="form-label small mb-1">Phone</label><input id="inp-cust-phone" type="text" name="customer_phone" value="{{ quotation.customer_phone }}" class="form-control form-control-sm" {{ hdis }} /></div>
-          <div class="col-md-4"><label class="form-label small mb-1">Email</label><input id="inp-cust-email" type="email" name="customer_email" value="{{ quotation.customer_email }}" class="form-control form-control-sm" {{ hdis }} /></div>
-
-          <div class="col-md-4"><label class="form-label small mb-1">Customer GSTIN</label><input id="inp-cust-gstin" type="text" name="customer_gstin" value="{{ quotation.customer_gstin }}" maxlength="15" class="form-control form-control-sm font-mono text-uppercase" {{ hdis }} /></div>
-          <div class="col-md-8"><label class="form-label small mb-1">Site Address</label><input id="inp-cust-addr" type="text" name="customer_address" value="{{ quotation.customer_address }}" class="form-control form-control-sm" {{ hdis }} /></div>
-
-          <div class="col-md-4"><label class="form-label small mb-1">Valid Until</label><input id="inp-q-valid" type="date" name="valid_until" value="{{ quotation.valid_until or '' }}" class="form-control form-control-sm" {{ hdis }} /></div>
-          <div class="col-md-4"><label class="form-label small mb-1">Discount (INR)</label><input id="inp-q-discount" type="number" step="0.01" name="discount_inr" value="{{ quotation.discount_inr }}" class="form-control form-control-sm font-mono" {{ hdis }} /></div>
-          <div class="col-md-4"><label class="form-label small mb-1">Subsidy (INR)</label><input id="inp-q-subsidy" type="number" step="0.01" name="subsidy_inr" value="{{ quotation.subsidy_inr }}" class="form-control form-control-sm font-mono" {% if quotation.segment == 'commercial' %}readonly{% endif %} {{ hdis }} /></div>
-
-          <div class="col-md-6"><label class="form-label small mb-1">Customer Notes</label><textarea id="inp-q-notes" name="customer_notes" rows="2" class="form-control form-control-sm" {{ hdis }}>{{ quotation.customer_notes }}</textarea></div>
-          <div class="col-md-6"><label class="form-label small mb-1">Terms &amp; Conditions</label><textarea id="inp-q-terms" name="terms_and_conditions" rows="2" class="form-control form-control-sm" {{ hdis }}>{{ quotation.terms_and_conditions }}</textarea></div>
-          {% if editable %}
-            <div class="col-12 d-flex justify-content-end"><button type="submit" class="btn btn-primary btn-sm">Save Customer &amp; Commercials</button></div>
-          {% endif %}
-        </form>
+    <section class="adm-section">
+      <div class="adm-section-head">
+        <h2 class="adm-section-title">1. Customer, Commercials &amp; Proposal Terms</h2>
       </div>
-    </div>
+      <form method="post" id="quote-header-form">
+        <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+        <input type="hidden" name="action" value="update_header" />
+        <div class="crm-form-grid">
+          <div class="row g-2">
+            <div class="col-md-6"><label class="crm-field-label">Proposal Title <span class="crm-req">*</span></label><input id="inp-q-title" type="text" name="title" value="{{ quotation.title }}" class="adm-input" required {{ hdis }} /></div>
+            <div class="col-md-3"><label class="crm-field-label">Tax Mode</label><select id="inp-q-taxmode" name="tax_mode" class="adm-select" {{ hdis }}>{% for v, l in tax_modes %}<option value="{{ v }}" {% if quotation.tax_mode == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+            <div class="col-md-3"><label class="crm-field-label">Capacity (kW)</label><input id="inp-q-cap" type="number" step="0.01" name="system_capacity_kw" value="{{ quotation.system_capacity_kw }}" class="adm-input font-mono" {{ hdis }} /></div>
+
+            <div class="col-md-4"><label class="crm-field-label">Customer Name <span class="crm-req">*</span></label><input id="inp-cust-name" type="text" name="customer_name" value="{{ quotation.customer_name }}" class="adm-input" required {{ hdis }} /></div>
+            <div class="col-md-4"><label class="crm-field-label">Phone</label><input id="inp-cust-phone" type="text" name="customer_phone" value="{{ quotation.customer_phone }}" class="adm-input font-mono" {{ hdis }} /></div>
+            <div class="col-md-4"><label class="crm-field-label">Email</label><input id="inp-cust-email" type="email" name="customer_email" value="{{ quotation.customer_email }}" class="adm-input" {{ hdis }} /></div>
+
+            <div class="col-md-4"><label class="crm-field-label">Customer GSTIN</label><input id="inp-cust-gstin" type="text" name="customer_gstin" value="{{ quotation.customer_gstin }}" maxlength="15" class="adm-input font-mono text-uppercase" {{ hdis }} /></div>
+            <div class="col-md-8"><label class="crm-field-label">Site Address</label><input id="inp-cust-addr" type="text" name="customer_address" value="{{ quotation.customer_address }}" class="adm-input" {{ hdis }} /></div>
+
+            <div class="col-md-4"><label class="crm-field-label">Valid Until</label><input id="inp-q-valid" type="date" name="valid_until" value="{{ quotation.valid_until or '' }}" class="adm-input" {{ hdis }} /></div>
+            <div class="col-md-4"><label class="crm-field-label">Discount (INR)</label><input id="inp-q-discount" type="number" step="0.01" name="discount_inr" value="{{ quotation.discount_inr }}" class="adm-input font-mono" {{ hdis }} /></div>
+            <div class="col-md-4"><label class="crm-field-label">Subsidy (INR)</label><input id="inp-q-subsidy" type="number" step="0.01" name="subsidy_inr" value="{{ quotation.subsidy_inr }}" class="adm-input font-mono" {% if quotation.segment == 'commercial' %}readonly{% endif %} {{ hdis }} /></div>
+
+            <div class="col-md-6"><label class="crm-field-label">Customer Notes</label><textarea id="inp-q-notes" name="customer_notes" rows="2" class="adm-textarea" {{ hdis }}>{{ quotation.customer_notes }}</textarea></div>
+            <div class="col-md-6"><label class="crm-field-label">Terms &amp; Conditions</label><textarea id="inp-q-terms" name="terms_and_conditions" rows="2" class="adm-textarea" {{ hdis }}>{{ quotation.terms_and_conditions }}</textarea></div>
+          </div>
+        </div>
+        {% if editable %}
+        <div class="adm-section-foot">
+          <button type="submit" class="adm-btn adm-btn-primary adm-btn-sm">Save Customer &amp; Commercials</button>
+        </div>
+        {% endif %}
+      </form>
+    </section>
 
     <!-- Card 2: Equipment BOQ Line Items & Additional Charges -->
-    <div class="card shadow-sm mb-3">
-      <div class="card-header fw-semibold small text-uppercase">2. Equipment Line Items ({{ quotation.line_items|length }}) &amp; Additional Charges</div>
-      <div class="card-body py-2 px-3">
-        <div class="table-responsive border rounded mb-2">
-          <table class="table table-compact mb-0">
-            <thead class="table-light"><tr><th>Equipment / Description</th><th class="text-end">Qty</th><th class="text-end">Rate</th><th class="text-end">Total</th><th></th></tr></thead>
-            <tbody>
-              {% for item in quotation.line_items %}
-                <tr>
-                  <td>
-                    <div class="fw-semibold">{{ item.item_name }}</div>
-                    <div class="text-muted font-mono" style="font-size:0.70rem;">HSN: {{ item.hsn_code or "-" }} | GST {{ item.gst_rate_pct }}%</div>
-                  </td>
-                  <td class="text-end font-mono">{{ item.quantity }} {{ item.unit_of_measure }}</td>
-                  <td class="text-end font-mono">{{ item.unit_price_inr|inr }}</td>
-                  <td class="text-end font-mono fw-semibold">{{ item.line_total_inr|inr }}</td>
-                  <td class="text-end">
-                    {% if editable %}<form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="remove_line_item" /><input type="hidden" name="item_id" value="{{ item.id }}" /><button class="btn btn-outline-danger btn-sm py-0 px-1"><i class="bi bi-x"></i></button></form>{% endif %}
-                  </td>
-                </tr>
-              {% else %}
-                <tr><td colspan="5" class="text-muted text-center small py-2">No line items added yet.</td></tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
+    <section class="adm-section">
+      <div class="adm-section-head">
+        <h2 class="adm-section-title">2. Equipment Line Items ({{ quotation.line_items|length }}) &amp; Additional Charges</h2>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Equipment / Description</th><th class="text-end">Qty</th><th class="text-end">Rate</th><th class="text-end">Total</th><th></th></tr></thead>
+          <tbody>
+            {% for item in quotation.line_items %}
+            <tr>
+              <td>
+                <div class="fw-medium">{{ item.item_name }}</div>
+                <div class="crm-table-sub font-mono">HSN: {{ item.hsn_code or "-" }} | GST {{ item.gst_rate_pct }}%</div>
+              </td>
+              <td class="text-end font-mono">{{ item.quantity }} {{ item.unit_of_measure }}</td>
+              <td class="text-end font-mono">{{ item.unit_price_inr|inr }}</td>
+              <td class="text-end font-mono fw-semibold">{{ item.line_total_inr|inr }}</td>
+              <td class="text-end">
+                {% if editable %}<form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="remove_line_item" /><input type="hidden" name="item_id" value="{{ item.id }}" /><button class="adm-btn adm-btn-sm adm-btn-danger"><i class="bi bi-x"></i></button></form>{% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center py-3" style="color:var(--adm-text-muted);">No line items added yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
 
+      <div class="crm-form-grid border-top" style="border-color:var(--adm-border) !important;">
         {% if editable %}
-        <form method="post" class="row g-2 border rounded p-2 bg-light mb-3">
+        <form method="post" class="row g-2 crm-inline-box mb-3">
           <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="add_line_item" />
-          <div class="col-md-6"><select id="quote-product-select" name="company_product" class="form-select form-select-sm"><option value="">-- Custom Item or Select Product --</option>{% for p in products %}<option value="{{ p.id }}" data-name="{{ p.name }}" data-hsn="{{ p.hsn_code }}" data-unit="{{ p.unit_of_measure }}" data-price="{{ p.base_selling_price_inr }}" data-gst="{{ p.gst_rate_pct }}">{{ p.name }} ({{ p.base_selling_price_inr|inr }})</option>{% endfor %}</select></div>
-          <div class="col-md-6"><input id="quote-item-name" type="text" name="item_name" class="form-control form-control-sm" placeholder="Item description" required /></div>
-          <div class="col-md-3"><input id="quote-item-hsn" type="text" name="hsn_code" class="form-control form-control-sm font-mono" placeholder="HSN" /></div>
-          <div class="col-md-2"><input id="quote-item-unit" type="text" name="unit_of_measure" value="piece" class="form-control form-control-sm" /></div>
-          <div class="col-md-2"><input type="number" step="0.001" name="quantity" value="1" class="form-control form-control-sm font-mono" required /></div>
-          <div class="col-md-3"><input id="quote-item-price" type="number" step="0.01" name="unit_price_inr" value="0" class="form-control form-control-sm font-mono" required /></div>
-          <div class="col-md-2"><input id="quote-item-gst" type="number" step="0.01" name="gst_rate_pct" value="12" class="form-control form-control-sm font-mono" required /></div>
-          <div class="col-12 d-flex justify-content-end"><button type="submit" class="btn btn-primary btn-sm">+ Add Line Item</button></div>
+          <div class="col-md-6"><select id="quote-product-select" name="company_product" class="adm-select"><option value="">-- Custom Item or Select Product --</option>{% for p in products %}<option value="{{ p.id }}" data-name="{{ p.name }}" data-hsn="{{ p.hsn_code }}" data-unit="{{ p.unit_of_measure }}" data-price="{{ p.base_selling_price_inr }}" data-gst="{{ p.gst_rate_pct }}">{{ p.name }} ({{ p.base_selling_price_inr|inr }})</option>{% endfor %}</select></div>
+          <div class="col-md-6"><input id="quote-item-name" type="text" name="item_name" class="adm-input" placeholder="Item description" required /></div>
+          <div class="col-md-3"><input id="quote-item-hsn" type="text" name="hsn_code" class="adm-input font-mono" placeholder="HSN" /></div>
+          <div class="col-md-2"><input id="quote-item-unit" type="text" name="unit_of_measure" value="piece" class="adm-input" /></div>
+          <div class="col-md-2"><input type="number" step="0.001" name="quantity" value="1" class="adm-input font-mono" required /></div>
+          <div class="col-md-3"><input id="quote-item-price" type="number" step="0.01" name="unit_price_inr" value="0" class="adm-input font-mono" required /></div>
+          <div class="col-md-2"><input id="quote-item-gst" type="number" step="0.01" name="gst_rate_pct" value="12" class="adm-input font-mono" required /></div>
+          <div class="col-12 d-flex justify-content-end"><button type="submit" class="adm-btn adm-btn-primary adm-btn-sm">+ Add Line Item</button></div>
         </form>
         {% endif %}
 
-        <div class="small fw-semibold text-muted text-uppercase mb-1">Additional Charges (Installation / Net Metering / BOS)</div>
+        <div class="crm-field-label text-uppercase mb-2">Additional Charges (Installation / Net Metering / BOS)</div>
         {% for c in quotation.custom_charges %}
-          <div class="d-flex justify-content-between align-items-center border rounded px-2 py-1 mb-1 small">
-            <span>{{ c.label }} <span class="text-muted">({{ c.category }})</span></span>
+          <div class="adm-inset-box d-flex justify-content-between align-items-center mb-1 py-1 px-2 small">
+            <span>{{ c.label }} <span style="color:var(--adm-text-muted);">({{ c.category }})</span></span>
             <span class="d-flex align-items-center gap-2">
               <strong class="font-mono">{{ c.total_amount_inr|inr }}</strong>
-              {% if editable %}<form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="remove_charge" /><input type="hidden" name="charge_id" value="{{ c.id }}" /><button class="btn btn-outline-danger btn-sm py-0 px-1"><i class="bi bi-x"></i></button></form>{% endif %}
+              {% if editable %}<form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="remove_charge" /><input type="hidden" name="charge_id" value="{{ c.id }}" /><button class="adm-btn adm-btn-sm adm-btn-danger"><i class="bi bi-x"></i></button></form>{% endif %}
             </span>
           </div>
         {% endfor %}
 
         {% if editable %}
-        <form method="post" class="row g-2 border rounded p-2 bg-light mt-2">
+        <form method="post" class="row g-2 crm-inline-box mt-2">
           <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="add_charge" />
-          <div class="col-md-4"><select name="category" class="form-select form-select-sm">{% for v, l in charge_categories %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
-          <div class="col-md-4"><input type="text" name="label" class="form-control form-control-sm" placeholder="Charge description" required /></div>
-          <div class="col-md-2"><input type="number" step="0.01" name="amount_inr" class="form-control form-control-sm font-mono" placeholder="Amount" required /></div>
-          <div class="col-md-2"><input type="number" step="0.01" name="gst_rate_pct" value="18" class="form-control form-control-sm font-mono" title="GST %" /></div>
-          <div class="col-12 d-flex justify-content-end"><button type="submit" class="btn btn-outline-secondary btn-sm">+ Add Charge</button></div>
+          <div class="col-md-4"><select name="category" class="adm-select">{% for v, l in charge_categories %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+          <div class="col-md-4"><input type="text" name="label" class="adm-input" placeholder="Charge description" required /></div>
+          <div class="col-md-2"><input type="number" step="0.01" name="amount_inr" class="adm-input font-mono" placeholder="Amount" required /></div>
+          <div class="col-md-2"><input type="number" step="0.01" name="gst_rate_pct" value="18" class="adm-input font-mono" title="GST %" /></div>
+          <div class="col-12 d-flex justify-content-end"><button type="submit" class="adm-btn adm-btn-sm">+ Add Charge</button></div>
         </form>
         {% endif %}
       </div>
-    </div>
+    </section>
 
     <!-- Card 3: Payment Milestones, Official PDF History & Proposal Links -->
-    <div class="card shadow-sm mb-3">
-      <div class="card-header fw-semibold small text-uppercase">3. Payment Milestones, Official PDFs &amp; Share Links</div>
-      <div class="card-body py-2 px-3">
+    <section class="adm-section">
+      <div class="adm-section-head">
+        <h2 class="adm-section-title">3. Payment Milestones, Official PDFs &amp; Share Links</h2>
+      </div>
+      <div class="crm-form-grid">
         {% for m in quotation.payment_milestones %}
-          <div class="d-flex justify-content-between align-items-center border rounded px-2 py-1 mb-1 small">
+          <div class="adm-inset-box d-flex justify-content-between align-items-center mb-1 py-1 px-2 small">
             <span>{{ m.label }} ({{ m.percentage }}%)</span>
             <span class="d-flex align-items-center gap-2">
               <strong class="font-mono">{{ m.amount_inr|inr }}</strong>
-              {% if editable %}<form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="remove_milestone" /><input type="hidden" name="milestone_id" value="{{ m.id }}" /><button class="btn btn-outline-danger btn-sm py-0 px-1"><i class="bi bi-x"></i></button></form>{% endif %}
+              {% if editable %}<form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="remove_milestone" /><input type="hidden" name="milestone_id" value="{{ m.id }}" /><button class="adm-btn adm-btn-sm adm-btn-danger"><i class="bi bi-x"></i></button></form>{% endif %}
             </span>
           </div>
         {% else %}
-          <p class="text-muted small mb-2">Add milestones summing to 100% before approval.</p>
+          <p class="small mb-2" style="color:var(--adm-text-muted);">Add milestones summing to 100% before approval.</p>
         {% endfor %}
 
         {% if editable %}
-        <form method="post" class="row g-2 mb-3">
+        <form method="post" class="row g-2 mb-3 mt-1">
           <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="add_milestone" />
-          <div class="col-7"><input type="text" name="label" class="form-control form-control-sm" placeholder="e.g. Booking Advance" required /></div>
-          <div class="col-3"><input type="number" step="0.01" name="percentage" class="form-control form-control-sm font-mono" placeholder="%" required /></div>
-          <div class="col-2"><button type="submit" class="btn btn-outline-primary btn-sm w-100">+</button></div>
+          <div class="col-7"><input type="text" name="label" class="adm-input" placeholder="e.g. Booking Advance" required /></div>
+          <div class="col-3"><input type="number" step="0.01" name="percentage" class="adm-input font-mono" placeholder="%" required /></div>
+          <div class="col-2"><button type="submit" class="adm-btn adm-btn-sm w-100">+</button></div>
         </form>
         {% endif %}
 
         {% if quotation.pdf_documents %}
-          <div class="table-responsive border rounded mb-2">
-            <table class="table table-compact mb-0">
-              <thead class="table-light"><tr><th>Official PDF</th><th>Size</th><th>Status</th><th></th></tr></thead>
+          <div class="table-responsive border rounded mb-2" style="border-color:var(--adm-border) !important;">
+            <table class="adm-table">
+              <thead><tr><th>Official PDF</th><th>Size</th><th>Status</th><th></th></tr></thead>
               <tbody>
                 {% for doc in quotation.pdf_documents[:10] %}
-                  <tr>
-                    <td class="font-mono">R{{ doc.revision_number }}</td>
-                    <td class="font-mono">{{ (doc.file_size_bytes / 1024)|round(1) }} KB</td>
-                    <td>{% if doc.is_current %}<span class="badge text-bg-success">Current</span>{% else %}<span class="badge text-bg-secondary">Archived</span>{% endif %}</td>
-                    <td class="text-end"><a href="/api/quotations/{{ quotation.id }}/pdf?doc_id={{ doc.id }}&download=1" class="btn btn-outline-secondary btn-sm py-0">Download</a></td>
-                  </tr>
+                <tr>
+                  <td class="font-mono">R{{ doc.revision_number }}</td>
+                  <td class="font-mono">{{ (doc.file_size_bytes / 1024)|round(1) }} KB</td>
+                  <td><span class="adm-pill {% if doc.is_current %}adm-pill-success{% endif %}">{{ 'Current' if doc.is_current else 'Archived' }}</span></td>
+                  <td class="text-end"><a href="/api/quotations/{{ quotation.id }}/pdf?doc_id={{ doc.id }}&download=1" class="adm-btn adm-btn-sm">Download</a></td>
+                </tr>
                 {% endfor %}
               </tbody>
             </table>
@@ -324,7 +317,7 @@
             {% for l in quotation.share_links[:5] %}
               <div class="d-flex justify-content-between align-items-center mb-1">
                 <code>{{ l.token_hint }}...</code>
-                {% if l.revoked_at %}<span class="badge text-bg-danger">Revoked</span>{% elif can_send %}<form method="post" data-confirm="Revoke customer proposal link {{ l.token_hint }}...?"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="revoke_share_link" /><input type="hidden" name="link_id" value="{{ l.id }}" /><button class="btn btn-outline-secondary btn-sm py-0">Revoke</button></form>{% endif %}
+                {% if l.revoked_at %}<span class="adm-pill adm-pill-danger">Revoked</span>{% elif can_send %}<form method="post" data-confirm="Revoke customer proposal link {{ l.token_hint }}...?"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="revoke_share_link" /><input type="hidden" name="link_id" value="{{ l.id }}" /><button class="adm-btn adm-btn-sm">Revoke</button></form>{% endif %}
               </div>
             {% endfor %}
             {% for r in quotation.customer_responses[:5] %}
@@ -333,14 +326,14 @@
           </div>
         {% endif %}
       </div>
-    </div>
+    </section>
   </div>
 
   <!-- RIGHT COLUMN: Sticky Scaled A4 Vector Letterhead Preview -->
   <div class="col-xl-5 col-lg-5">
     <div class="studio-preview-pane">
       <div class="studio-zoom-bar d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2 d-print-none">
-        <span class="badge text-bg-dark"><i class="bi bi-eye me-1"></i>Live Preview</span>
+        <span class="badge text-bg-dark"><i class="bi bi-eye me-1"></i>Live A4 Preview</span>
         <div class="d-flex align-items-center gap-2">
           <div class="form-check form-switch mb-0">
             <input class="form-check-input" type="checkbox" id="qPreprintedToggle" />
@@ -367,7 +360,6 @@
           {% endif %}
 
           <div class="lh-content-layer">
-            <!-- Header Vector Stationery -->
             <div id="lp-vector-header" style="position:relative; padding: 34px 34px 10px 34px;">
               <svg viewBox="0 0 320 26" width="280" height="24" style="position:absolute; top:0; right:0; pointer-events:none;" aria-hidden="true">
                 <polygon points="46,0 320,0 320,26 84,26" fill="{{ navy }}"></polygon>
@@ -398,14 +390,12 @@
               <div id="lp-accent-bar" style="height:3px; background:{{ accent }}; margin-top:11px;"></div>
             </div>
 
-            <!-- Document Body -->
             <div style="padding: 12px 34px 20px 34px; flex: 1 1 auto;">
               <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;">
                 <div id="lp-doc-tag" style="font-size:1.22rem;font-weight:800;letter-spacing:0.02em;color:{{ accent }};">SOLAR PROPOSAL / QUOTATION</div>
                 <div class="font-mono" style="font-size:0.92rem;font-weight:700;color:{{ navy }};"># {{ quotation.quotation_number }} R{{ quotation.revision_number }}</div>
               </div>
 
-              <!-- 4-Card Solar System Highlights Strip -->
               <div style="display:grid;grid-template-columns:repeat(4, 1fr);gap:8px;margin-bottom:12px;">
                 <div style="border:1px solid #cbd5e1;border-top:3px solid {{ accent }};border-radius:5px;padding:6px 8px;background:#fff;">
                   <div style="font-size:0.58rem;text-transform:uppercase;color:#64748b;font-weight:700;">System Size</div>
@@ -442,7 +432,6 @@
                 </div>
               </div>
 
-              <!-- 4-Column BOQ & Charges Table -->
               <table style="width:100%;border-collapse:collapse;margin-bottom:10px;">
                 <thead>
                   <tr style="background:{{ navy }};color:#fff;">
@@ -477,7 +466,6 @@
                 </tbody>
               </table>
 
-              <!-- 2-Column Split: Milestones/Bank Left | Commercial Summary Right -->
               <div style="display:grid;grid-template-columns:1.1fr 0.9fr;gap:12px;margin-bottom:10px;align-items:start;">
                 <div style="border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;background:#f8fafc;font-size:0.69rem;">
                   <div style="font-size:0.62rem;font-weight:800;letter-spacing:0.08em;color:{{ accent }};text-transform:uppercase;margin-bottom:4px;">Payment Schedule</div>
@@ -503,12 +491,10 @@
                 </table>
               </div>
 
-              <!-- Amount in Words -->
               <div style="border:1px solid #cbd5e1;border-radius:6px;padding:6px 10px;background:#f8fafc;font-size:0.70rem;font-weight:700;color:{{ navy }};margin-bottom:8px;">
                 Net Investment in Words: <span id="lp-amt-words" style="font-weight:500;">{{ amount_in_words }}</span>
               </div>
 
-              <!-- Notes & Terms -->
               <div id="lp-notes-wrap" class="mb-2" {% if not quotation.customer_notes %}style="display:none;"{% endif %}>
                 <div style="font-size:0.70rem;font-weight:700;color:{{ navy }};">Scope Notes</div>
                 <div id="lp-q-notes" style="font-size:0.68rem;color:#475569;white-space:pre-line;">{{ quotation.customer_notes }}</div>
@@ -518,7 +504,6 @@
                 <div id="lp-q-terms" style="font-size:0.68rem;color:#475569;white-space:pre-line;">{{ quotation.terms_and_conditions }}</div>
               </div>
 
-              <!-- Dual Acceptance & Authorised Signatory -->
               <div id="lp-sig-wrap" style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:20px; font-size:0.68rem; color:#64748b;">
                 <div>
                   <div style="font-weight:700;color:{{ navy }};">Customer Acceptance</div>
@@ -532,7 +517,6 @@
               </div>
             </div>
 
-            <!-- Footer Vector Manifesto -->
             <div id="lp-vector-footer" style="position:relative;height:36px;background:{{ navy }};display:flex;align-items:center;justify-content:center;overflow:hidden;margin-top:auto;">
               <svg viewBox="0 0 260 36" width="220" height="36" style="position:absolute;right:0;top:0;" aria-hidden="true">
                 <polygon id="lp-footer-accent" points="44,0 260,0 260,36 0,36" fill="{{ accent }}"></polygon>
@@ -548,7 +532,8 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}
-<script src="{{ url_for('static', filename='js/letterhead_renderer.js') }}"></script>
-<script src="{{ url_for('static', filename='js/quotations.js') }}"></script>
+
+{% block crm_scripts %}
+<script src="{{ url_for('static', filename='js/letterhead_renderer.js') }}?v={{ asset_v|default('1') }}"></script>
+<script src="{{ url_for('static', filename='js/quotations.js') }}?v={{ asset_v|default('1') }}"></script>
 {% endblock %}

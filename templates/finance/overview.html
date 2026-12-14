@@ -1,12 +1,31 @@
-{% extends "layouts/workspace_shell.html" %}
-{% block topbar_actions %}
-  <a href="/settings/letterhead" class="btn btn-outline-secondary btn-sm d-print-none">
-    <i class="bi bi-file-earmark-richtext me-1"></i>Letterhead Settings
-  </a>
+{% extends "layouts/fin_shell.html" %}
+{% set active_nav = "finance" %}
+{% set page_title = "Invoice & Billing Studio" %}
+
+{% block fin_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/invoice_studio.css') }}?v={{ asset_v|default('1') }}" />
+{% endblock %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">GST tax invoices, proforma quotes, credit notes, payment receipts, branding presets, and live A4 PDF output.</p>
+{% endblock %}
+
+{% block page_actions %}
+<button type="button" id="btnOpenAuditModal" class="adm-btn adm-btn-ghost btn-sm">
+  <i class="bi bi-clock-history"></i><span>Audit Log</span>
+</button>
+<a id="btnExportCsv" href="/api/finance/invoices?export=csv" class="adm-btn adm-btn-ghost btn-sm">
+  <i class="bi bi-download"></i><span>Export CSV</span>
+</a>
+{% if can_invoice %}
+<button type="button" id="btnCreateInvoice" class="adm-btn adm-btn-primary btn-sm">
+  <i class="bi bi-plus-lg"></i><span>New Tax Invoice</span>
+</button>
+{% endif %}
 {% endblock %}
 
 {% block content %}
-<script type="application/json" id="studioBootstrapJson">
+<script id="studioBootstrapJson" type="application/json">
 {{ {
   "invoices": invoices_data,
   "kpis": kpis,
@@ -23,119 +42,71 @@
 }|tojson }}
 </script>
 
-<!-- VIEW 1: DOCUMENT LEDGER VIEW -->
-<section id="secLedgerView" class="d-print-none">
-  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-    <div class="nav nav-pills nav-fill gap-1 bg-white border rounded p-1">
-      <button type="button" class="nav-link active py-1 px-3 small" data-hub-filter="all">All Ledger</button>
-      <button type="button" class="nav-link py-1 px-3 small" data-hub-filter="invoice">Invoices</button>
-      <button type="button" class="nav-link py-1 px-3 small" data-hub-filter="proforma_quotes">Proforma / Quotes</button>
-      <button type="button" class="nav-link py-1 px-3 small" id="btnOpenAuditModal"><i class="bi bi-shield-check me-1"></i>Audit Log</button>
+<!-- SECTION 1: INVOICE LEDGER VIEW -->
+<section id="secLedgerView">
+  <!-- KPI Strip -->
+  <div class="adm-metric-strip">
+    <div class="adm-metric-cell">
+      <div class="adm-metric-label">Month Invoiced</div>
+      <div class="adm-metric-value fin-amt" id="kpiMonthInvoiced">INR 0</div>
+      <div class="adm-metric-meta"><span id="kpiMonthCount">0 docs</span></div>
     </div>
-    <div class="d-flex gap-2">
-      <a href="/api/finance/invoices?export=csv" id="btnExportCsv" class="btn btn-outline-secondary btn-sm">
-        <i class="bi bi-filetype-csv me-1"></i>Export CSV
-      </a>
-      {% if can_invoice %}
-      <button type="button" id="btnCreateInvoice" class="btn btn-primary btn-sm">
-        <i class="bi bi-plus-lg me-1"></i>Create Invoice
-      </button>
-      {% endif %}
+    <div class="adm-metric-cell">
+      <div class="adm-metric-label">Collections Realized</div>
+      <div class="adm-metric-value fin-amt text-success" id="kpiCollected">INR 0</div>
+      <div class="adm-metric-meta">Settled receipts</div>
     </div>
-  </div>
-
-  <!-- 4-Column Compact KPI Metric Deck -->
-  <div class="row g-2 mb-3">
-    <div class="col-6 col-xl-3">
-      <div class="card shadow-sm"><div class="card-body py-2 px-3">
-        <div class="small text-muted text-uppercase" style="font-size:0.68rem;">Total Invoiced (This Month)</div>
-        <div class="d-flex align-items-baseline justify-content-between mt-1">
-          <div class="h6 mb-0 fw-bold font-mono" id="kpiMonthInvoiced">&#8377;{{ kpis.month_invoiced|inr(false) }}</div>
-          <span class="badge text-bg-light border font-mono" id="kpiMonthCount">{{ kpis.month_count }} docs</span>
-        </div>
-      </div></div>
+    <div class="adm-metric-cell">
+      <div class="adm-metric-label">Outstanding Receivables</div>
+      <div class="adm-metric-value fin-amt text-primary" id="kpiReceivables">INR 0</div>
+      <div class="adm-metric-meta"><a href="/finance/collections" class="text-decoration-none">View AR aging</a></div>
     </div>
-    <div class="col-6 col-xl-3">
-      <div class="card shadow-sm"><div class="card-body py-2 px-3">
-        <div class="small text-muted text-uppercase" style="font-size:0.68rem;">Collections Realized</div>
-        <div class="d-flex align-items-baseline justify-content-between mt-1">
-          <div class="h6 mb-0 fw-bold text-success font-mono" id="kpiCollected">&#8377;{{ kpis.collections_realized|inr(false) }}</div>
-          <span class="small text-muted" style="font-size:0.70rem;">Bank &amp; UPI</span>
-        </div>
-      </div></div>
-    </div>
-    <div class="col-6 col-xl-3">
-      <div class="card shadow-sm"><div class="card-body py-2 px-3">
-        <div class="small text-muted text-uppercase" style="font-size:0.68rem;">Outstanding Receivables</div>
-        <div class="d-flex align-items-baseline justify-content-between mt-1">
-          <div class="h6 mb-0 fw-bold text-danger font-mono" id="kpiReceivables">&#8377;{{ kpis.outstanding_receivables|inr(false) }}</div>
-          <span class="small text-muted" style="font-size:0.70rem;">Pending</span>
-        </div>
-      </div></div>
-    </div>
-    <div class="col-6 col-xl-3">
-      <div class="card shadow-sm"><div class="card-body py-2 px-3">
-        <div class="small text-muted text-uppercase" style="font-size:0.68rem;">Overdue Invoices</div>
-        <div class="d-flex align-items-baseline justify-content-between mt-1">
-          <div class="h6 mb-0 fw-bold text-warning font-mono" id="kpiOverdueCount">{{ kpis.overdue_count }}</div>
-          <span class="small text-muted" style="font-size:0.70rem;">Needs Follow-up</span>
-        </div>
-      </div></div>
+    <div class="adm-metric-cell">
+      <div class="adm-metric-label">Overdue Documents</div>
+      <div class="adm-metric-value text-danger" id="kpiOverdueCount">0</div>
+      <div class="adm-metric-meta">Requires follow-up</div>
     </div>
   </div>
 
-  <!-- Single-Row Compact Filter Toolbar -->
-  <div class="card shadow-sm mb-3">
-    <div class="card-body py-2 px-3">
-      <div class="row g-2 align-items-center">
-        <div class="col-md-4">
-          <div class="input-group input-group-sm">
-            <span class="input-group-text"><i class="bi bi-search"></i></span>
-            <input type="text" id="fltSearch" class="form-control form-control-sm" placeholder="Invoice #, Client Name, Phone, GSTIN..." />
-          </div>
-        </div>
-        <div class="col-md-2">
-          <select id="fltDocType" class="form-select form-select-sm">
-            <option value="all">All Doc Types</option>
-            <option value="proforma_quotes">Proforma / Quotes</option>
-            {% for val, label in doc_types %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="col-md-2">
-          <select id="fltStatus" class="form-select form-select-sm">
-            <option value="all">All Statuses</option>
-            {% for val, label in statuses %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="col-md-2">
-          <select id="fltCategory" class="form-select form-select-sm">
-            <option value="all">All Client Types</option>
-            {% for val, label in client_categories %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="col-md-2 d-flex justify-content-end">
-          <button type="button" id="btnResetFilters" class="btn btn-outline-secondary btn-sm w-100">
-            <i class="bi bi-arrow-counterclockwise me-1"></i>Reset
-          </button>
-        </div>
+  <!-- Document Hub Filter Strip + Toolbar -->
+  <div class="adm-panel">
+    <div class="adm-panel-head flex-wrap gap-2">
+      <div class="adm-tabs border-0 m-0" role="tablist">
+        <button type="button" class="adm-tab active" data-hub-filter="all">All Documents</button>
+        <button type="button" class="adm-tab" data-hub-filter="invoice">Tax Invoices</button>
+        <button type="button" class="adm-tab" data-hub-filter="proforma">Proforma</button>
+        <button type="button" class="adm-tab" data-hub-filter="credit_note">Credit Notes</button>
+        <button type="button" class="adm-tab" data-hub-filter="receipt">Receipts</button>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <input type="text" id="fltSearch" class="adm-input" style="width:210px;" placeholder="Invoice #, client, GSTIN..." />
+        <select id="fltDocType" class="adm-select" style="width:140px;">
+          <option value="all">All Doc Types</option>
+          {% for val, label in doc_types %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+        </select>
+        <select id="fltStatus" class="adm-select" style="width:130px;">
+          <option value="all">All Statuses</option>
+          {% for val, label in statuses %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+        </select>
+        <select id="fltCategory" class="adm-select" style="width:140px;">
+          <option value="all">All Categories</option>
+          {% for val, label in client_categories %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+        </select>
+        <button type="button" id="btnResetFilters" class="adm-btn adm-btn-ghost btn-sm">Reset</button>
       </div>
     </div>
-  </div>
 
-  <!-- Responsive Data Table -->
-  <div class="card shadow-sm">
     <div class="table-responsive">
-      <table class="table table-hover table-compact mb-0" id="ledgerTable">
-        <thead class="table-light">
+      <table class="adm-table" id="ledgerTable">
+        <thead>
           <tr>
-            <th>#</th>
-            <th>Invoice Number</th>
-            <th>Client / Entity</th>
-            <th>Service &amp; Scope</th>
-            <th>Doc Type</th>
-            <th>Issue / Due Date</th>
-            <th class="text-end">Taxable + GST</th>
-            <th class="text-end">Total</th>
+            <th>Document #</th>
+            <th>Type</th>
+            <th>Client &amp; GSTIN</th>
+            <th>Issue / Due</th>
+            <th class="text-end">Subtotal</th>
+            <th class="text-end">GST</th>
+            <th class="text-end">Total (INR)</th>
             <th class="text-end">Paid</th>
             <th class="text-end">Balance Due</th>
             <th>Status</th>
@@ -148,107 +119,112 @@
   </div>
 </section>
 
-<!-- VIEW 2: SIDE-BY-SIDE LIVE WYSIWYG STUDIO -->
+<!-- SECTION 2: LIVE WYSIWYG STUDIO VIEW -->
 <section id="secStudioView" class="d-none">
-  <!-- Sticky Studio Top Action Bar -->
-  <div class="card shadow-sm mb-3 sticky-top d-print-none" style="top: 0.5rem; z-index: 1020;">
-    <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div class="d-flex align-items-center gap-2 flex-wrap">
-        <button type="button" id="btnBackToLedger" class="btn btn-outline-secondary btn-sm">
-          <i class="bi bi-arrow-left me-1"></i>Back to Ledger
+  <div class="adm-panel mb-3 d-print-none">
+    <div class="adm-panel-head flex-wrap gap-2">
+      <div class="d-flex align-items-center gap-2">
+        <button type="button" id="btnBackToLedger" class="adm-btn adm-btn-ghost btn-sm">
+          <i class="bi bi-arrow-left"></i><span>Back to Ledger</span>
         </button>
-        <span class="badge text-bg-dark">Studio</span>
-        <span class="badge text-bg-light border font-mono text-dark" id="stBadgeNumber">NEW-2026-AUTO</span>
-        <span class="badge text-bg-secondary" id="stBadgeStatus">DRAFT</span>
+        <span class="adm-pill font-mono fw-semibold" id="stBadgeNumber">NEW-2026-AUTO</span>
+        <span class="adm-pill" id="stBadgeStatus">DRAFT</span>
       </div>
-      <div class="d-flex align-items-center gap-2 flex-wrap">
-        <button type="button" id="btnStudioReset" class="btn btn-outline-secondary btn-sm">
-          <i class="bi bi-arrow-clockwise me-1"></i>Reset
-        </button>
-        <button type="button" id="btnStudioPrintPdf" class="btn btn-outline-dark btn-sm">
-          <i class="bi bi-printer me-1"></i>Print / Vector PDF
+      <div class="d-flex flex-wrap gap-2">
+        <button type="button" id="btnStudioReset" class="adm-btn adm-btn-ghost btn-sm">Reset Form</button>
+        <button type="button" id="btnStudioPrintPdf" class="adm-btn adm-btn-ghost btn-sm">
+          <i class="bi bi-file-earmark-pdf"></i><span>Preview / Print PDF</span>
         </button>
         {% if can_invoice %}
-        <button type="button" id="btnStudioSaveDraft" class="btn btn-outline-primary btn-sm">
-          <i class="bi bi-save me-1"></i>Save Draft
-        </button>
-        <button type="button" id="btnStudioIssueOfficial" class="btn btn-primary btn-sm">
-          <i class="bi bi-check2-circle me-1"></i>Issue &amp; Generate Official PDF
+        <button type="button" id="btnStudioSaveDraft" class="adm-btn adm-btn-ghost btn-sm">Save Draft</button>
+        <button type="button" id="btnStudioIssueOfficial" class="adm-btn adm-btn-primary btn-sm">
+          <i class="bi bi-check2-circle"></i><span>Issue Official Invoice</span>
         </button>
         {% endif %}
       </div>
     </div>
   </div>
 
-  <div class="row g-3 align-items-start">
-    <!-- LEFT COLUMN: Editor Cards 0 - 5 -->
+  <div class="row g-3">
+    <!-- LEFT COLUMN: 5 Structured Form Cards -->
     <div class="col-xl-7 col-lg-7 studio-form-pane d-print-none">
-      <!-- Card 0: Company Profile & Branding Preset Selector -->
-      <div class="card shadow-sm mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-          <span class="fw-semibold small text-uppercase">Company Profile &amp; Branding Preset</span>
+
+      <!-- Card 1: Company Branding Preset -->
+      <div class="adm-panel mb-3">
+        <div class="adm-panel-head">
+          <span class="adm-panel-title">1. Company Branding Preset</span>
+          {% if can_invoice %}
           <div class="d-flex gap-1">
-            <button type="button" id="btnNewPreset" class="btn btn-outline-primary btn-sm py-0 px-2">+ New Preset</button>
-            <button type="button" id="btnEditPreset" class="btn btn-outline-secondary btn-sm py-0 px-2">Edit</button>
-            <button type="button" id="btnSetDefaultPreset" class="btn btn-outline-secondary btn-sm py-0 px-2">Set Default</button>
-            <button type="button" id="btnDeletePreset" class="btn btn-outline-danger btn-sm py-0 px-2">Delete</button>
+            <button type="button" id="btnNewPreset" class="adm-btn adm-btn-ghost btn-sm">+ Preset</button>
+            <button type="button" id="btnEditPreset" class="adm-btn adm-btn-ghost btn-sm">Edit</button>
+            <button type="button" id="btnSetDefaultPreset" class="adm-btn adm-btn-ghost btn-sm">Set Default</button>
+            <button type="button" id="btnDeletePreset" class="adm-btn adm-btn-ghost btn-sm text-danger">Delete</button>
           </div>
+          {% endif %}
         </div>
-        <div class="card-body py-2 px-3">
+        <div class="p-3">
           <div class="row g-2 align-items-center">
             <div class="col-md-6">
-              <label class="form-label small mb-1">Active Issuer Preset</label>
+              <label class="form-label small fw-semibold mb-1">Active Letterhead Preset</label>
               <select id="stPresetSelect" class="form-select form-select-sm"></select>
             </div>
             <div class="col-md-6">
-              <div class="d-flex align-items-center gap-2 border rounded p-2 bg-light text-dark">
-                <img id="stPresetThumbLogo" src="" alt="" style="width:34px;height:34px;object-fit:contain;border-radius:4px;background:#fff;border:1px solid #cbd5e1;" class="d-none" />
+              <div class="d-flex align-items-center gap-2 p-2 rounded border" style="background: var(--adm-inset);">
+                <img id="stPresetThumbLogo" src="" alt="" class="d-none" style="width:32px;height:32px;object-fit:contain;" />
                 <div class="min-w-0 flex-grow-1">
-                  <div class="fw-bold small text-truncate" id="stPresetThumbBrand">-</div>
-                  <div class="font-mono text-muted" style="font-size:0.68rem;" id="stPresetThumbGstin">GSTIN: -</div>
+                  <div class="fw-semibold small text-truncate" id="stPresetThumbBrand">-</div>
+                  <div class="text-muted fin-amt" style="font-size:0.7rem;" id="stPresetThumbGstin">GSTIN: -</div>
                 </div>
-                <span class="badge text-bg-secondary" style="font-size:0.62rem;" id="stPresetThumbWm">WM ON</span>
+                <span class="adm-pill" id="stPresetThumbWm">WM OFF</span>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Card 1: Client / Entity Details -->
-      <div class="card shadow-sm mb-3">
-        <div class="card-header fw-semibold small text-uppercase">1. Client / Entity Details</div>
-        <div class="card-body py-2 px-3 row g-2">
-          <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <!-- Card 2: Client Category, Party Details & Document Meta -->
+      <div class="adm-panel mb-3">
+        <div class="adm-panel-head">
+          <span class="adm-panel-title">2. Client Party &amp; Document Metadata</span>
+        </div>
+        <div class="p-3 row g-2">
+          <div class="col-12">
+            <label class="form-label small fw-semibold mb-1 d-block">Client Category</label>
             <div class="btn-group btn-group-sm" role="group">
               {% for val, label in client_categories %}
-                <input type="radio" class="btn-check" name="stClientCategory" id="cat_{{ val }}" value="{{ val }}" {% if loop.first %}checked{% endif %} />
-                <label class="btn btn-outline-secondary" for="cat_{{ val }}">{{ label }}</label>
+              <input type="radio" class="btn-check" name="stClientCategory" id="cat_{{ val }}" value="{{ val }}" {% if val == 'direct' %}checked{% endif %} />
+              <label class="btn btn-outline-secondary" for="cat_{{ val }}">{{ label }}</label>
               {% endfor %}
             </div>
-            <div style="min-width:240px;">
-              <select id="stCustomerSelect" class="form-select form-select-sm">
-                <option value="">-- Load Registered Client (Optional) --</option>
-                {% for c in customers %}
-                  <option value="{{ c.id }}">{{ c.customer_code }} - {{ c.customer_name }}</option>
-                {% endfor %}
-              </select>
-            </div>
           </div>
           <div class="col-md-6">
-            <label class="form-label small mb-1">Client / Entity Name *</label>
-            <input type="text" id="stClientName" class="form-control form-control-sm" placeholder="e.g. Aarav Enterprises Pvt Ltd" required />
+            <label class="form-label small mb-1">Link CRM Customer</label>
+            <select id="stCustomerSelect" class="form-select form-select-sm">
+              <option value="">— Walk-in / Manual Party —</option>
+              {% for c in customers %}
+              <option value="{{ c.id }}">{{ c.customer_name }} ({{ c.phone }})</option>
+              {% endfor %}
+            </select>
           </div>
           <div class="col-md-6">
-            <label class="form-label small mb-1">Phone *</label>
-            <input type="text" id="stClientPhone" class="form-control form-control-sm" placeholder="+91 98XXXXXXXX" required />
+            <label class="form-label small mb-1">Client / Company Name *</label>
+            <input type="text" id="stClientName" class="form-control form-control-sm" required />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small mb-1">Phone</label>
+            <input type="text" id="stClientPhone" class="form-control form-control-sm" />
           </div>
           <div class="col-md-4">
             <label class="form-label small mb-1">Email</label>
-            <input type="email" id="stClientEmail" class="form-control form-control-sm" placeholder="billing@client.in" />
+            <input type="email" id="stClientEmail" class="form-control form-control-sm" />
           </div>
           <div class="col-md-4">
-            <label class="form-label small mb-1">Client GSTIN</label>
-            <input type="text" id="stClientGstin" class="form-control form-control-sm font-mono text-uppercase" maxlength="15" placeholder="27AABCU9603R1ZM" />
+            <label class="form-label small mb-1">Party GSTIN</label>
+            <input type="text" id="stClientGstin" class="form-control form-control-sm font-mono text-uppercase" maxlength="15" />
+          </div>
+          <div class="col-md-8">
+            <label class="form-label small mb-1">Billing Address</label>
+            <input type="text" id="stClientAddress" class="form-control form-control-sm" />
           </div>
           <div class="col-md-4">
             <label class="form-label small mb-1">Place of Supply</label>
@@ -256,17 +232,6 @@
               {% for code, label in state_codes %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
             </select>
           </div>
-          <div class="col-12">
-            <label class="form-label small mb-1">Billing Address</label>
-            <input type="text" id="stClientAddress" class="form-control form-control-sm" placeholder="Street, City, State, PIN" />
-          </div>
-        </div>
-      </div>
-
-      <!-- Card 2: Document Type & Dates -->
-      <div class="card shadow-sm mb-3">
-        <div class="card-header fw-semibold small text-uppercase">2. Document Type &amp; Dates</div>
-        <div class="card-body py-2 px-3 row g-2">
           <div class="col-md-3">
             <label class="form-label small mb-1">Document Type</label>
             <select id="stDocType" class="form-select form-select-sm">
@@ -284,33 +249,29 @@
           <div class="col-md-3">
             <label class="form-label small mb-1">Payment Terms</label>
             <select id="stPaymentTerms" class="form-select form-select-sm">
-              {% for term in payment_terms %}<option value="{{ term }}">{{ term }}</option>{% endfor %}
+              {% for t in payment_terms %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
             </select>
           </div>
         </div>
       </div>
 
-      <!-- Card 3: Line Items Editor -->
-      <div class="card shadow-sm mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-          <span class="fw-semibold small text-uppercase">3. Line Items</span>
-          <div class="d-flex align-items-center gap-2">
-            {% if products_data %}
-            <select id="stCatalogQuickPick" class="form-select form-select-sm" style="max-width:240px;">
-              <option value="">+ Quick-add from Catalog...</option>
-              {% for prod in products_data %}
-                <option value="{{ prod.id }}">{{ prod.name }} (&#8377;{{ prod.sale_price_inr|inr(false) }})</option>
+      <!-- Card 3: Line Items -->
+      <div class="adm-panel mb-3">
+        <div class="adm-panel-head flex-wrap gap-2">
+          <span class="adm-panel-title">3. Line Items &amp; HSN/SAC</span>
+          <div class="d-flex gap-2 align-items-center">
+            <select id="stCatalogQuickPick" class="form-select form-select-sm" style="width:210px;">
+              <option value="">+ Quick Add from Catalog</option>
+              {% for p in products_data %}
+              <option value="{{ p.id }}">{{ p.sku }} &mdash; {{ p.name }} (INR {{ p.rate }})</option>
               {% endfor %}
             </select>
-            {% endif %}
-            <button type="button" id="btnAddLineItem" class="btn btn-outline-primary btn-sm py-0 px-2">
-              <i class="bi bi-plus-lg me-1"></i>Add Line Item
-            </button>
+            <button type="button" id="btnAddLineItem" class="adm-btn adm-btn-ghost btn-sm">+ Row</button>
           </div>
         </div>
-        <div class="card-body p-2">
-          <table class="table table-compact mb-0">
-            <thead class="table-light">
+        <div class="table-responsive">
+          <table class="adm-table mb-0">
+            <thead>
               <tr>
                 <th>Description &amp; Service Scope</th>
                 <th style="width:92px;">HSN/SAC</th>
@@ -326,9 +287,11 @@
       </div>
 
       <!-- Card 4: Taxes, Discounts & Bank Settings -->
-      <div class="card shadow-sm mb-3">
-        <div class="card-header fw-semibold small text-uppercase">4. Taxes, Discounts &amp; Bank Settings</div>
-        <div class="card-body py-2 px-3 row g-2">
+      <div class="adm-panel mb-3">
+        <div class="adm-panel-head">
+          <span class="adm-panel-title">4. Taxes, Discounts &amp; Bank Settings</span>
+        </div>
+        <div class="p-3 row g-2">
           <div class="col-md-3">
             <label class="form-label small mb-1">Discount (%)</label>
             <input type="number" id="stDiscountPct" step="0.01" min="0" max="100" value="0" class="form-control form-control-sm" />
@@ -385,13 +348,13 @@
       </div>
 
       <!-- Card 5: Collapsible Letterhead Stationery Override Settings -->
-      <div class="card shadow-sm mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center" role="button" data-bs-toggle="collapse" data-bs-target="#collapseStationeryOverrides">
-          <span class="fw-semibold small text-uppercase">5. Letterhead Stationery Overrides</span>
+      <div class="adm-panel mb-3">
+        <div class="adm-panel-head" role="button" data-bs-toggle="collapse" data-bs-target="#collapseStationeryOverrides">
+          <span class="adm-panel-title">5. Letterhead Stationery Overrides</span>
           <i class="bi bi-chevron-down small"></i>
         </div>
         <div id="collapseStationeryOverrides" class="collapse">
-          <div class="card-body py-2 px-3 row g-2">
+          <div class="p-3 row g-2">
             <div class="col-md-6"><label class="form-label small mb-1">Company Legal Name</label><input type="text" id="stLegalName" class="form-control form-control-sm" /></div>
             <div class="col-md-3"><label class="form-label small mb-1">CIN</label><input type="text" id="stCin" class="form-control form-control-sm font-mono text-uppercase" /></div>
             <div class="col-md-3"><label class="form-label small mb-1">GSTIN</label><input type="text" id="stIssuerGstin" class="form-control form-control-sm font-mono text-uppercase" maxlength="15" /></div>
@@ -401,8 +364,8 @@
             <div class="col-md-4"><label class="form-label small mb-1">Email</label><input type="email" id="stIssuerEmail" class="form-control form-control-sm" /></div>
             <div class="col-md-12"><label class="form-label small mb-1">Footer Tagline</label><input type="text" id="stFooterTagline" class="form-control form-control-sm" /></div>
             <div class="col-12 d-flex justify-content-between pt-2">
-              <button type="button" id="btnStationeryFactoryReset" class="btn btn-outline-secondary btn-sm">Reset to Factory</button>
-              <button type="button" id="btnSaveStationeryDefault" class="btn btn-outline-primary btn-sm">Save as Default for Future Invoices</button>
+              <button type="button" id="btnStationeryFactoryReset" class="adm-btn adm-btn-ghost btn-sm">Reset to Factory</button>
+              <button type="button" id="btnSaveStationeryDefault" class="adm-btn adm-btn-ghost btn-sm text-primary">Save as Default for Future Invoices</button>
             </div>
           </div>
         </div>
@@ -413,7 +376,7 @@
     <div class="col-xl-5 col-lg-5">
       <div class="studio-preview-pane">
         <div class="studio-zoom-bar d-flex justify-content-between align-items-center mb-2 d-print-none">
-          <span class="badge text-bg-dark"><i class="bi bi-eye me-1"></i>Live Preview</span>
+          <span class="adm-pill"><i class="bi bi-eye me-1"></i>Live A4 Preview</span>
           <div class="btn-group btn-group-sm" id="stZoomGroup">
             <button type="button" class="btn btn-light border" data-zoom="0.60">60%</button>
             <button type="button" class="btn btn-dark border active" data-zoom="0.70">70%</button>
@@ -549,8 +512,8 @@
     <div class="modal-content">
       <div class="modal-header py-2"><h6 class="modal-title fw-bold">Finance &amp; Stationery Audit Log</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body p-0">
-        <table class="table table-compact mb-0">
-          <thead class="table-light"><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Summary</th></tr></thead>
+        <table class="adm-table mb-0">
+          <thead><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Summary</th></tr></thead>
           <tbody id="auditTrailTbody"></tbody>
         </table>
       </div>
@@ -559,7 +522,7 @@
 </div>
 {% endblock %}
 
-{% block scripts %}
-<script src="{{ url_for('static', filename='js/letterhead_renderer.js') }}"></script>
-<script src="{{ url_for('static', filename='js/invoice_studio.js') }}"></script>
+{% block fin_scripts %}
+<script src="{{ url_for('static', filename='js/letterhead_renderer.js') }}?v={{ asset_v|default('1') }}"></script>
+<script src="{{ url_for('static', filename='js/invoice_studio.js') }}?v={{ asset_v|default('1') }}"></script>
 {% endblock %}

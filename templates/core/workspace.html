@@ -1,100 +1,227 @@
-{% extends "layouts/workspace_shell.html" %}
-{% block topbar_actions %}
-  {% if workspace_ctx and workspace_ctx.has("ai:use") %}
-    <a href="/copilot" class="btn btn-outline-primary btn-sm"><i class="bi bi-stars me-1"></i>AI Copilot</a>
-  {% endif %}
-  {% if workspace_ctx and workspace_ctx.has("leads:create") %}
-    <a href="/leads/new" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>New Lead</a>
-  {% endif %}
+{% extends "layouts/ops_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Cross-module command center for pipeline velocity, active installation sites, cash flow, and inventory readiness.</p>
 {% endblock %}
+{% block page_actions %}
+{% if workspace_ctx and workspace_ctx.has("reports:read") %}
+<a href="/reports" class="adm-btn"><i class="bi bi-bar-chart-line"></i>Executive Reports</a>
+{% endif %}
+{% if workspace_ctx and workspace_ctx.has("ai:use") %}
+<a href="/copilot" class="adm-btn"><i class="bi bi-stars"></i>AI Copilot</a>
+{% endif %}
+{% if workspace_ctx and workspace_ctx.has("leads:create") %}
+<a href="/leads/new" class="adm-btn adm-btn-primary"><i class="bi bi-plus-lg"></i>New Lead</a>
+{% endif %}
+{% endblock %}
+
 {% block content %}
 {% if setup_items is defined and setup_done < setup_items|length %}
-<div class="card shadow-sm mb-3 border-start border-4" style="border-left-color: var(--swaffy-primary) !important;">
-  <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-    <div>
-      <div class="fw-bold small"><i class="bi bi-check2-square me-1"></i>Complete Your Company Setup ({{ setup_done }}/{{ setup_items|length }})</div>
-      <div class="d-flex gap-3 flex-wrap mt-1" style="font-size:0.78rem;">
-        {% for item in setup_items %}
-          <a href="{{ item.href }}" class="text-decoration-none {% if item.done %}text-success{% else %}text-dark fw-semibold{% endif %}">
-            <i class="bi {{ 'bi-check-circle-fill' if item.done else 'bi-circle' }} me-1"></i>{{ item.label }}
-          </a>
-        {% endfor %}
-      </div>
+<div class="ops-setup-banner">
+  <div>
+    <div class="fw-semibold small d-flex align-items-center gap-2 mb-1">
+      <i class="bi bi-check2-square" style="color:var(--brand-accent, #fc012e);"></i>
+      <span>Complete Your Company Setup ({{ setup_done }}/{{ setup_items|length }})</span>
     </div>
-    <a href="/settings/letterhead" class="btn btn-outline-primary btn-sm">Finish Setup</a>
+    <div class="d-flex gap-3 flex-wrap">
+      {% for item in setup_items %}
+      <a href="{{ item.href }}" class="ops-setup-step {% if item.done %}is-done{% endif %}">
+        <i class="bi {{ 'bi-check-circle-fill' if item.done else 'bi-circle' }}"></i>
+        <span>{{ item.label }}</span>
+      </a>
+      {% endfor %}
+    </div>
   </div>
+  <a href="/settings/letterhead" class="adm-btn adm-btn-sm">Finish Setup <i class="bi bi-arrow-right"></i></a>
 </div>
 {% endif %}
-<div class="row g-3 mb-3">
-  <div class="col-6 col-md-4 col-xl-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="small text-uppercase text-muted">Leads</div><div class="fs-3 fw-bold">{{ metrics.leads_total }}</div><div class="small text-muted">{{ metrics.leads_qualified }} active</div></div></div></div>
-  <div class="col-6 col-md-4 col-xl-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="small text-uppercase text-muted">Surveys</div><div class="fs-3 fw-bold">{{ metrics.surveys_total }}</div><div class="small text-muted">Site records</div></div></div></div>
-  <div class="col-6 col-md-4 col-xl-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="small text-uppercase text-muted">Assessments</div><div class="fs-3 fw-bold">{{ metrics.calculations_total }}</div><div class="small text-muted">Solar sizing</div></div></div></div>
-  <div class="col-6 col-md-4 col-xl-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="small text-uppercase text-muted">Quotations</div><div class="fs-3 fw-bold">{{ metrics.quotations_total }}</div><div class="small text-muted">{{ metrics.quotations_approved_sent }} approved/sent</div></div></div></div>
-  <div class="col-6 col-md-4 col-xl-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="small text-uppercase text-muted">Projects</div><div class="fs-3 fw-bold">{{ metrics.projects_active }}</div><div class="small text-muted">Active sites</div></div></div></div>
-  <div class="col-6 col-md-4 col-xl-2"><div class="card shadow-sm h-100"><div class="card-body"><div class="small text-uppercase text-muted">Warehouses</div><div class="fs-3 fw-bold">{{ metrics.warehouses_total }}</div><div class="small text-muted">{{ metrics.low_stock_count }} low stock</div></div></div></div>
+
+<!-- 6-Column Operations & Pipeline Strip -->
+<div class="ops-metric-grid-6">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Leads</div>
+    <div class="adm-metric-value">{{ metrics.leads_total }}</div>
+    <div class="adm-metric-meta">{{ metrics.leads_qualified }} active pipeline</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Surveys</div>
+    <div class="adm-metric-value">{{ metrics.surveys_total }}</div>
+    <div class="adm-metric-meta">Site engineering logs</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Assessments</div>
+    <div class="adm-metric-value">{{ metrics.calculations_total }}</div>
+    <div class="adm-metric-meta">Solar ROI estimates</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Quotations</div>
+    <div class="adm-metric-value">{{ metrics.quotations_total }}</div>
+    <div class="adm-metric-meta">{{ metrics.quotations_approved_sent }} approved / sent</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Active Projects</div>
+    <div class="adm-metric-value" style="color:var(--ops-accent, #8b5cf6);">{{ metrics.projects_active }}</div>
+    <div class="adm-metric-meta">Sites in execution</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Warehouses</div>
+    <div class="adm-metric-value">{{ metrics.warehouses_total }}</div>
+    <div class="adm-metric-meta {% if metrics.low_stock_count %}text-danger{% endif %}">{{ metrics.low_stock_count }} low stock alerts</div>
+  </div>
 </div>
 
 {% if exec_report and (show_exec_finance or show_exec_inventory) %}
-<div class="card shadow-sm mb-4">
-  <div class="card-header bg-white d-flex justify-content-between align-items-center">
-    <span class="fw-semibold">30-Second Executive Health Command Center</span>
-    {% if workspace_ctx and workspace_ctx.has("reports:read") %}<a href="/reports" class="btn btn-outline-secondary btn-sm py-0">Full Reports &amp; Exports</a>{% endif %}
+<!-- 30-Second Executive Health Command Center -->
+<div class="adm-panel mb-4">
+  <div class="adm-panel-head">
+    <h2 class="adm-panel-title">30-Second Executive Health Command Center</h2>
+    {% if workspace_ctx and workspace_ctx.has("reports:read") %}
+    <a href="/reports" class="adm-btn adm-btn-sm">Full Reports &amp; Exports <i class="bi bi-arrow-right"></i></a>
+    {% endif %}
   </div>
-  <div class="card-body">
-    <div class="row g-2">
+  <div class="adm-panel-body">
+    <div class="row g-3">
       {% if show_exec_finance %}
-      <div class="col-6 col-md-3"><a href="/finance/invoices" class="text-decoration-none text-dark d-block border rounded p-2"><div class="small text-muted">Revenue / Collected</div><div class="fw-bold">{{ exec_report.finance.invoiced_total_inr|inr }}</div><div class="small text-success">Cash in: {{ exec_report.finance.collected_total_inr|inr }}</div></a></div>
-      <div class="col-6 col-md-3"><a href="/finance/accounting" class="text-decoration-none text-dark d-block border rounded p-2"><div class="small text-muted">Net Profit / Cash &amp; Bank</div><div class="fw-bold text-{{ 'success' if exec_report.finance.net_profit_inr >= 0 else 'danger' }}">{{ exec_report.finance.net_profit_inr|inr }}</div><div class="small text-muted">Bank: {{ exec_report.finance.cash_bank_inr|inr }}</div></a></div>
-      <div class="col-6 col-md-3"><a href="/procurement" class="text-decoration-none text-dark d-block border rounded p-2"><div class="small text-muted">Purchases / Payables</div><div class="fw-bold">{{ exec_report.finance.purchases_total_inr|inr }}</div><div class="small text-warning">Owed: {{ exec_report.finance.payables_inr|inr }}</div></a></div>
-      <div class="col-6 col-md-3"><a href="/finance/invoices" class="text-decoration-none text-dark d-block border rounded p-2"><div class="small text-muted">Receivables / Expenses</div><div class="fw-bold text-danger">{{ exec_report.finance.receivables_inr|inr }}</div><div class="small text-muted">Exp: {{ exec_report.finance.expenses_total_inr|inr }}</div></a></div>
+      <div class="col-6 col-md-3">
+        <a href="/finance/invoices" class="ops-health-tile">
+          <div class="adm-metric-label mb-1">Revenue / Collected</div>
+          <div class="fw-bold font-mono" style="font-size:1rem;">{{ exec_report.finance.invoiced_total_inr|inr }}</div>
+          <div class="crm-table-sub text-success font-mono">Cash in: {{ exec_report.finance.collected_total_inr|inr }}</div>
+        </a>
+      </div>
+      <div class="col-6 col-md-3">
+        <a href="/finance/accounting" class="ops-health-tile">
+          <div class="adm-metric-label mb-1">Net Profit / Cash &amp; Bank</div>
+          <div class="fw-bold font-mono text-{{ 'success' if exec_report.finance.net_profit_inr >= 0 else 'danger' }}" style="font-size:1rem;">{{ exec_report.finance.net_profit_inr|inr }}</div>
+          <div class="crm-table-sub font-mono">Bank: {{ exec_report.finance.cash_bank_inr|inr }}</div>
+        </a>
+      </div>
+      <div class="col-6 col-md-3">
+        <a href="/procurement" class="ops-health-tile">
+          <div class="adm-metric-label mb-1">Purchases / Payables</div>
+          <div class="fw-bold font-mono" style="font-size:1rem;">{{ exec_report.finance.purchases_total_inr|inr }}</div>
+          <div class="crm-table-sub text-warning font-mono">Owed: {{ exec_report.finance.payables_inr|inr }}</div>
+        </a>
+      </div>
+      <div class="col-6 col-md-3">
+        <a href="/finance/invoices" class="ops-health-tile">
+          <div class="adm-metric-label mb-1">Receivables / Expenses</div>
+          <div class="fw-bold font-mono text-danger" style="font-size:1rem;">{{ exec_report.finance.receivables_inr|inr }}</div>
+          <div class="crm-table-sub font-mono">Exp: {{ exec_report.finance.expenses_total_inr|inr }}</div>
+        </a>
+      </div>
       {% endif %}
       {% if show_exec_inventory %}
-      <div class="col-6 col-md-3"><a href="/inventory" class="text-decoration-none text-dark d-block border rounded p-2"><div class="small text-muted">Inventory Valuation</div><div class="fw-bold">{{ exec_report.inventory.total_stock_value_inr|inr }}</div><div class="small text-muted">Avail {{ exec_report.inventory.available_qty_total }} / Resv {{ exec_report.inventory.reserved_qty_total }}</div></a></div>
-      <div class="col-6 col-md-3"><a href="/inventory/damage" class="text-decoration-none text-dark d-block border rounded p-2"><div class="small text-muted">Damaged / Recovered / WO</div><div class="fw-bold">{{ exec_report.inventory.damaged_qty_total }} damaged</div><div class="small text-muted">Rec {{ exec_report.inventory.recovered_value_inr|inr }} | WO {{ exec_report.inventory.written_off_value_inr|inr }}</div></a></div>
-      <div class="col-6 col-md-3"><a href="/projects" class="text-decoration-none text-dark d-block border rounded p-2"><div class="small text-muted">Projects Status</div><div class="fw-bold">{{ exec_report.funnel.projects_active }} active / {{ exec_report.funnel.projects_completed }} done</div><div class="small text-danger">{{ exec_report.funnel.projects_delayed }} delayed/blocked</div></a></div>
+      <div class="col-6 col-md-3">
+        <a href="/inventory" class="ops-health-tile">
+          <div class="adm-metric-label mb-1">Inventory Valuation</div>
+          <div class="fw-bold font-mono" style="font-size:1rem;">{{ exec_report.inventory.total_stock_value_inr|inr }}</div>
+          <div class="crm-table-sub font-mono">Avail {{ exec_report.inventory.available_qty_total }} / Resv {{ exec_report.inventory.reserved_qty_total }}</div>
+        </a>
+      </div>
+      <div class="col-6 col-md-3">
+        <a href="/inventory/damage" class="ops-health-tile">
+          <div class="adm-metric-label mb-1">Damaged / Recovered / WO</div>
+          <div class="fw-bold font-mono" style="font-size:1rem;">{{ exec_report.inventory.damaged_qty_total }} damaged</div>
+          <div class="crm-table-sub font-mono">Rec {{ exec_report.inventory.recovered_value_inr|inr }} | WO {{ exec_report.inventory.written_off_value_inr|inr }}</div>
+        </a>
+      </div>
+      <div class="col-6 col-md-3">
+        <a href="/projects" class="ops-health-tile">
+          <div class="adm-metric-label mb-1">Projects Execution</div>
+          <div class="fw-bold font-mono" style="font-size:1rem;">{{ exec_report.funnel.projects_active }} active / {{ exec_report.funnel.projects_completed }} done</div>
+          <div class="crm-table-sub text-danger">{{ exec_report.funnel.projects_delayed }} delayed/blocked</div>
+        </a>
+      </div>
       {% endif %}
     </div>
   </div>
 </div>
 {% endif %}
 
-<div class="row g-3 mb-4">
-  <div class="col-lg-6"><div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Lead Pipeline by Status</div><div class="card-body"><canvas id="leadStatusChart" height="160"></canvas></div></div></div>
-  <div class="col-lg-6"><div class="card shadow-sm"><div class="card-header bg-white fw-semibold">Quotations by Stage</div><div class="card-body"><canvas id="quotationStatusChart" height="160"></canvas></div></div></div>
-</div>
-<script id="dashboard-chart-data" type="application/json">{"leadLabels": {{ chart_lead_labels|tojson }}, "leadCounts": {{ chart_lead_counts|tojson }}, "quoteLabels": {{ chart_quote_labels|tojson }}, "quoteCounts": {{ chart_quote_counts|tojson }}}</script>
-
-<div class="row g-3">
+<!-- Charts Row -->
+<div class="row g-4 mb-4">
   <div class="col-lg-6">
-    <div class="card shadow-sm">
-      <div class="card-header bg-white d-flex justify-content-between align-items-center"><span class="fw-semibold">Recent Leads</span><a href="/leads" class="btn btn-outline-secondary btn-sm">View all</a></div>
-      <div class="table-responsive"><table class="table table-hover mb-0 align-middle">
-        <thead class="table-light"><tr><th>Customer</th><th>Segment</th><th>Status</th></tr></thead>
-        <tbody>
-          {% for lead in recent_leads %}
-            <tr><td><a href="/leads/{{ lead.id }}" class="fw-semibold">{{ lead.customer_name }}</a><div class="small text-muted">{{ lead.phone }}</div></td><td>{{ lead.requirement_type|title }}</td><td><span class="badge text-bg-light border">{{ lead.status }}</span></td></tr>
-          {% else %}
-            <tr><td colspan="3" class="text-muted small">No leads yet.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table></div>
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Lead Pipeline by Status</h2>
+      </div>
+      <div class="adm-panel-body">
+        <canvas id="leadStatusChart" height="160"></canvas>
+      </div>
     </div>
   </div>
   <div class="col-lg-6">
-    <div class="card shadow-sm">
-      <div class="card-header bg-white d-flex justify-content-between align-items-center"><span class="fw-semibold">Recent Quotations</span><a href="/quotations" class="btn btn-outline-secondary btn-sm">View all</a></div>
-      <div class="table-responsive"><table class="table table-hover mb-0 align-middle">
-        <thead class="table-light"><tr><th>Quote</th><th>Customer</th><th class="text-end">Payable</th><th>Status</th></tr></thead>
-        <tbody>
-          {% for q in recent_quotations %}
-            <tr><td><a href="/quotations/{{ q.id }}" class="fw-semibold">{{ q.quotation_number }} R{{ q.revision_number }}</a></td><td>{{ q.customer_name }}</td><td class="text-end">₹{{ q.net_customer_payable_inr }}</td><td><span class="badge text-bg-light border">{{ q.status }}</span></td></tr>
-          {% else %}
-            <tr><td colspan="4" class="text-muted small">No quotations yet.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table></div>
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Quotations by Stage</h2>
+      </div>
+      <div class="adm-panel-body">
+        <canvas id="quotationStatusChart" height="160"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+<script id="dashboard-chart-data" type="application/json">{"leadLabels": {{ chart_lead_labels|tojson }}, "leadCounts": {{ chart_lead_counts|tojson }}, "quoteLabels": {{ chart_quote_labels|tojson }}, "quoteCounts": {{ chart_quote_counts|tojson }}}</script>
+
+<!-- Recent Activity Tables -->
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Recent Leads</h2>
+        <a href="/leads" class="adm-btn adm-btn-sm">View all <i class="bi bi-arrow-right"></i></a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Customer</th><th>Location</th><th>Segment</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for lead in recent_leads %}
+            <tr>
+              <td>
+                <a href="/leads/{{ lead.id }}" class="crm-link">{{ lead.customer_name }}</a>
+                <div class="crm-table-sub font-mono">{{ lead.phone }}</div>
+              </td>
+              <td style="font-size:0.78rem;color:var(--adm-text-muted);">{{ lead.city or '-' }}</td>
+              <td><span class="crm-segment-pill is-{{ lead.requirement_type }}">{{ lead.requirement_type }}</span></td>
+              <td><span class="adm-pill"><span class="adm-dot"></span>{{ lead.status|replace('_',' ')|title }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center py-4" style="color:var(--adm-text-muted);">No leads yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Recent Quotations</h2>
+        <a href="/quotations" class="adm-btn adm-btn-sm">View all <i class="bi bi-arrow-right"></i></a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Quote #</th><th>Customer</th><th class="text-end">Payable</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for q in recent_quotations %}
+            <tr>
+              <td class="font-mono"><a href="/quotations/{{ q.id }}" class="crm-link">{{ q.quotation_number }} R{{ q.revision_number }}</a></td>
+              <td>{{ q.customer_name }}</td>
+              <td class="text-end font-mono fw-semibold">{{ q.net_customer_payable_inr|inr }}</td>
+              <td><span class="adm-pill"><span class="adm-dot"></span>{{ q.status|replace('_',' ')|title }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center py-4" style="color:var(--adm-text-muted);">No quotations yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/dashboard-charts.js') }}"></script>{% endblock %}
+
+{% block ops_scripts %}
+<script src="{{ url_for('static', filename='js/dashboard-charts.js') }}?v={{ asset_v|default('1') }}"></script>
+{% endblock %}

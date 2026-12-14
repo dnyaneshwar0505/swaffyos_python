@@ -1,0 +1,175 @@
+{% extends "layouts/hr_shell.html" %}
+{% set active_nav = "hr_attendance" %}
+{% set page_title = "Daily Attendance & Shifts" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Bulk daily team attendance roster, site project tagging, work hours &amp; overtime tracking.</p>
+{% endblock %}
+
+{% block page_actions %}
+<form method="get" class="d-flex align-items-center gap-2 m-0">
+  <input type="date" name="date" value="{{ selected_date }}" class="adm-input" style="width:150px;" />
+  <select name="dept_id" class="adm-select" style="width:160px;">
+    <option value="">All Departments</option>
+    {% for d in departments %}<option value="{{ d.id }}" {% if dept_filter == (d.id|string) %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="adm-btn adm-btn-primary btn-sm">Load Date</button>
+</form>
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip adm-metric-strip--5">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Present / WFH ({{ selected_date }})</div>
+    <div class="adm-metric-value text-success">{{ present_cnt }}</div>
+    <div class="adm-metric-meta">{{ active_employees|length }} active staff</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Half Day</div>
+    <div class="adm-metric-value text-warning">{{ half_cnt }}</div>
+    <div class="adm-metric-meta">0.5 payable day</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Absent / LOP</div>
+    <div class="adm-metric-value text-danger">{{ absent_cnt }}</div>
+    <div class="adm-metric-meta">Deducted in payroll</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">On Approved Leave</div>
+    <div class="adm-metric-value">{{ leave_cnt }}</div>
+    <div class="adm-metric-meta">Synced from leaves</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Overtime Logged</div>
+    <div class="adm-metric-value hr-amt">{{ ot_total }} hrs</div>
+    <div class="adm-metric-meta">For {{ selected_date }}</div>
+  </div>
+</div>
+
+<!-- Bulk Daily Attendance Roster -->
+<div class="adm-panel mb-3">
+  <div class="adm-panel-head flex-wrap gap-2">
+    <span class="adm-panel-title"><i class="bi bi-calendar2-check me-1 text-success"></i>Daily Team Attendance Roster &mdash; <span class="hr-amt">{{ selected_date }}</span></span>
+    {% if can_manage and active_employees %}
+    <div class="d-flex gap-2">
+      <button type="button" id="btnSetAllPresent" class="adm-btn adm-btn-ghost btn-sm">Set All Present (8h)</button>
+      <button type="submit" form="bulkAttendanceForm" class="adm-btn adm-btn-primary btn-sm">Save Daily Roster</button>
+    </div>
+    {% endif %}
+  </div>
+  <form id="bulkAttendanceForm" method="post">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="bulk_attendance" />
+    <input type="hidden" name="work_date" value="{{ selected_date }}" />
+    <div class="table-responsive">
+      <table class="adm-table">
+        <thead>
+          <tr>
+            <th>Employee</th>
+            <th>Department</th>
+            <th style="width:160px;">Status</th>
+            <th style="width:185px;">Site / Project Tag</th>
+            <th style="width:95px;">Hours</th>
+            <th style="width:95px;">Overtime</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for emp in active_employees %}
+          {% set rec = day_map.get(emp.id|string) %}
+          {% set cur_st = rec.status if rec else 'present' %}
+          <tr>
+            <td>
+              <input type="hidden" name="row_employee_id" value="{{ emp.id }}" />
+              <div class="fw-semibold small">{{ emp.full_name }}</div>
+              <div class="text-muted hr-amt" style="font-size:0.7rem;">{{ emp.employee_code }}</div>
+            </td>
+            <td class="small">{{ emp.department.name if emp.department else '-' }}</td>
+            <td>
+              <select name="row_status" class="form-select form-select-sm js-att-status" {% if not can_manage %}disabled{% endif %}>
+                {% for val, label in attendance_statuses %}
+                <option value="{{ val }}" {% if cur_st == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td>
+              <select name="row_project_id" class="form-select form-select-sm" {% if not can_manage %}disabled{% endif %}>
+                <option value="">— Office / General —</option>
+                {% for pr in projects %}
+                <option value="{{ pr.id }}" {% if rec and rec.project_id == pr.id %}selected{% endif %}>{{ pr.project_number }} &mdash; {{ pr.project_name[:18] }}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td><input type="number" step="0.5" min="0" max="24" name="row_hours_worked" value="{{ rec.hours_worked if rec and rec.hours_worked is not none else '8' }}" class="form-control form-control-sm hr-amt js-att-hrs" {% if not can_manage %}disabled{% endif %} /></td>
+            <td><input type="number" step="0.5" min="0" max="16" name="row_overtime_hours" value="{{ rec.overtime_hours if rec else '0' }}" class="form-control form-control-sm hr-amt" {% if not can_manage %}disabled{% endif %} /></td>
+            <td><input type="text" name="row_notes" value="{{ rec.notes if rec else '' }}" placeholder="Optional site note" class="form-control form-control-sm" {% if not can_manage %}disabled{% endif %} /></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="text-center text-muted py-4 small">No active employees found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </form>
+</div>
+
+<!-- Recent Attendance Logs -->
+<div class="adm-panel">
+  <div class="adm-panel-head flex-wrap gap-2">
+    <span class="adm-panel-title"><i class="bi bi-clock-history me-1"></i>Attendance History Register</span>
+    <form method="get" class="d-flex align-items-center gap-2 m-0">
+      <input type="hidden" name="date" value="{{ selected_date }}" />
+      {% if dept_filter %}<input type="hidden" name="dept_id" value="{{ dept_filter }}" />{% endif %}
+      <select name="status" class="adm-select" style="width:150px;">
+        <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Statuses</option>
+        {% for val, label in attendance_statuses %}
+        <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="adm-btn adm-btn-ghost btn-sm">Filter Log</button>
+    </form>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Employee</th>
+          <th>Status</th>
+          <th class="text-end">Hours</th>
+          <th class="text-end">OT</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in recent_logs %}
+        <tr>
+          <td class="hr-amt small">{{ r.work_date.isoformat() }}</td>
+          <td>
+            <a href="/hr/employees/{{ r.employee_id }}" class="fw-semibold text-decoration-none" style="color:inherit;">{{ r.employee.full_name if r.employee else '-' }}</a>
+            <span class="text-muted hr-amt small">({{ r.employee.employee_code if r.employee else '' }})</span>
+          </td>
+          <td><span class="adm-pill">{{ r.status|replace('_',' ')|upper }}</span></td>
+          <td class="text-end hr-amt small">{{ r.hours_worked if r.hours_worked is not none else '-' }}</td>
+          <td class="text-end hr-amt small">{{ r.overtime_hours or 0 }}</td>
+          <td class="small text-muted">{{ r.notes or '-' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center text-muted py-4 small">No attendance history logged yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block hr_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("btnSetAllPresent")?.addEventListener("click", () => {
+    document.querySelectorAll(".js-att-status").forEach((s) => { s.value = "present"; });
+    document.querySelectorAll(".js-att-hrs").forEach((h) => { h.value = "8"; });
+  });
+});
+</script>
+{% endblock %}

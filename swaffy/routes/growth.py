@@ -57,19 +57,46 @@ def _company_users(company_id: str) -> list[User]:
 @any_permission_required(("customers:read_all", "customers:read_assigned"))
 def customers_list():
     ctx = g.workspace_ctx
+    all_visible = visible_customers_query(ctx, g.current_user).all()
     q = visible_customers_query(ctx, g.current_user)
     search = (request.args.get("q") or "").strip()
+    seg_f = (request.args.get("segment") or "").strip()
+    status_f = (request.args.get("status") or "").strip()
+    if seg_f in ("residential", "commercial"):
+        q = q.filter(Customer.segment == seg_f)
+    if status_f == "active":
+        q = q.filter(Customer.is_active.is_(True))
+    elif status_f == "inactive":
+        q = q.filter(Customer.is_active.is_(False))
     if search:
         like = f"%{search}%"
-        q = q.filter(or_(Customer.customer_name.ilike(like), Customer.phone.ilike(like), Customer.customer_code.ilike(like)))
+        q = q.filter(
+            or_(
+                Customer.customer_name.ilike(like),
+                Customer.phone.ilike(like),
+                Customer.customer_code.ilike(like),
+                Customer.email.ilike(like),
+                Customer.city.ilike(like),
+                Customer.gstin.ilike(like),
+            )
+        )
     pg = paginate_query(q, page=parse_page_arg(request.args.get("page")))
+    kpis = {
+        "total": len(all_visible),
+        "active": sum(1 for c in all_visible if c.is_active),
+        "commercial": sum(1 for c in all_visible if c.segment == "commercial"),
+        "residential": sum(1 for c in all_visible if c.segment == "residential"),
+    }
     return render_template(
         "growth/customers_list.html",
         active_nav="customers",
-        page_title="Customers",
+        page_title="Customers Directory",
         customers=pg.items,
         pagination=pg,
         query=search,
+        segment_filter=seg_f,
+        status_filter=status_f,
+        kpis=kpis,
         can_manage=ctx.has("customers:manage"),
     )
 

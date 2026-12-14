@@ -1,0 +1,125 @@
+{% extends "layouts/hr_shell.html" %}
+{% set active_nav = "hr_holidays" %}
+{% set page_title = "Company Holiday Calendar" %}
+
+{% block page_subtitle %}
+<p class="adm-page-sub mb-0">Official public holidays, company observances, and optional holidays across the annual calendar.</p>
+{% endblock %}
+
+{% block page_actions %}
+{% if can_manage %}
+<button type="button" class="adm-btn adm-btn-primary btn-sm" data-adm-drawer-open="addHolidayDrawer">
+  <i class="bi bi-calendar-plus"></i><span>Add Holiday</span>
+</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total Holidays</div>
+    <div class="adm-metric-value">{{ total_cnt }}</div>
+    <div class="adm-metric-meta">Configured calendar dates</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Upcoming Holidays</div>
+    <div class="adm-metric-value text-success">{{ upcoming_cnt }}</div>
+    <div class="adm-metric-meta">From {{ today_str }} onwards</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Public / Statutory</div>
+    <div class="adm-metric-value">{{ public_cnt }}</div>
+    <div class="adm-metric-meta">National &amp; state holidays</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Company / Optional</div>
+    <div class="adm-metric-value">{{ company_cnt }}</div>
+    <div class="adm-metric-meta">Organization observances</div>
+  </div>
+</div>
+
+<form method="get" class="adm-panel mb-3">
+  <div class="p-2 px-3 d-flex flex-wrap align-items-center gap-2">
+    <select name="type" class="adm-select" style="width:180px;">
+      <option value="all" {% if type_filter == 'all' %}selected{% endif %}>All Holiday Types</option>
+      <option value="public" {% if type_filter == 'public' %}selected{% endif %}>Public / National</option>
+      <option value="company" {% if type_filter == 'company' %}selected{% endif %}>Company Holiday</option>
+      <option value="optional" {% if type_filter == 'optional' %}selected{% endif %}>Optional / Restricted</option>
+    </select>
+    <button type="submit" class="adm-btn adm-btn-primary btn-sm">Filter</button>
+    <a href="/hr/holidays" class="adm-btn adm-btn-ghost btn-sm">Reset</a>
+  </div>
+</form>
+
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <span class="adm-panel-title"><i class="bi bi-calendar-event me-1 text-success"></i>Holiday Schedule</span>
+    <span class="adm-pill">{{ holidays|length }} entries</span>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Day</th>
+          <th>Holiday Name</th>
+          <th>Type</th>
+          <th>Notes</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for h in holidays %}
+        <tr>
+          <td class="hr-amt fw-semibold">{{ h.holiday_date.isoformat() }}</td>
+          <td class="small text-muted">{{ h.holiday_date.strftime('%A') }}</td>
+          <td class="fw-semibold small">{{ h.name }}</td>
+          <td><span class="adm-pill">{{ h.holiday_type|upper }}</span></td>
+          <td class="small text-muted">{{ h.notes or '-' }}</td>
+          <td class="text-end">
+            {% if can_manage %}
+            <form method="post" class="d-inline m-0" onsubmit="return confirm('Remove holiday {{ h.name }}?');">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="delete_holiday" />
+              <input type="hidden" name="holiday_id" value="{{ h.id }}" />
+              <button class="adm-btn adm-btn-ghost btn-sm text-danger">Remove</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center text-muted py-4 small">No holidays scheduled yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_manage %}
+<div id="addHolidayDrawer" class="adm-drawer" aria-hidden="true">
+  <div class="adm-drawer-head">
+    <div class="adm-drawer-title">Add Company Holiday</div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="addHolidayDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="adm-drawer-body small">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="create_holiday" />
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Holiday Date *</label><input type="date" name="holiday_date" value="{{ today_str }}" class="form-control form-control-sm" required /></div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Holiday Name *</label><input type="text" name="name" class="form-control form-control-sm" required placeholder="e.g. Republic Day" /></div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-1">Classification</label>
+      <select name="holiday_type" class="form-select form-select-sm">
+        <option value="public">Public / Statutory Holiday</option>
+        <option value="company">Company-Wide Holiday</option>
+        <option value="optional">Optional / Restricted Holiday</option>
+      </select>
+    </div>
+    <div class="mb-3"><label class="form-label fw-semibold mb-1">Notes</label><input type="text" name="notes" class="form-control form-control-sm" placeholder="Optional region or office applicability" /></div>
+    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+      <button type="button" class="adm-btn adm-btn-ghost btn-sm" data-adm-drawer-close="addHolidayDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary btn-sm">Add Holiday</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}
