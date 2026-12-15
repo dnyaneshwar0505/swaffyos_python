@@ -151,7 +151,7 @@ def default_letterhead_config(company_id: uuid.UUID | str) -> dict[str, Any]:
         "upi_vpa": "",
         "signatory_name": (bp.signatory_name if bp and bp.signatory_name else ""),
         "signatory_designation": (bp.signatory_designation if bp and bp.signatory_designation else "Authorized Signatory"),
-        "accent_color": (bp.primary_color if bp and bp.primary_color else "#fc012e"),
+        "accent_color": (bp.primary_color if bp and bp.primary_color else "#0085fe"),
         "secondary_color": "#1b2432",
     }
 
@@ -184,9 +184,9 @@ def sanitize_stationery_payload(data: dict[str, Any], base: dict[str, Any], comp
                 raise LetterheadServiceError("Image URL must be a valid HTTPS URL or uploaded workspace stationery file.")
             out[img_key] = raw_img
 
-    accent = _str("accent_color", 7) or "#fc012e"
+    accent = _str("accent_color", 7) or "#0085fe"
     secondary = _str("secondary_color", 7) or "#1b2432"
-    out["accent_color"] = accent if HEX_COLOR_RE.match(accent) else "#fc012e"
+    out["accent_color"] = accent if HEX_COLOR_RE.match(accent) else "#0085fe"
     out["secondary_color"] = secondary if HEX_COLOR_RE.match(secondary) else "#1b2432"
 
     try:

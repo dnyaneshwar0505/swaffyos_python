@@ -180,8 +180,8 @@ html[data-theme="dark"] .crm-segment-pill.is-commercial {
 
 .adm-shell .form-control:focus,
 .adm-shell .form-select:focus {
-  border-color: var(--brand-accent, #fc012e);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-accent, #fc012e) 14%, transparent);
+  border-color: var(--brand-accent, #0085fe);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-accent, #0085fe) 14%, transparent);
 }
 
 .adm-shell .modal-content {
@@ -209,8 +209,8 @@ html[data-theme="dark"] .crm-segment-pill.is-commercial {
 }
 
 .adm-shell .page-item.active .page-link {
-  background: var(--brand-accent, #fc012e);
-  border-color: var(--brand-accent, #fc012e);
+  background: var(--brand-accent, #0085fe);
+  border-color: var(--brand-accent, #0085fe);
   color: #ffffff;
 }
 

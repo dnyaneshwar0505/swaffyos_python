@@ -110,7 +110,7 @@ html[data-theme="dark"] {
   font-size: 0.7rem;
   font-weight: 700;
   color: #ffffff;
-  background: var(--brand-accent, #fc012e);
+  background: var(--brand-accent, #0085fe);
   flex-shrink: 0;
 }
 
@@ -162,11 +162,11 @@ html[data-theme="dark"] {
   background: var(--adm-active-bg);
   color: var(--adm-text);
   font-weight: 600;
-  box-shadow: inset 2px 0 0 var(--brand-accent, #fc012e);
+  box-shadow: inset 2px 0 0 var(--brand-accent, #0085fe);
 }
 
 .adm-rail-link.active i {
-  color: var(--brand-accent, #fc012e);
+  color: var(--brand-accent, #0085fe);
 }
 
 .adm-rail-footer {
@@ -427,14 +427,14 @@ html[data-theme="dark"] {
 }
 
 .adm-btn-primary {
-  background: var(--brand-accent, #fc012e);
-  border-color: var(--brand-accent, #fc012e);
+  background: var(--brand-accent, #0085fe);
+  border-color: var(--brand-accent, #0085fe);
   color: #ffffff;
 }
 
 .adm-btn-primary:hover {
-  background: var(--brand-accent-hover, #d80126);
-  border-color: var(--brand-accent-hover, #d80126);
+  background: var(--brand-accent-hover, #006cd1);
+  border-color: var(--brand-accent-hover, #006cd1);
   color: #ffffff;
 }
 
@@ -471,8 +471,8 @@ html[data-theme="dark"] {
 .adm-select:focus,
 .adm-textarea:focus {
   outline: none;
-  border-color: var(--brand-accent, #fc012e);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-accent, #fc012e) 14%, transparent);
+  border-color: var(--brand-accent, #0085fe);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-accent, #0085fe) 14%, transparent);
 }
 
 .adm-input:disabled {
@@ -627,7 +627,7 @@ html[data-theme="dark"] {
 .adm-pill-warn .adm-dot { background: var(--adm-warn); }
 .adm-pill-danger .adm-dot { background: var(--adm-danger); }
 .adm-pill-info .adm-dot { background: var(--adm-info); }
-.adm-pill-accent .adm-dot { background: var(--brand-accent, #fc012e); }
+.adm-pill-accent .adm-dot { background: var(--brand-accent, #0085fe); }
 
 /* Segmented Controls */
 .adm-tabs {
@@ -794,7 +794,7 @@ html[data-theme="dark"] {
 }
 
 .adm-bento-tile:hover {
-  border-color: var(--brand-accent, #fc012e);
+  border-color: var(--brand-accent, #0085fe);
   background: var(--adm-hover);
   color: var(--adm-text);
 }
@@ -842,7 +842,7 @@ html[data-theme="dark"] {
 
 .adm-role-item.active {
   background: var(--adm-active-bg);
-  box-shadow: inset 2px 0 0 var(--brand-accent, #fc012e);
+  box-shadow: inset 2px 0 0 var(--brand-accent, #0085fe);
 }
 
 /* Slide-Over Drawers */

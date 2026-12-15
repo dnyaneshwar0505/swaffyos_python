@@ -495,7 +495,7 @@ def platform_tenants_console():
                     subtitle=request.form.get("subtitle") or "OPERATIONS PLATFORM",
                     hq_location=request.form.get("hq_location") or "PUNE",
                     tagline=request.form.get("tagline") or "CONNECTING TEAMS FASTER",
-                    primary_color=request.form.get("primary_color") or "#fc012e",
+                    primary_color=request.form.get("primary_color") or "#0085fe",
                     business_type=request.form.get("business_type") or "both",
                     contact_email=request.form.get("contact_email") or "",
                     contact_phone=request.form.get("contact_phone") or "",

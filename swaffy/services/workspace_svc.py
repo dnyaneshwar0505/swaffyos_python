@@ -119,8 +119,8 @@ def create_company_workspace(
     if ifsc and not IFSC_PATTERN.match(ifsc):
         raise WorkspaceServiceError("Enter a valid 11-character IFSC code (or leave blank to skip).")
 
-    raw_accent = str(ex.get("accent_color") or "#fc012e").strip()
-    accent_color = raw_accent if re.match(r"^#[0-9a-fA-F]{6}$", raw_accent) else "#fc012e"
+    raw_accent = str(ex.get("accent_color") or "#0085fe").strip()
+    accent_color = raw_accent if re.match(r"^#[0-9a-fA-F]{6}$", raw_accent) else "#0085fe"
     legal_name = str(ex.get("legal_name") or clean_name).strip()[:160]
     tagline = str(ex.get("tagline") or "ENGINEERED ENERGY SYSTEMS").strip()[:200]
     cin = str(ex.get("cin") or "").strip().upper()[:32]

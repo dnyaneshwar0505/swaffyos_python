@@ -170,7 +170,7 @@ def create_app(config_name: str | None = None) -> Flask:
         plat_sub = app.config.get("PLATFORM_SUBTITLE", "OPERATIONS PLATFORM")
         plat_city = app.config.get("PLATFORM_HQ_CITY", "PUNE")
         plat_tag = app.config.get("PLATFORM_TAGLINE", "CONNECTING TEAMS FASTER")
-        plat_color = app.config.get("PLATFORM_PRIMARY_COLOR", "#fc012e")
+        plat_color = app.config.get("PLATFORM_PRIMARY_COLOR", "#0085fe")
 
         brand_name = (comp.name if comp else plat_name)
         brand_subtitle = (comp.subtitle if comp and getattr(comp, "subtitle", "") else plat_sub)
@@ -182,7 +182,7 @@ def create_app(config_name: str | None = None) -> Flask:
             or (comp.primary_color if comp and getattr(comp, "primary_color", None) else None)
             or plat_color
         ).strip()
-        brand_color = raw_color if _re.match(r"^#[0-9a-fA-F]{6}$", raw_color) else "#fc012e"
+        brand_color = raw_color if _re.match(r"^#[0-9a-fA-F]{6}$", raw_color) else "#0085fe"
 
         req_portal = infer_portal_from_request(request.path)
         req_page = infer_page_from_request(request.path)

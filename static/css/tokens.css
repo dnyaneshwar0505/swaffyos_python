@@ -1,9 +1,9 @@
 /* SwaffyOS Enterprise Design Tokens — Light Studio & Dark Datacenter */
 :root {
-  --brand-accent: #fc012e;
-  --brand-accent-hover: #d80126;
-  --brand-navy: #000833;
-  --brand-navy-mid: #0b1445;
+  --brand-accent: #0085fe;
+  --brand-accent-hover: #006cd1;
+  --brand-navy: #071389;
+  --brand-navy-mid: #0b1a6e;
 
   /* Light Studio Canvas */
   --sw-canvas: #f8fafc;
@@ -18,8 +18,8 @@
   --sw-input-bg: #ffffff;
   --sw-input-border: #cbd5e1;
   --sw-shadow-card: 0 24px 60px rgba(15, 23, 42, 0.1), 0 4px 16px rgba(15, 23, 42, 0.05);
-  --sw-orb-1: rgba(252, 1, 46, 0.14);
-  --sw-orb-2: rgba(0, 8, 51, 0.11);
+  --sw-orb-1: rgba(0, 133, 254, 0.16);
+  --sw-orb-2: rgba(7, 19, 137, 0.12);
   --sw-orb-3: rgba(14, 165, 233, 0.1);
 
   /* Workspace Shell Tokens */
@@ -47,8 +47,8 @@ html[data-theme="dark"] {
   --sw-input-bg: rgba(9, 13, 25, 0.75);
   --sw-input-border: rgba(148, 163, 184, 0.25);
   --sw-shadow-card: 0 30px 75px rgba(2, 6, 23, 0.65), 0 0 0 1px rgba(148, 163, 184, 0.12);
-  --sw-orb-1: rgba(252, 1, 46, 0.22);
-  --sw-orb-2: rgba(30, 58, 138, 0.26);
+  --sw-orb-1: rgba(0, 133, 254, 0.24);
+  --sw-orb-2: rgba(7, 19, 137, 0.28);
   --sw-orb-3: rgba(14, 165, 233, 0.16);
 
   --swaffy-sidebar-bg: #090d15;

@@ -18,17 +18,17 @@ ALL_PORTAL_KEYS: tuple[str, ...] = (*TENANT_PORTAL_KEYS, "platform")
 PORTAL_METADATA: dict[str, dict[str, Any]] = {
     "admin": {
         "key": "admin",
-        "label": "Admin",
+        "label": "Company & Team",
         "subtitle": "RBAC & TENANT SETTINGS",
         "description": "User access matrix, custom roles, company branding, settings, and audit logs.",
         "icon": "bi-gear-fill",
-        "color": "#fc012e",
+        "color": "#0085fe",
         "default_href": "/admin",
         "super_admin_only": False,
     },
     "crm": {
         "key": "crm",
-        "label": "Sales & CRM",
+        "label": "Leads & Sales",
         "subtitle": "LEADS, QUOTES & ORDERS",
         "description": "Customer inquiries, sales leads pipeline, site surveys, solar sizing, and quotations.",
         "icon": "bi-bar-chart-fill",
@@ -38,7 +38,7 @@ PORTAL_METADATA: dict[str, dict[str, Any]] = {
     },
     "operations": {
         "key": "operations",
-        "label": "Operations",
+        "label": "Projects & Installation",
         "subtitle": "PROJECTS, AI & REPORTS",
         "description": "Executive dashboard, solar installation projects, AI copilot, and analytics reports.",
         "icon": "bi-diagram-3-fill",
@@ -48,7 +48,7 @@ PORTAL_METADATA: dict[str, dict[str, Any]] = {
     },
     "inventory": {
         "key": "inventory",
-        "label": "Inventory",
+        "label": "Materials & Inventory",
         "subtitle": "WAREHOUSE, PO & CATALOG",
         "description": "Stock ledger, serial tracking, GRN inward, transfers, procurement, and product catalog.",
         "icon": "bi-box-seam-fill",
@@ -58,7 +58,7 @@ PORTAL_METADATA: dict[str, dict[str, Any]] = {
     },
     "finance": {
         "key": "finance",
-        "label": "Finance",
+        "label": "Billing & Payments",
         "subtitle": "COMMAND, BILLING & GL",
         "description": "Finance command, invoice studio, collections & aging, expenses, banking, statements, and GST compliance.",
         "icon": "bi-cash-stack",
@@ -68,7 +68,7 @@ PORTAL_METADATA: dict[str, dict[str, Any]] = {
     },
     "hr": {
         "key": "hr",
-        "label": "HR & Payroll",
+        "label": "Team Management",
         "subtitle": "DASHBOARD, PEOPLE & PAYROLL",
         "description": "HR dashboard, employee directory, recruitment, daily attendance, leaves, holidays, payroll, and compliance reports.",
         "icon": "bi-people-fill",
@@ -78,7 +78,7 @@ PORTAL_METADATA: dict[str, dict[str, Any]] = {
     },
     "support": {
         "key": "support",
-        "label": "Support Desk",
+        "label": "Service & AMC",
         "subtitle": "WARRANTIES & TICKETS",
         "description": "Customer support tickets, warranty claims, replacement dispatches, and AMC schedules.",
         "icon": "bi-headset",

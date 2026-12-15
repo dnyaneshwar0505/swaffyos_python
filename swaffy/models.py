@@ -127,7 +127,7 @@ class Company(db.Model):
     state: Mapped[str] = mapped_column(String(80), default="", nullable=False)
     hq_location: Mapped[str] = mapped_column(String(120), default="", server_default="", nullable=False)
     tagline: Mapped[str] = mapped_column(String(200), default="CONNECTING TEAMS FASTER", server_default="CONNECTING TEAMS FASTER", nullable=False)
-    primary_color: Mapped[str] = mapped_column(String(7), default="#fc012e", server_default="#fc012e", nullable=False)
+    primary_color: Mapped[str] = mapped_column(String(7), default="#0085fe", server_default="#0085fe", nullable=False)
     enabled_portals_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     subscription_tier: Mapped[str] = mapped_column(String(32), default="enterprise", server_default="enterprise", nullable=False)
@@ -1412,7 +1412,7 @@ class BrandingPreset(db.Model):
     upi_vpa: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     signatory_name: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     signatory_designation: Mapped[str] = mapped_column(String(120), default="Authorized Signatory", nullable=False)
-    accent_color: Mapped[str] = mapped_column(String(7), default="#fc012e", nullable=False)
+    accent_color: Mapped[str] = mapped_column(String(7), default="#0085fe", nullable=False)
     secondary_color: Mapped[str] = mapped_column(String(7), default="#1b2432", nullable=False)
     created_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True)
     updated_by_id: Mapped[uuid.UUID | None] = mapped_column(

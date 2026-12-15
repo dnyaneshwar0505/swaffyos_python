@@ -30,7 +30,7 @@ SYSTEM_ROLE_TEMPLATES: tuple[dict[str, Any], ...] = (
         "slug": "tenant_admin",
         "name": "Tenant Admin",
         "description": "Full administrative access across all modules enabled for the company.",
-        "color": "#fc012e",
+        "color": "#0085fe",
         "permissions_json": ["all"],
         "portals_json": list(TENANT_PORTAL_KEYS),
     },
@@ -229,7 +229,7 @@ def provision_tenant_with_admin(
     subtitle: str = "OPERATIONS PLATFORM",
     hq_location: str = "PUNE",
     tagline: str = "CONNECTING TEAMS FASTER",
-    primary_color: str = "#fc012e",
+    primary_color: str = "#0085fe",
     business_type: str = "both",
     contact_email: str,
     contact_phone: str,
@@ -248,7 +248,7 @@ def provision_tenant_with_admin(
         raise ValueError("Company name and workspace slug must be at least 2 characters.")
     if status not in ("active", "trial", "suspended"):
         raise ValueError("Status must be active, trial, or suspended.")
-    clean_color = primary_color.strip() if re.match(r"^#[0-9a-fA-F]{6}$", (primary_color or "").strip()) else "#fc012e"
+    clean_color = primary_color.strip() if re.match(r"^#[0-9a-fA-F]{6}$", (primary_color or "").strip()) else "#0085fe"
     clean_admin_email = admin_email.strip().lower()
     if "@" not in clean_admin_email:
         raise ValueError("Valid Tenant Admin email is required.")

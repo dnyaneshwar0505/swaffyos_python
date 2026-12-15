@@ -1077,7 +1077,7 @@ def render_payment_receipt_pdf_bytes(rct: PaymentReceipt) -> bytes:
     inv = rct.invoice
     st = (inv.stationery_snapshot if inv else None) or get_letterhead_config(rct.company_id)
     navy = colors.HexColor(st.get("secondary_color") or "#1b2432")
-    accent = colors.HexColor(st.get("accent_color") or "#fc012e")
+    accent = colors.HexColor(st.get("accent_color") or "#0085fe")
     c.setFont(font_bold, 15)
     c.setFillColor(navy)
     c.drawString(margin, h - 22 * mm, st.get("legal_name") or st.get("brand_name") or "Swaffy Solar")
@@ -1185,7 +1185,7 @@ def render_gst_invoice_pdf_bytes(
         data = serialize_studio_invoice(invoice)
         stationery = letterhead_override or data.get("stationery_snapshot") or get_letterhead_config(invoice.company_id)
 
-    accent_hex = stationery.get("accent_color") or "#fc012e"
+    accent_hex = stationery.get("accent_color") or "#0085fe"
     navy_hex = stationery.get("secondary_color") or "#1b2432"
     accent_c = colors.HexColor(accent_hex)
     navy_c = colors.HexColor(navy_hex)

@@ -15,7 +15,7 @@
 {% set display_logo = brand_logo_url if (workspace_ctx and brand_logo_url) else url_for('static', filename='brand/android-chrome-192x192.png') %}
 {% set user_disp = current_user.profile.display_name if current_user and current_user.profile else current_user.email %}
 
-<div class="sp-canvas" style="--brand-accent: {{ brand_primary_color|default('#fc012e') }};">
+<div class="sp-canvas" style="--brand-accent: {{ brand_primary_color|default('#0085fe') }};">
   <!-- Executive Top Bar -->
   <header class="sp-topbar">
     <a href="/select-portal" class="sp-brand">
@@ -113,7 +113,7 @@
           <ellipse id="orbitalOuterRing" cx="360" cy="270" rx="284" ry="222" fill="none" stroke="currentColor" stroke-opacity="0.08" stroke-width="1" />
           <ellipse id="orbitalDashedCircle" cx="360" cy="270" rx="266" ry="204" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.4" stroke-dasharray="5 7" />
           <g class="sp-arc-spin">
-            <circle cx="360" cy="270" r="144" fill="none" stroke="var(--brand-accent, #fc012e)" stroke-opacity="0.26" stroke-width="1.8" stroke-dasharray="48 180 22 180" />
+            <circle cx="360" cy="270" r="144" fill="none" stroke="var(--brand-accent, #0085fe)" stroke-opacity="0.26" stroke-width="1.8" stroke-dasharray="48 180 22 180" />
           </g>
           <g class="sp-arc-spin-rev">
             <circle cx="360" cy="270" r="122" fill="none" stroke="#0ea5e9" stroke-opacity="0.24" stroke-width="1.4" stroke-dasharray="28 140" />
@@ -150,7 +150,7 @@
 
   <div class="sp-wave-horizon" aria-hidden="true">
     <svg viewBox="0 0 1600 120" preserveAspectRatio="none" class="w-100 h-100">
-      <path d="M0,78 C360,115 680,35 1040,68 C1300,92 1480,55 1600,66" fill="none" stroke="var(--brand-accent, #fc012e)" stroke-opacity="0.3" stroke-width="1.5" />
+      <path d="M0,78 C360,115 680,35 1040,68 C1300,92 1480,55 1600,66" fill="none" stroke="var(--brand-accent, #0085fe)" stroke-opacity="0.3" stroke-width="1.5" />
       <path d="M0,96 C420,42 820,108 1220,62 C1420,40 1520,74 1600,82" fill="none" stroke="#0ea5e9" stroke-opacity="0.24" stroke-width="1.2" />
     </svg>
   </div>

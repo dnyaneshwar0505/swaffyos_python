@@ -354,12 +354,12 @@ document.addEventListener("DOMContentLoaded", () => {
       if ($("nqEmail")) $("nqEmail").value = st.email || "";
       if ($("nqAddress")) $("nqAddress").value = st.address || "";
       if ($("nqLogoUrl")) $("nqLogoUrl").value = st.logo_url || "";
-      if ($("nqAccentColor")) $("nqAccentColor").value = st.accent_color || "#fc012e";
+      if ($("nqAccentColor")) $("nqAccentColor").value = st.accent_color || "#0085fe";
       if ($("nqThumbBrand")) $("nqThumbBrand").textContent = st.legal_name || st.brand_name || "-";
       if ($("nqThumbGstin")) $("nqThumbGstin").textContent = "GSTIN: " + (st.gstin || "-");
       if ($("nqThumbAccent")) {
-        $("nqThumbAccent").textContent = st.accent_color || "#fc012e";
-        $("nqThumbAccent").style.backgroundColor = st.accent_color || "#fc012e";
+        $("nqThumbAccent").textContent = st.accent_color || "#0085fe";
+        $("nqThumbAccent").style.backgroundColor = st.accent_color || "#0085fe";
       }
       const tImg = $("nqThumbLogo");
       if (tImg) {
@@ -464,7 +464,7 @@ document.addEventListener("DOMContentLoaded", () => {
         email: $("nqEmail")?.value.trim() || "",
         address: $("nqAddress")?.value.trim() || "",
         logo_url: $("nqLogoUrl")?.value.trim() || nqStationery.logo_url || "",
-        accent_color: $("nqAccentColor")?.value || "#fc012e",
+        accent_color: $("nqAccentColor")?.value || "#0085fe",
       });
 
       const sub = nqItems.reduce((acc, it) => acc + Number(it.quantity || 0) * Number(it.unit_price_inr || 0), 0);

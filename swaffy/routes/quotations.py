@@ -653,7 +653,7 @@ def quotation_preview_pdf():
             "signatoryName": data.get("signatory_name") or lh.get("signatory_name") or "Authorized Signatory",
             "signatoryDesignation": data.get("signatory_designation") or lh.get("signatory_designation") or "Signatory",
             "logoUrl": data.get("logo_url") or lh.get("logo_url") or "",
-            "primaryColor": data.get("primary_color") or lh.get("accent_color") or "#fc012e",
+            "primaryColor": data.get("primary_color") or lh.get("accent_color") or "#0085fe",
             "secondaryColor": lh.get("secondary_color") or "#1b2432",
             "footerTagline": lh.get("footer_tagline") or "PEOPLE | NETWORKS | POSSIBILITIES",
             "watermarkUrl": lh.get("watermark_url") or data.get("logo_url") or lh.get("logo_url") or "",

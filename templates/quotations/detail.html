@@ -2,7 +2,7 @@
 {% set comp = quotation.company_snapshot or {} %}
 {% set lh = letterhead_config or {} %}
 {% set editable = can_draft and quotation.status in ('draft', 'in_review') %}
-{% set accent = comp.get('primaryColor') or lh.get('accent_color') or '#fc012e' %}
+{% set accent = comp.get('primaryColor') or lh.get('accent_color') or '#0085fe' %}
 {% set navy = lh.get('secondary_color') or '#1b2432' %}
 
 {% block page_header %}{% endblock %}

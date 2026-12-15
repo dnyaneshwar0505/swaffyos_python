@@ -53,7 +53,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("lhCin").value = cfg.cin || "";
     document.getElementById("lhGstin").value = cfg.gstin || "";
     document.getElementById("lhPan").value = cfg.pan || "";
-    document.getElementById("lhAccentColor").value = cfg.accent_color || "#fc012e";
+    document.getElementById("lhAccentColor").value = cfg.accent_color || "#0085fe";
     document.getElementById("lhSecondaryColor").value = cfg.secondary_color || "#1b2432";
 
     document.getElementById("lhAddress").value = cfg.address || "";

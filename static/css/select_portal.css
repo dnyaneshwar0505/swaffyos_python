@@ -34,7 +34,7 @@ html[data-theme="dark"] {
   overflow-x: hidden;
   background-color: var(--sp-bg);
   background-image:
-    radial-gradient(circle at 64% 48%, color-mix(in srgb, var(--brand-accent, #fc012e) 9%, transparent), transparent 44%),
+    radial-gradient(circle at 64% 48%, color-mix(in srgb, var(--brand-accent, #0085fe) 9%, transparent), transparent 44%),
     radial-gradient(circle at 14% 20%, rgba(14, 165, 233, 0.10), transparent 38%),
     radial-gradient(var(--sp-grid) 1.25px, transparent 1.25px);
   background-size: auto, auto, 26px 26px;
@@ -72,8 +72,8 @@ html[data-theme="dark"] {
   height: 38px;
   border-radius: 50%;
   background: var(--sp-surface-solid);
-  border: 1.5px solid color-mix(in srgb, var(--brand-accent, #fc012e) 45%, var(--sp-border-strong));
-  box-shadow: 0 0 18px color-mix(in srgb, var(--brand-accent, #fc012e) 18%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--brand-accent, #0085fe) 45%, var(--sp-border-strong));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--brand-accent, #0085fe) 18%, transparent);
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -121,7 +121,7 @@ html[data-theme="dark"] {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #090d16, var(--brand-accent, #fc012e));
+  background: linear-gradient(135deg, #071389, var(--brand-accent, #0085fe));
   color: #ffffff;
   font-size: 0.7rem;
   font-weight: 700;
@@ -187,7 +187,7 @@ html[data-theme="dark"] {
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--brand-accent, #fc012e);
+  color: var(--brand-accent, #0085fe);
 }
 
 .sp-pulse-dot {
@@ -216,12 +216,12 @@ html[data-theme="dark"] {
   width: 46px;
   height: 3px;
   border-radius: 99px;
-  background: linear-gradient(90deg, var(--brand-accent, #fc012e), #0ea5e9);
+  background: linear-gradient(90deg, var(--brand-accent, #0085fe), #0ea5e9);
   margin: 0.35rem 0 0.75rem;
 }
 
 .sp-brief-card {
-  --hub-accent: var(--brand-accent, #fc012e);
+  --hub-accent: var(--brand-accent, #0085fe);
   position: relative;
   border-radius: 18px;
   background: var(--sp-surface);
@@ -351,7 +351,7 @@ html[data-theme="dark"] {
 
 /* Central Frosted Reactor Core */
 .hub-center-disc {
-  --hub-accent: var(--brand-accent, #fc012e);
+  --hub-accent: var(--brand-accent, #0085fe);
   position: absolute;
   left: 50%;
   top: 50%;
@@ -402,14 +402,14 @@ html[data-theme="dark"] {
 
 /* Glass Capsule Satellite Nodes */
 .orbital-node {
-  --node-color: #fc012e;
+  --node-color: #0085fe;
   --nx: 0px;
   --ny: 0px;
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 162px;
-  margin-left: -81px;
+  width: 204px;
+  margin-left: -102px;
   margin-top: -32px;
   padding: 0.55rem 0.72rem;
   border-radius: 14px;
@@ -465,7 +465,7 @@ html[data-theme="dark"] {
 
 .node-label {
   display: block;
-  font-size: 0.78rem;
+  font-size: 0.73rem;
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.15;

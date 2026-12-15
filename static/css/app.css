@@ -1,8 +1,8 @@
 /* White-Label SaaS Theme, Compact Tables & Vector A4 Studio */
 :root {
   --swaffy-sidebar-bg: #1b2432;
-  --swaffy-primary: #fc012e;
-  --swaffy-primary-hover: #d80126;
+  --swaffy-primary: #0085fe;
+  --swaffy-primary-hover: #006cd1;
   --swaffy-navy: #1b2432;
   --swaffy-bg: #f8fafc;
   --swaffy-surface: #ffffff;
@@ -430,7 +430,7 @@ html[data-theme="dark"] .settings-hub-card {
   height: 50px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  background: linear-gradient(135deg, #000833 0%, var(--brand-accent, #fc012e) 100%);
+  background: linear-gradient(135deg, #071389 0%, var(--brand-accent, #0085fe) 100%);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -493,8 +493,8 @@ html[data-theme="dark"] .settings-hub-card {
 }
 
 .quick-fab-item:hover {
-  background: rgba(252, 1, 46, 0.1);
-  color: var(--brand-accent, #fc012e);
+  background: color-mix(in srgb, var(--brand-accent, #0085fe) 12%, transparent);
+  color: var(--brand-accent, #0085fe);
 }
 
 .fab-notif-tray {

@@ -208,7 +208,7 @@ def build_company_public_snapshot(company: Company) -> dict[str, Any]:
             "signatoryName": lh.get("signatory_name") or (bp.signatory_name if bp else None),
             "signatoryDesignation": lh.get("signatory_designation") or (bp.signatory_designation if bp else None),
             "logoUrl": lh.get("logo_url") or (bp.logo_url if bp else company.logo_url),
-            "primaryColor": lh.get("accent_color") or (bp.primary_color if bp else "#fc012e"),
+            "primaryColor": lh.get("accent_color") or (bp.primary_color if bp else "#0085fe"),
             "secondaryColor": lh.get("secondary_color") or "#1b2432",
             "footerTagline": lh.get("footer_tagline") or "PEOPLE | NETWORKS | POSSIBILITIES",
             "watermarkUrl": lh.get("watermark_url") or lh.get("logo_url") or (bp.logo_url if bp else company.logo_url),
@@ -970,7 +970,7 @@ def render_official_quotation_pdf_bytes(snapshot: dict[str, Any]) -> bytes:
     cust = snapshot.get("customer") or {}
     fin = snapshot.get("financials") or {}
 
-    accent_hex = comp.get("primaryColor") or "#fc012e"
+    accent_hex = comp.get("primaryColor") or "#0085fe"
     navy_hex = comp.get("secondaryColor") or "#1b2432"
     footer_tagline = (comp.get("footerTagline") or "PEOPLE | NETWORKS | POSSIBILITIES").upper()
     accent_c = colors.HexColor(accent_hex)

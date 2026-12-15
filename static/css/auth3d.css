@@ -69,9 +69,9 @@
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: var(--brand-navy, #000833);
-  border: 2px solid var(--brand-accent, #fc012e);
-  box-shadow: 0 0 16px rgba(252, 1, 46, 0.28);
+  background: var(--brand-navy, #071389);
+  border: 2px solid var(--brand-accent, #0085fe);
+  box-shadow: 0 0 16px rgba(0, 133, 254, 0.28);
   padding: 3px;
   display: inline-flex;
   align-items: center;
@@ -97,7 +97,7 @@
 }
 
 .brand-title-accent {
-  color: var(--brand-accent, #fc012e);
+  color: var(--brand-accent, #0085fe);
 }
 
 .brand-micro-sub {
@@ -168,7 +168,7 @@
 }
 
 .theme-capsule-btn.active {
-  background: var(--brand-accent, #fc012e);
+  background: var(--brand-accent, #0085fe);
   color: #ffffff;
 }
 
@@ -187,7 +187,7 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--brand-navy, #000833), var(--brand-accent, #fc012e));
+  background: linear-gradient(135deg, var(--brand-navy, #071389), var(--brand-accent, #0085fe));
   color: #ffffff;
   font-weight: 700;
   font-size: 0.78rem;
@@ -221,7 +221,7 @@
   font-weight: 800;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--brand-accent, #fc012e);
+  color: var(--brand-accent, #0085fe);
   margin-bottom: 0.7rem;
 }
 
@@ -248,7 +248,7 @@
   width: 52px;
   height: 3px;
   border-radius: 999px;
-  background: var(--brand-accent, #fc012e);
+  background: var(--brand-accent, #0085fe);
   margin-bottom: 0.9rem;
 }
 
@@ -290,8 +290,8 @@
   right: 14%;
   height: 3px;
   border-radius: 0 0 999px 999px;
-  background: linear-gradient(90deg, transparent, var(--brand-accent, #fc012e), transparent);
-  box-shadow: 0 0 16px var(--brand-accent, #fc012e);
+  background: linear-gradient(90deg, transparent, var(--brand-accent, #0085fe), transparent);
+  box-shadow: 0 0 16px var(--brand-accent, #0085fe);
 }
 
 .card-glare {
@@ -335,8 +335,8 @@
 }
 
 .interactive-input-wrap .form-control:focus {
-  border-color: var(--brand-accent, #fc012e);
-  box-shadow: 0 0 0 3px rgba(252, 1, 46, 0.15);
+  border-color: var(--brand-accent, #0085fe);
+  box-shadow: 0 0 0 3px rgba(0, 133, 254, 0.15);
 }
 
 .btn-clear-input,
@@ -381,8 +381,8 @@
   font-weight: 700;
   font-size: 0.9rem;
   color: #ffffff;
-  background: linear-gradient(90deg, var(--brand-navy, #000833) 0%, var(--brand-accent, #fc012e) 100%);
-  box-shadow: 0 12px 26px rgba(252, 1, 46, 0.24);
+  background: linear-gradient(90deg, var(--brand-navy, #071389) 0%, var(--brand-accent, #0085fe) 100%);
+  box-shadow: 0 12px 26px rgba(0, 133, 254, 0.24);
   transition: transform 0.15s ease, filter 0.15s ease;
 }
 
@@ -483,7 +483,7 @@
 .footer-manifesto-dash {
   width: 36px;
   height: 2px;
-  background: var(--brand-accent, #fc012e);
+  background: var(--brand-accent, #0085fe);
   margin-top: 2px;
   border-radius: 999px;
 }
@@ -524,8 +524,8 @@
   border-radius: 50%;
   background: var(--sw-glass-strong);
   backdrop-filter: blur(26px);
-  border: 2px solid var(--hub-accent, var(--brand-accent, #fc012e));
-  box-shadow: 0 0 42px color-mix(in srgb, var(--hub-accent, #fc012e) 26%, transparent), var(--sw-shadow-card);
+  border: 2px solid var(--hub-accent, var(--brand-accent, #0085fe));
+  box-shadow: 0 0 42px color-mix(in srgb, var(--hub-accent, #0085fe) 26%, transparent), var(--sw-shadow-card);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -551,7 +551,7 @@
   margin-top: calc(var(--node-size) / -2);
   border-radius: 50%;
   background: var(--sw-glass-strong);
-  border: 2px solid var(--node-color, var(--brand-accent, #fc012e));
+  border: 2px solid var(--node-color, var(--brand-accent, #0085fe));
   box-shadow: 0 12px 26px rgba(15, 23, 42, 0.14);
   display: flex;
   flex-direction: column;
@@ -686,7 +686,7 @@
   color: var(--sw-text-muted) !important;
 }
 .sw-btn-solar {
-  background: linear-gradient(90deg, var(--brand-navy, #000833) 0%, var(--brand-accent, #fc012e) 100%);
+  background: linear-gradient(90deg, var(--brand-navy, #071389) 0%, var(--brand-accent, #0085fe) 100%);
   border: 0;
   color: #ffffff !important;
   font-weight: 700;

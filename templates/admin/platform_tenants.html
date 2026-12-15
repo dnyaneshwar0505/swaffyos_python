@@ -39,7 +39,7 @@
           <td>
             <div class="font-mono fw-semibold" style="font-size:0.78rem;">{{ used_seats }} / {{ t.max_users }}</div>
             <div class="progress mt-1" style="height: 4px; width: 72px; background: var(--adm-inset);">
-              <div class="progress-bar" style="width: {{ [100, ((used_seats * 100) // (t.max_users or 1))]|min }}%; background: var(--brand-accent, #fc012e);"></div>
+              <div class="progress-bar" style="width: {{ [100, ((used_seats * 100) // (t.max_users or 1))]|min }}%; background: var(--brand-accent, #0085fe);"></div>
             </div>
           </td>
           <td colspan="3">
@@ -94,7 +94,7 @@
         <div class="col-4"><label class="adm-prop-label mb-1 d-block">Status</label><select name="status" class="adm-select"><option value="active">Active</option><option value="trial">Trial</option><option value="suspended">Suspended</option></select></div>
         <div class="col-3"><label class="adm-prop-label mb-1 d-block">Max Users</label><input type="number" name="max_users" value="100" min="1" class="adm-input" /></div>
         <div class="col-8"><label class="adm-prop-label mb-1 d-block">Tagline</label><input type="text" name="tagline" value="CONNECTING TEAMS FASTER" class="adm-input" /></div>
-        <div class="col-4"><label class="adm-prop-label mb-1 d-block">Accent Color</label><input type="color" name="primary_color" value="#fc012e" class="adm-input p-1" /></div>
+        <div class="col-4"><label class="adm-prop-label mb-1 d-block">Accent Color</label><input type="color" name="primary_color" value="#0085fe" class="adm-input p-1" /></div>
       </div>
 
       <div class="mb-3">

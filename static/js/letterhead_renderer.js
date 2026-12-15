@@ -448,7 +448,7 @@
     if (!targetEl) return;
     const options = opts || {};
     const st = stationery || {};
-    const accent = /^#[0-9a-fA-F]{6}$/.test(st.accent_color || "") ? st.accent_color : "#fc012e";
+    const accent = /^#[0-9a-fA-F]{6}$/.test(st.accent_color || "") ? st.accent_color : "#0085fe";
     const navy = /^#[0-9a-fA-F]{6}$/.test(st.secondary_color || "") ? st.secondary_color : "#1b2432";
     const preprinted = Boolean(options.preprinted);
     const landscape = Boolean(options.landscape);

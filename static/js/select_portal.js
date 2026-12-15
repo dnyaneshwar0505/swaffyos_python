@@ -32,7 +32,7 @@
   const defaults = {
     title: hubCenterTitle ? hubCenterTitle.textContent : "",
     sub: hubCenterSub ? hubCenterSub.textContent : "CONSTELLATION HUB",
-    accent: getComputedStyle(document.documentElement).getPropertyValue("--brand-accent").trim() || "#fc012e",
+    accent: getComputedStyle(document.documentElement).getPropertyValue("--brand-accent").trim() || "#0085fe",
     briefTitle: briefTitle ? briefTitle.textContent : "",
     briefBadge: briefBadge ? briefBadge.textContent : "",
     briefDesc: briefDesc ? briefDesc.textContent : "",
@@ -157,7 +157,7 @@
       const rad = (angleDeg * Math.PI) / 180;
       const x = rx * Math.sin(rad);
       const y = -ry * Math.cos(rad);
-      const pColor = p.color || "#fc012e";
+      const pColor = p.color || "#0085fe";
       const accPages = getAccessiblePages(p);
 
       // Spoke laser conduit connecting core to node

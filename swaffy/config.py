@@ -55,7 +55,7 @@ class BaseConfig:
     PLATFORM_SUBTITLE = os.environ.get("PLATFORM_SUBTITLE", "OPERATIONS PLATFORM")
     PLATFORM_HQ_CITY = os.environ.get("PLATFORM_HQ_CITY", "PUNE")
     PLATFORM_TAGLINE = os.environ.get("PLATFORM_TAGLINE", "CONNECTING TEAMS FASTER")
-    PLATFORM_PRIMARY_COLOR = os.environ.get("PLATFORM_PRIMARY_COLOR", "#fc012e")
+    PLATFORM_PRIMARY_COLOR = os.environ.get("PLATFORM_PRIMARY_COLOR", "#0085fe")
     SUPER_ADMIN_EMAIL = os.environ.get("SUPER_ADMIN_EMAIL", "").strip().lower()
     SUPER_ADMIN_PASSWORD = os.environ.get("SUPER_ADMIN_PASSWORD", "")
     RATELIMIT_ENABLED = os.environ.get("RATELIMIT_ENABLED", "1") == "1"
