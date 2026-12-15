@@ -416,7 +416,15 @@ def issue_auth_cookies(
     set_access_cookies(response, access_token)
     set_refresh_cookies(response, refresh_token)
     if active_company_id:
-        response.set_cookie("active_company_id", active_company_id, httponly=True, samesite="Lax")
+        response.set_cookie(
+            "active_company_id",
+            active_company_id,
+            httponly=True,
+            samesite="Lax",
+            secure=bool(current_app.config.get("JWT_COOKIE_SECURE", False)),
+        )
+    else:
+        response.delete_cookie("active_company_id")
     return access_token, refresh_token
 
 
@@ -562,6 +570,13 @@ def load_request_workspace_context():
         or request.path.startswith("/api/public/")
         or request.path.startswith("/api/integrations/")
         or request.path == "/api/auth/refresh"
+        or (
+            request.method == "POST"
+            and (
+                request.path in ("/login", "/login/2fa", "/signup", "/forgot-password")
+                or request.path.startswith(("/reset-password/", "/accept-invite/"))
+            )
+        )
     ):
         return None
 

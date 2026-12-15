@@ -81,9 +81,19 @@ class DevConfig(BaseConfig):
     )
 
 
+def _default_prod_cookie_secure() -> bool:
+    explicit = os.environ.get("JWT_COOKIE_SECURE")
+    if explicit is not None:
+        return explicit.lower() in {"1", "true", "yes"}
+    base_url = os.environ.get("APP_BASE_URL", "").strip().lower()
+    if base_url.startswith("http://"):
+        return False
+    return True
+
+
 class ProdConfig(BaseConfig):
     DEBUG = False
-    JWT_COOKIE_SECURE = os.environ.get("JWT_COOKIE_SECURE", "True").lower() in {"1", "true", "yes"}
+    JWT_COOKIE_SECURE = _default_prod_cookie_secure()
     SESSION_COOKIE_SECURE = JWT_COOKIE_SECURE
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"

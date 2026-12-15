@@ -192,3 +192,30 @@ def test_onboarding_wizard_mandatory_skip_and_logo_upload(app, client):
     finally:
         if upload_dir.exists():
             shutil.rmtree(upload_dir, ignore_errors=True)
+
+
+def test_signup_with_stale_jwt_cookie_does_not_403(app, client):
+    import re
+    from flask_jwt_extended import create_access_token
+
+    s_csrf = re.search(r'name="csrf_token"\s+value="([^"]+)"', client.get("/signup").get_data(as_text=True)).group(1)
+    # Simulate a leftover access_token_cookie from another session/app on the same host
+    with app.app_context():
+        stale_jwt = create_access_token(identity="00000000-0000-0000-0000-000000000001")
+    client.set_cookie("access_token_cookie", stale_jwt)
+
+    res = client.post(
+        "/signup",
+        data={
+            "csrf_token": s_csrf,
+            "full_name": "Fresh Signup",
+            "email": "stale_cookie_signup@solar.in",
+            "password": "Password123!",
+            "confirm_password": "Password123!",
+        },
+        follow_redirects=False,
+    )
+    assert res.status_code == 302
+    assert res.headers["Location"].endswith("/onboarding")
+    ob = client.get("/onboarding", follow_redirects=False)
+    assert ob.status_code == 200
