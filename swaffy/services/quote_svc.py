@@ -45,6 +45,7 @@ from ..models import (
     QuotationRevision,
     QuotationShareEvent,
     QuotationShareLink,
+    SolarCalculation,
     User,
 )
 from ..security import (
@@ -275,7 +276,7 @@ def create_draft_quotation(*, ctx: WorkspaceAuthorizationContext, actor: User, d
             valid_until=data.get("valid_until"),
             system_capacity_kw=Decimal(str(data.get("system_capacity_kw") or "0")),
             discount_inr=Decimal(str(data.get("discount_inr") or "0")),
-            subsidy_inr=Decimal("0") if segment == "commercial" else Decimal(str(data.get("subsidy_inr") or "0")),
+            subsidy_inr=Decimal("0") if segment in ("commercial", "industrial") else Decimal(str(data.get("subsidy_inr") or "0")),
             customer_name=(data.get("customer_name") or "").strip()[:120],
             customer_phone=(data.get("customer_phone") or "").strip()[:20],
             customer_email=(data.get("customer_email") or "").strip()[:254],
@@ -420,7 +421,7 @@ def update_draft_quotation_header(*, ctx: WorkspaceAuthorizationContext, quotati
             quotation.valid_until = data.get("valid_until")
         quotation.system_capacity_kw = max(Decimal("0"), Decimal(str(data.get("system_capacity_kw") or quotation.system_capacity_kw or "0")))
         quotation.discount_inr = max(Decimal("0"), Decimal(str(data.get("discount_inr") or "0")))
-        quotation.subsidy_inr = Decimal("0") if quotation.segment == "commercial" else max(Decimal("0"), Decimal(str(data.get("subsidy_inr") or "0")))
+        quotation.subsidy_inr = Decimal("0") if quotation.segment in ("commercial", "industrial") else max(Decimal("0"), Decimal(str(data.get("subsidy_inr") or "0")))
         quotation.customer_name = (data.get("customer_name") or "").strip()[:120] or quotation.customer_name
         quotation.customer_phone = (data.get("customer_phone") or "").strip()[:20]
         quotation.customer_email = (data.get("customer_email") or "").strip()[:254]
@@ -771,6 +772,47 @@ def build_official_pdf_snapshot(q: Quotation) -> dict[str, Any]:
             comp_merged.setdefault("accountNumber", lh.get("account_number"))
             comp_merged.setdefault("ifsc", lh.get("ifsc"))
 
+    solar_assessment = None
+    if q.calculation_id:
+        calc_rec = db.session.get(SolarCalculation, q.calculation_id)
+        if calc_rec and isinstance(calc_rec.outputs_snapshot, dict):
+            out = calc_rec.outputs_snapshot
+            sz = out.get("sizing") or {}
+            gn = out.get("generation") or {}
+            cs = out.get("consumption") or {}
+            fn = out.get("financials") or {}
+            asm = out.get("assumptions") or {}
+            solar_assessment = sanitize_json_snapshot(
+                {
+                    "calculationId": str(calc_rec.id),
+                    "actualDcCapacityKwp": sz.get("actualDcCapacityKwp", sz.get("recommendedSystemKw")),
+                    "estimatedPanelCount": sz.get("estimatedPanelCount", 0),
+                    "panelWattageW": sz.get("panelWattageW", asm.get("panelWattageW", 550)),
+                    "estimatedInverterKw": sz.get("estimatedInverterKw", 0),
+                    "dcToAcRatio": sz.get("dcToAcRatio", 0),
+                    "locationLabel": asm.get("locationLabel", ""),
+                    "stateName": asm.get("stateName", ""),
+                    "discomName": asm.get("discomName", ""),
+                    "sercName": asm.get("sercName", ""),
+                    "netMeteringNote": asm.get("netMeteringNote", ""),
+                    "tariffLabel": asm.get("tariffLabel", ""),
+                    "tariffSourceNote": asm.get("tariffSourceNote", ""),
+                    "tariffVerified": asm.get("tariffVerified", False),
+                    "settlementLabel": asm.get("settlementLabel", ""),
+                    "dailyGenerationYear1Kwh": gn.get("dailyGenerationYear1Kwh", 0),
+                    "monthlyGenerationYear1Kwh": gn.get("monthlyGenerationYear1Kwh", 0),
+                    "annualGenerationYear1Kwh": gn.get("annualGenerationYear1Kwh", 0),
+                    "monthlyBillBeforeInr": cs.get("monthlyBillInr", 0),
+                    "monthlyBillAfterInr": cs.get("postSolarBillMonthlyInr", 0),
+                    "monthlySavingsInr": fn.get("monthlyBillSavingsInr", 0),
+                    "annualNetSavingsInr": fn.get("year1AnnualSavingsInr", 0),
+                    "paybackYears": fn.get("paybackYears"),
+                    "annualizedRoi25YrPct": fn.get("annualizedRoi25YrPct"),
+                    "assumptionsDisclosure": asm.get("assumptionsDisclosure", ""),
+                    "subsidyDisclaimer": asm.get("subsidyDisclaimer", ""),
+                }
+            )
+
     payload = {
         "templateVersion": "py-v1",
         "quotationId": str(q.id),
@@ -805,6 +847,7 @@ def build_official_pdf_snapshot(q: Quotation) -> dict[str, Any]:
         "lineItems": items,
         "customCharges": charges,
         "paymentMilestones": milestones,
+        "solarAssessment": solar_assessment,
         "customerNotes": q.customer_notes,
         "termsAndConditions": q.terms_and_conditions,
     }
@@ -1096,7 +1139,8 @@ def render_official_quotation_pdf_bytes(snapshot: dict[str, Any]) -> bytes:
     elems.append(Spacer(1, 5))
 
     cap_kw = float(snapshot.get("systemCapacityKw") or 0)
-    est_yield = int(round(cap_kw * 1450))
+    sa = snapshot.get("solarAssessment") or {}
+    est_yield = int(round(float(sa.get("annualGenerationYear1Kwh") or (cap_kw * 1450))))
     kpi_rows = [
         [
             Paragraph(f"<font size='6.5' color='#64748b'><b>SYSTEM SIZE</b></font><br/><font size='9.5' color='{navy_hex}'><b>{cap_kw:.2f} kW</b></font>", body_st),
@@ -1196,6 +1240,37 @@ def render_official_quotation_pdf_bytes(snapshot: dict[str, Any]) -> bytes:
     words_tbl = Table([[Paragraph(f"<b>Net Investment in Words:</b> {words_str}", body_st)]], colWidths=[182 * mm])
     words_tbl.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, border_c), ("BACKGROUND", (0, 0), (-1, -1), light_bg), ("PADDING", (0, 0), (-1, -1), 5)]))
     elems.append(words_tbl)
+
+    if sa:
+        elems.append(Spacer(1, 6))
+        sa_rows = [
+            [Paragraph(f"<font color='{accent_hex}' size='7.2'><b>SOLAR TECHNICAL &amp; SAVINGS ASSESSMENT</b></font>", body_st), "", "", ""],
+            [
+                f"DC Array: {sa.get('actualDcCapacityKwp', cap_kw)} kWp ({sa.get('estimatedPanelCount', 0)} × {int(float(sa.get('panelWattageW') or 550))}W)",
+                f"Inverter: {sa.get('estimatedInverterKw', 0)} kW AC",
+                f"Daily Gen: {sa.get('dailyGenerationYear1Kwh', 0)} kWh",
+                f"Monthly Gen: {sa.get('monthlyGenerationYear1Kwh', 0)} kWh",
+            ],
+            [
+                f"Location: {sa.get('locationLabel') or sa.get('stateName') or '-'}",
+                f"DISCOM / Tariff: {sa.get('discomName') or '-'} ({sa.get('tariffLabel') or '-'})",
+                f"Curr. Bill: INR {sa.get('monthlyBillBeforeInr', 0)}/mo",
+                f"Est. Post-Solar Bill: INR {sa.get('monthlyBillAfterInr', 0)}/mo",
+            ],
+            [
+                f"Mo. Savings: INR {sa.get('monthlySavingsInr', 0)}",
+                f"Yr-1 Net Savings: INR {sa.get('annualNetSavingsInr', 0)}",
+                f"Payback: {sa['paybackYears']} yrs" if sa.get("paybackYears") is not None else "Payback: N/A",
+                f"25-Yr ROI: {sa['annualizedRoi25YrPct']}%/yr" if sa.get("annualizedRoi25YrPct") is not None else "ROI: -",
+            ],
+        ]
+        satbl = Table(sa_rows, colWidths=[52 * mm, 44 * mm, 43 * mm, 43 * mm])
+        satbl.setStyle(TableStyle([("SPAN", (0, 0), (-1, 0)), ("BOX", (0, 0), (-1, -1), 0.5, border_c), ("INNERGRID", (0, 1), (-1, -1), 0.4, border_c), ("BACKGROUND", (0, 0), (-1, 0), light_bg), ("FONTNAME", (0, 1), (-1, -1), font_reg), ("FONTSIZE", (0, 1), (-1, -1), 7.2), ("PADDING", (0, 0), (-1, -1), 3.5)]))
+        elems.append(satbl)
+        disc_parts = [p for p in [sa.get("netMeteringNote"), sa.get("assumptionsDisclosure"), sa.get("subsidyDisclaimer")] if p]
+        if disc_parts:
+            elems.append(Spacer(1, 3))
+            elems.append(Paragraph(f"<font size='6.6' color='#64748b'><b>Assumptions &amp; Disclaimers:</b> {' '.join(disc_parts)}</font>", small_st))
 
     if snapshot.get("customerNotes") or snapshot.get("termsAndConditions"):
         elems.append(Spacer(1, 6))

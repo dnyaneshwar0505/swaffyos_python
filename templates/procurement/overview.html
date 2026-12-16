@@ -1,10 +1,13 @@
 {% extends "layouts/inv_shell.html" %}
 {% block page_subtitle %}
-<p class="adm-page-sub">Raise supplier purchase orders, track approvals, generate printable PO PDFs, and receive incoming stock GRNs.</p>
+<p class="adm-page-sub">Raise supplier purchase orders, track approvals &amp; vendor dispatch, generate printable PO PDFs, and receive stock GRNs.</p>
 {% endblock %}
 {% block page_actions %}
+<a href="/procurement/requisitions" class="adm-btn"><i class="bi bi-card-checklist"></i>Requisitions ({{ prs|length }})</a>
 <a href="/procurement/grns" class="adm-btn"><i class="bi bi-box-arrow-in-down"></i>GRNs ({{ grns|length }})</a>
+{% if can_view_cost %}
 <a href="/procurement/bills" class="adm-btn"><i class="bi bi-receipt-cutoff"></i>Bills &amp; AP ({{ bills|length }})</a>
+{% endif %}
 {% if can_manage %}
 <button type="button" class="adm-btn adm-btn-primary" data-adm-drawer-open="createPoDrawer">
   <i class="bi bi-plus-lg"></i>Create Purchase Order
@@ -16,22 +19,29 @@
 {% set poc = namespace(total=0, pending_rcv=0, pending_app=0) %}
 {% for po in pos %}
   {% set poc.total = poc.total + (po.total_amount_inr|float) %}
-  {% if po.status in ('approved', 'partially_received') %}{% set poc.pending_rcv = poc.pending_rcv + 1 %}{% endif %}
+  {% if po.status in ('approved', 'sent', 'partially_received') %}{% set poc.pending_rcv = poc.pending_rcv + 1 %}{% endif %}
   {% if po.status in ('draft', 'pending_approval') %}{% set poc.pending_app = poc.pending_app + 1 %}{% endif %}
 {% endfor %}
 
-<!-- 4-Column Metric Strip -->
-<div class="adm-metric-strip">
+<div class="adm-metric-strip mb-4">
   <div class="adm-metric-cell">
     <div class="adm-metric-label">Purchase Orders</div>
     <div class="adm-metric-value">{{ pos|length }}</div>
-    <div class="adm-metric-meta">{{ poc.pending_app }} awaiting approval</div>
+    <div class="adm-metric-meta">{{ poc.pending_app }} draft / pending approval</div>
   </div>
+  {% if can_view_cost %}
   <div class="adm-metric-cell">
     <div class="adm-metric-label">Total PO Value</div>
     <div class="adm-metric-value font-mono">{{ poc.total|inr }}</div>
-    <div class="adm-metric-meta">Recent procurement commitments</div>
+    <div class="adm-metric-meta">Procurement commitments</div>
   </div>
+  {% else %}
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Completed GRNs</div>
+    <div class="adm-metric-value">{{ grns|length }}</div>
+    <div class="adm-metric-meta">Inward receipts</div>
+  </div>
+  {% endif %}
   <div class="adm-metric-cell">
     <div class="adm-metric-label">Open for Receiving</div>
     <div class="adm-metric-value" style="color:var(--inv-accent, #f59e0b);">{{ poc.pending_rcv }}</div>
@@ -44,10 +54,30 @@
   </div>
 </div>
 
-<!-- Purchase Orders Ledger Table -->
 <div class="adm-panel">
   <div class="adm-panel-head">
-    <h2 class="adm-panel-title">Purchase Orders ({{ pos|length }})</h2>
+    <form method="get" action="/procurement" class="d-flex flex-wrap align-items-center gap-2 w-100">
+      <h2 class="adm-panel-title me-2 mb-0">Purchase Orders ({{ pos|length }})</h2>
+      <div style="width:190px;">
+        <input type="text" name="q" value="{{ q_filter }}" placeholder="Search PO # or notes..." class="adm-input" />
+      </div>
+      <div style="width:170px;">
+        <select name="status" class="adm-select">
+          <option value="">All Statuses</option>
+          {% for st, lbl in po_statuses %}
+          <option value="{{ st }}" {{ 'selected' if status_filter == st else '' }}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div style="width:180px;">
+        <select name="supplier_id" class="adm-select">
+          <option value="">All Suppliers</option>
+          {% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if sup_filter == (s.id|string) else '' }}>{{ s.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="adm-btn adm-btn-primary">Filter</button>
+      {% if q_filter or status_filter or sup_filter %}<a href="/procurement" class="adm-btn">Reset</a>{% endif %}
+    </form>
   </div>
   <div class="table-responsive">
     <table class="adm-table">
@@ -58,7 +88,7 @@
           <th>Delivery WH</th>
           <th>Line Items</th>
           <th>ETA / Approved</th>
-          <th class="text-end">Total Amount</th>
+          {% if can_view_cost %}<th class="text-end">Total Amount</th>{% endif %}
           <th>Status</th>
           <th>Receive GRN / Actions</th>
         </tr>
@@ -67,10 +97,12 @@
         {% for po in pos %}
         <tr>
           <td>
-            <div class="font-mono fw-semibold">{{ po.po_number }}</div>
+            <div class="font-mono fw-semibold"><a href="/procurement/po/{{ po.id }}" class="crm-link">{{ po.po_number }}</a></div>
             <div class="crm-table-sub font-mono">{{ po.order_date }}</div>
           </td>
-          <td style="font-weight:500;">{{ po.supplier.name if po.supplier else '-' }}</td>
+          <td style="font-weight:500;">
+            {% if po.supplier %}<a href="/suppliers/{{ po.supplier.id }}" class="crm-link">{{ po.supplier.name }}</a>{% else %}-{% endif %}
+          </td>
           <td class="font-mono">{{ po.warehouse.code if po.warehouse else '-' }}</td>
           <td style="font-size:0.76rem;">
             {% for ln in po.lines %}
@@ -81,30 +113,47 @@
             <div>ETA: {{ po.expected_date or '-' }}</div>
             {% if po.approved_at %}<div class="crm-table-sub">App: {{ po.approved_at|app_dt }}</div>{% endif %}
           </td>
-          <td class="text-end font-mono fw-semibold">{{ po.total_amount_inr|inr }}</td>
+          {% if can_view_cost %}<td class="text-end font-mono fw-semibold">{{ po.total_amount_inr|inr }}</td>{% endif %}
           <td>
-            <span class="adm-pill {% if po.status == 'received' %}adm-pill-success{% elif po.status == 'approved' %}crm-pill-blue{% elif po.status in ('closed', 'cancelled') %}crm-pill-slate{% else %}adm-pill-warn{% endif %}">
-              <span class="adm-dot"></span>{{ po.status|replace('_',' ')|title }}
+            <span class="adm-pill {% if po.status == 'received' %}adm-pill-success{% elif po.status in ('approved', 'sent') %}crm-pill-blue{% elif po.status in ('closed', 'cancelled', 'draft') %}crm-pill-slate{% else %}adm-pill-warn{% endif %}">
+              <span class="adm-dot"></span>{{ 'Fully Received' if po.status == 'received' else po.status|replace('_',' ')|title }}
             </span>
           </td>
           <td>
             <div class="d-flex gap-1 flex-wrap mb-1">
+              <a href="/procurement/po/{{ po.id }}" class="adm-btn adm-btn-sm">View</a>
               <a href="/api/procurement/po/{{ po.id }}/pdf" target="_blank" class="adm-btn adm-btn-sm">PDF</a>
+              {% if can_manage and po.status == 'draft' %}
+                <form method="post" class="d-inline">
+                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                  <input type="hidden" name="action" value="approve_po" />
+                  <input type="hidden" name="po_id" value="{{ po.id }}" />
+                  <button name="decision" value="submit" class="adm-btn adm-btn-primary adm-btn-sm">Submit</button>
+                </form>
+              {% endif %}
               {% if can_approve and po.status in ('draft', 'pending_approval') %}
                 <form method="post" class="d-inline">
                   <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
                   <input type="hidden" name="action" value="approve_po" />
                   <input type="hidden" name="po_id" value="{{ po.id }}" />
                   <button name="decision" value="approved" class="adm-btn adm-btn-sm" style="color:var(--adm-success);">Approve</button>
-                  <button name="decision" value="cancelled" class="adm-btn adm-btn-sm adm-btn-danger">Cancel</button>
+                  <button name="decision" value="cancelled" class="adm-btn adm-btn-sm adm-btn-danger" data-confirm="Cancel PO {{ po.po_number }}?">Cancel</button>
                 </form>
-              {% elif can_manage and po.status == 'approved' and po.lines|sum(attribute='received_qty') == 0 %}
+              {% elif can_manage and po.status == 'approved' %}
+                <form method="post" class="d-inline">
+                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                  <input type="hidden" name="action" value="approve_po" />
+                  <input type="hidden" name="po_id" value="{{ po.id }}" />
+                  <button name="decision" value="sent" class="adm-btn adm-btn-sm">Mark Sent</button>
+                </form>
+                {% if po.lines|sum(attribute='received_qty') == 0 %}
                 <form method="post" class="d-inline" data-confirm="Cancel PO {{ po.po_number }}?">
                   <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
                   <input type="hidden" name="action" value="approve_po" />
                   <input type="hidden" name="po_id" value="{{ po.id }}" />
-                  <button name="decision" value="cancelled" class="adm-btn adm-btn-sm adm-btn-danger">Cancel PO</button>
+                  <button name="decision" value="cancelled" class="adm-btn adm-btn-sm adm-btn-danger">Cancel</button>
                 </form>
+                {% endif %}
               {% elif can_manage and po.status == 'partially_received' %}
                 <form method="post" class="d-inline" data-confirm="Short-close {{ po.po_number }} with received quantities only?">
                   <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
@@ -115,29 +164,37 @@
               {% endif %}
             </div>
 
-            {% if can_manage and po.status in ('approved', 'partially_received') %}
+            {% if can_manage and po.status in ('approved', 'sent', 'partially_received') %}
               <button type="button" class="adm-btn adm-btn-sm adm-btn-primary" data-bs-toggle="collapse" data-bs-target="#poGrnBox-{{ po.id }}">
                 <i class="bi bi-box-arrow-in-down"></i>Receive GRN
               </button>
               <div class="collapse mt-2" id="poGrnBox-{{ po.id }}">
-                <form method="post" class="crm-inline-box small" style="min-width:340px;">
+                <form method="post" class="crm-inline-box small" style="min-width:420px;">
                   <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
                   <input type="hidden" name="action" value="receive_grn" />
                   <input type="hidden" name="po_id" value="{{ po.id }}" />
-                  <div class="fw-semibold mb-1">Receive GRN against {{ po.po_number }}</div>
+                  <input type="hidden" name="submission_token" value="{{ new_submission_token }}" />
+                  <div class="d-flex justify-content-between align-items-center mb-2">
+                    <strong>Receive GRN against {{ po.po_number }}</strong>
+                    <select name="warehouse_id" class="adm-select" style="width:150px;height:26px;font-size:0.74rem;">
+                      {% for w in warehouses %}<option value="{{ w.id }}" {{ 'selected' if w.id == po.warehouse_id else '' }}>{{ w.code }} - {{ w.name }}</option>{% endfor %}
+                    </select>
+                  </div>
                   {% for ln in po.lines %}
                     {% set rem = ln.ordered_qty - ln.received_qty %}
                     {% if rem > 0 %}
                     <div class="row g-1 mb-1 align-items-center">
                       <input type="hidden" name="po_line_id" value="{{ ln.id }}" />
-                      <div class="col-5">{{ ln.product.name if ln.product else 'Item' }} ({{ rem }})</div>
-                      <div class="col-3"><input type="number" step="0.001" name="received_qty" value="{{ rem }}" max="{{ rem }}" class="adm-input font-mono" style="height:26px;" /></div>
+                      <div class="col-4">{{ ln.product.name if ln.product else 'Item' }} <span class="font-mono text-muted">({{ rem }})</span></div>
+                      <div class="col-2"><input type="number" step="0.001" min="0" name="received_qty" value="{{ rem }}" max="{{ rem }}" title="Accepted Qty" class="adm-input font-mono" style="height:26px;" /></div>
+                      <div class="col-1"><input type="number" step="0.001" min="0" name="damaged_qty" value="0" title="Damaged Qty" placeholder="Dmg" class="adm-input font-mono" style="height:26px;" /></div>
+                      <div class="col-1"><input type="number" step="0.001" min="0" name="rejected_qty" value="0" title="Rejected Qty" placeholder="Rej" class="adm-input font-mono" style="height:26px;" /></div>
                       <div class="col-4"><input type="text" name="serial_numbers" placeholder="{% if ln.product and ln.product.is_serial_tracked %}Serials comma-sep{% else %}Notes{% endif %}" class="adm-input font-mono" style="height:26px;" /></div>
                     </div>
                     {% endif %}
                   {% endfor %}
                   <div class="row g-1 mt-1">
-                    <div class="col-4"><input type="text" name="challan_number" placeholder="Challan #" class="adm-input" style="height:26px;" /></div>
+                    <div class="col-4"><input type="text" name="challan_number" placeholder="Challan / LR #" class="adm-input" style="height:26px;" /></div>
                     <div class="col-4"><input type="text" name="vehicle_number" placeholder="Vehicle #" class="adm-input" style="height:26px;" /></div>
                     <div class="col-4"><button type="submit" class="adm-btn adm-btn-primary adm-btn-sm w-100">Post GRN</button></div>
                   </div>
@@ -147,7 +204,7 @@
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="8" class="text-center py-5" style="color:var(--adm-text-muted);">No purchase orders created yet.</td></tr>
+        <tr><td colspan="{{ 8 if can_view_cost else 7 }}" class="text-center py-5" style="color:var(--adm-text-muted);">No purchase orders found.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -155,12 +212,11 @@
 </div>
 
 {% if can_manage %}
-<!-- Slide-Over Drawer: Create Purchase Order -->
 <aside id="createPoDrawer" class="adm-drawer adm-drawer-lg">
   <div class="adm-drawer-head">
     <div>
       <h3 class="adm-panel-title">Create Purchase Order</h3>
-      <p class="adm-section-desc">Issue multi-line procurement order with GST and delivery warehouse.</p>
+      <p class="adm-section-desc">Issue multi-line procurement order with discounts, GST mode, delivery address, and payment terms.</p>
     </div>
     <button type="button" class="adm-icon-btn" data-adm-drawer-close="createPoDrawer"><i class="bi bi-x-lg"></i></button>
   </div>
@@ -184,27 +240,52 @@
         </div>
         <div class="col-12" id="poLinesWrap">
           <div class="row g-2 mb-2 po-line-row">
-            <div class="col-5"><label class="crm-field-label">Product</label><select name="company_product_id" class="adm-select" required>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
-            <div class="col-2"><label class="crm-field-label">Qty</label><input type="number" step="0.001" name="qty" value="10" class="adm-input font-mono" required /></div>
-            <div class="col-3"><label class="crm-field-label">Rate (INR)</label><input type="number" step="0.01" name="unit_price_inr" class="adm-input font-mono" required /></div>
-            <div class="col-2"><label class="crm-field-label">GST %</label><input type="number" step="0.01" name="gst_rate_pct" value="12" class="adm-input font-mono" /></div>
+            <div class="col-4"><label class="crm-field-label">Product</label><select name="company_product_id" class="adm-select" required>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
+            <div class="col-2"><label class="crm-field-label">Qty</label><input type="number" step="0.001" min="0.001" name="qty" value="10" class="adm-input font-mono" required /></div>
+            <div class="col-2"><label class="crm-field-label">Rate (INR)</label><input type="number" step="0.01" min="0" name="unit_price_inr" class="adm-input font-mono" required /></div>
+            <div class="col-2"><label class="crm-field-label">Disc %</label><input type="number" step="0.01" min="0" max="100" name="discount_pct" value="0" class="adm-input font-mono" /></div>
+            <div class="col-2"><label class="crm-field-label">GST %</label><input type="number" step="0.01" min="0" name="gst_rate_pct" value="12" class="adm-input font-mono" /></div>
           </div>
         </div>
 
-        <div class="col-md-6">
+        <div class="col-md-4">
+          <label class="crm-field-label">Tax Mode</label>
+          <select name="tax_mode" class="adm-select">
+            {% for tm_val, tm_lbl in tax_modes %}<option value="{{ tm_val }}">{{ tm_lbl }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
           <label class="crm-field-label">Linked Project (Optional)</label>
           <select name="project_id" class="adm-select"><option value="">-- General Stock --</option>{% for pr in projects %}<option value="{{ pr.id }}">{{ pr.project_number }} - {{ pr.customer_name }}</option>{% endfor %}</select>
         </div>
-        <div class="col-md-6">
+        <div class="col-md-4">
           <label class="crm-field-label">Expected Delivery Date</label>
           <input type="date" name="expected_date" class="adm-input" />
         </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Payment Terms</label>
+          <input type="text" name="payment_terms" class="adm-input" placeholder="e.g. 50% Advance, 50% on GRN / Net 30" />
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Delivery Terms</label>
+          <input type="text" name="delivery_terms" class="adm-input" placeholder="FOR Warehouse / Ex-Works" />
+        </div>
         <div class="col-12">
-          <label class="crm-field-label">PO Terms / Remarks</label>
-          <input type="text" name="notes" class="adm-input" placeholder="Freight terms, warranty conditions..." />
+          <label class="crm-field-label">Delivery Address</label>
+          <input type="text" name="delivery_address" class="adm-input" placeholder="Leave blank to use warehouse address" />
+        </div>
+        <div class="col-12">
+          <label class="crm-field-label">PO Remarks / Instructions</label>
+          <input type="text" name="notes" class="adm-input" placeholder="Freight terms, warranty certificate requirements..." />
+        </div>
+        <div class="col-md-6">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="save_as_draft" id="savePoDraft" />
+            <label class="form-check-label small" for="savePoDraft">Save as Draft</label>
+          </div>
         </div>
         {% if can_approve %}
-        <div class="col-12">
+        <div class="col-md-6">
           <div class="form-check">
             <input class="form-check-input" type="checkbox" name="auto_approve" id="autoApprovePo" checked />
             <label class="form-check-label small" for="autoApprovePo">Approve PO immediately for receiving</label>

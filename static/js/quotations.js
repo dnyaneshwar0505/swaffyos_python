@@ -328,9 +328,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const nqLeads = NQ_BOOT.leads || [];
     let nqStationery = Object.assign({}, NQ_BOOT.letterheadConfig || {});
     let nqPreprinted = false;
-    let nqItems = [
-      { item_name: "3 kW On-Grid Solar PV System Package", hsn_code: "85414300", unit_of_measure: "set", quantity: 1, unit_price_inr: 185000, gst_rate_pct: 12 },
-    ];
+    let nqItems = (Array.isArray(NQ_BOOT.prefillItems) && NQ_BOOT.prefillItems.length)
+      ? NQ_BOOT.prefillItems
+      : [{ item_name: "3 kW On-Grid Solar PV System Package", hsn_code: "85414300", unit_of_measure: "set", quantity: 1, unit_price_inr: 185000, gst_rate_pct: 8.9 }];
 
     const nqPresetSel = $("nqPresetSelect");
     if (nqPresetSel) {

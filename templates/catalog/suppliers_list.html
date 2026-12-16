@@ -1,6 +1,6 @@
 {% extends "layouts/inv_shell.html" %}
 {% block page_subtitle %}
-<p class="adm-page-sub">Approved solar OEMs, distributors, GSTIN identities, and open accounts payable balances.</p>
+<p class="adm-page-sub">Approved solar OEMs, BOS distributors, GSTIN/PAN compliance, categories, and vendor payables.</p>
 {% endblock %}
 {% block page_actions %}
 {% if can_manage %}
@@ -11,17 +11,50 @@
 {% block content %}
 <div class="adm-panel">
   <div class="adm-panel-head">
-    <h2 class="adm-panel-title">Suppliers Directory ({{ suppliers|length }})</h2>
+    <form method="get" action="/suppliers" class="d-flex flex-wrap align-items-center gap-2 w-100">
+      <div style="flex: 1 1 220px; max-width: 300px;">
+        <input type="text" name="q" value="{{ q_filter }}" class="adm-input" placeholder="Search supplier, contact, GSTIN, products..." />
+      </div>
+      <div style="width: 190px;">
+        <select name="category" class="adm-select">
+          <option value="">All Categories</option>
+          {% for v, l in supplier_categories %}<option value="{{ v }}" {% if cat_filter == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select>
+      </div>
+      <div style="width: 140px;">
+        <select name="status" class="adm-select">
+          <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Status</option>
+          <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+          <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive</option>
+        </select>
+      </div>
+      <div style="width: 165px;">
+        <select name="sort" class="adm-select">
+          <option value="name" {% if sort_by == 'name' %}selected{% endif %}>Sort: Name (A-Z)</option>
+          <option value="po_count" {% if sort_by == 'po_count' %}selected{% endif %}>Sort: Most POs</option>
+          {% if can_view_sup_fin %}
+          <option value="open_ap" {% if sort_by == 'open_ap' %}selected{% endif %}>Sort: Highest AP Due</option>
+          {% endif %}
+          <option value="newest" {% if sort_by == 'newest' %}selected{% endif %}>Sort: Newest</option>
+        </select>
+      </div>
+      <button type="submit" class="adm-btn adm-btn-primary">Filter</button>
+      {% if q_filter or cat_filter or status_filter != 'all' or sort_by != 'name' %}
+      <a href="/suppliers" class="adm-btn">Reset</a>
+      {% endif %}
+      <span class="ms-auto font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ suppliers|length }} vendors</span>
+    </form>
   </div>
   <div class="table-responsive">
     <table class="adm-table">
       <thead>
         <tr>
           <th>Supplier &amp; Contact Person</th>
+          <th>Category &amp; Products</th>
           <th>Phone &amp; Email</th>
-          <th>GSTIN</th>
-          <th>Location</th>
-          <th class="text-end">Open AP Due</th>
+          <th>GSTIN / Terms</th>
+          <th class="text-end">POs</th>
+          {% if can_view_sup_fin %}<th class="text-end">Open AP Due</th>{% endif %}
           <th>Status</th>
           <th class="text-end">Actions</th>
         </tr>
@@ -31,26 +64,35 @@
         <tr>
           <td>
             <a href="/suppliers/{{ s.id }}" class="crm-link">{{ s.name }}</a>
-            {% if s.contact_person %}<div class="crm-table-sub">{{ s.contact_person }}</div>{% endif %}
+            {% if s.contact_person %}<div class="crm-table-sub">{{ s.contact_person }}{% if s.city %} &bull; {{ s.city }}{% endif %}</div>{% endif %}
+          </td>
+          <td style="font-size:0.77rem;">
+            <span class="adm-pill crm-pill-blue" style="font-size:0.68rem;">{{ category_labels.get(s.supplier_category, s.supplier_category) }}</span>
+            {% if s.products_supplied %}<div class="crm-table-sub text-truncate" style="max-width:210px;" title="{{ s.products_supplied }}">{{ s.products_supplied }}</div>{% endif %}
           </td>
           <td class="font-mono" style="font-size:0.76rem;">
             <div>{{ s.phone or '-' }}</div>
             {% if s.email %}<div class="crm-table-sub">{{ s.email }}</div>{% endif %}
           </td>
-          <td class="font-mono" style="font-size:0.76rem;">{{ s.gstin or "-" }}</td>
-          <td style="font-size:0.79rem;">{{ s.city or '-' }}{% if s.state %}, {{ s.state }}{% endif %}</td>
+          <td class="font-mono" style="font-size:0.76rem;">
+            <div>{{ s.gstin or "-" }}</div>
+            <div class="crm-table-sub">Net {{ s.payment_terms_days }}d</div>
+          </td>
+          <td class="text-end font-mono fw-semibold">{{ po_count_map.get(s.id, 0) }}</td>
+          {% if can_view_sup_fin %}
           <td class="text-end font-mono fw-semibold {% if ap_map.get(s.id, 0) > 0 %}text-warning{% endif %}">{{ ap_map.get(s.id, 0)|inr }}</td>
+          {% endif %}
           <td>
             <span class="adm-pill {% if s.is_active %}adm-pill-success{% else %}crm-pill-slate{% endif %}">
               <span class="adm-dot"></span>{{ 'Active' if s.is_active else 'Inactive' }}
             </span>
           </td>
           <td class="text-end">
-            <a href="/suppliers/{{ s.id }}" class="adm-btn adm-btn-sm">Ledger &amp; Profile</a>
+            <a href="/suppliers/{{ s.id }}" class="adm-btn adm-btn-sm">Profile &amp; History</a>
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="7" class="text-center py-5" style="color:var(--adm-text-muted);">No suppliers registered yet.</td></tr>
+        <tr><td colspan="{{ 8 if can_view_sup_fin else 7 }}" class="text-center py-5" style="color:var(--adm-text-muted);">No suppliers match the filter.</td></tr>
         {% endfor %}
       </tbody>
     </table>

@@ -227,6 +227,22 @@ def _finalize_project_closure_in_tx(project: Project, actor: User | None) -> Non
             if bal:
                 bal.reserved_qty = max(Decimal("0"), Decimal(str(bal.reserved_qty or 0)) - left_res)
             res.reserved_qty = Decimal("0")
+            db.session.add(
+                InventoryMovement(
+                    company_id=cid,
+                    warehouse_id=res.warehouse_id,
+                    company_product_id=res.company_product_id,
+                    project_id=project.id,
+                    movement_type="project_release",
+                    qty_delta=Decimal("0"),
+                    reference_type="project",
+                    reference_id=project.id,
+                    reason=f"Auto-released {left_res} on project {project.status}",
+                    actor_user_id=actor.id if actor else None,
+                )
+            )
+        if project.status == "cancelled" and Decimal(str(res.issued_qty or 0)) == 0:
+            res.status = "cancelled"
 
     if project.status == "completed" and project.customer_id:
         issued_sns = (
@@ -245,12 +261,16 @@ def _finalize_project_closure_in_tx(project: Project, actor: User | None) -> Non
         )
         start_d = project.completed_at.date() if project.completed_at else datetime.now(timezone.utc).date()
         for sn, prod in issued_sns:
+            months = max(12, int(prod.default_warranty_months or (int((prod.specs or {}).get("warrantyYears") or 5) * 12)))
+            end_d = start_d + timedelta(days=months * 30)
+            sn.status = "installed"
+            sn.installed_on = start_d
+            sn.warranty_starts_on = start_d
+            sn.warranty_expires_on = end_d
+            sn.project_id = project.id
+            sn.customer_id = project.customer_id
             if db.session.query(WarrantyRecord).filter_by(company_id=cid, serial_number=sn.serial_number).first():
                 continue
-            specs = prod.specs or {}
-            years = int(specs.get("warrantyYears") or 5)
-            months = max(12, years * 12)
-            end_d = start_d + timedelta(days=months * 30)
             db.session.add(
                 WarrantyRecord(
                     company_id=cid,

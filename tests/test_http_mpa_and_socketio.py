@@ -84,7 +84,9 @@ def test_end_to_end_mpa_routes_jwt_and_socketio(app, client):
         headers={"X-CSRF-TOKEN": ws_csrf},
     )
     assert calc_api.status_code == 200
-    assert calc_api.get_json()["sizing"]["recommendedSystemKw"] == 5.0
+    sz = calc_api.get_json()["sizing"]
+    assert sz["recommendedSystemKw"] == 2.75
+    assert sz["estimatedPanelCount"] * sz["panelWattageW"] / 1000.0 == sz["actualDcCapacityKwp"]
 
     # Verify Socket.IO rejects unauthenticated connection cleanly
     sio_client = socketio.test_client(app)

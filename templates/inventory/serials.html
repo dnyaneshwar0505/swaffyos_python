@@ -1,0 +1,179 @@
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Equipment-level serial numbers, installation dates, supplier provenance, and active warranty coverage.</p>
+{% endblock %}
+{% block page_actions %}
+{% if can_manage %}
+<button type="button" class="adm-btn adm-btn-primary" data-adm-drawer-open="registerWarrantyDrawer"><i class="bi bi-patch-check"></i>Register Warranty</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <form method="get" action="/inventory/serials" class="d-flex flex-wrap align-items-center gap-2 w-100">
+      <div style="flex:1 1 200px;max-width:260px;">
+        <input type="text" name="q" value="{{ q_str }}" placeholder="Search serial number..." class="adm-input" />
+      </div>
+      <div style="width:165px;">
+        <select name="status" class="adm-select">
+          <option value="">All Statuses</option>
+          {% for s in serial_statuses %}<option value="{{ s }}" {{ 'selected' if status_f == s else '' }}>{{ s|replace('_',' ')|title }}</option>{% endfor %}
+        </select>
+      </div>
+      <div style="width:175px;">
+        <select name="category" class="adm-select">
+          <option value="">All Categories</option>
+          {% for val, lbl in categories %}<option value="{{ val }}" {{ 'selected' if cat_f == val else '' }}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div style="width:175px;">
+        <select name="warehouse_id" class="adm-select">
+          <option value="">All Warehouses</option>
+          {% for w in warehouses %}<option value="{{ w.id }}" {{ 'selected' if wh_f == (w.id|string) else '' }}>{{ w.code }} - {{ w.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div style="width:165px;">
+        <select name="warranty" class="adm-select">
+          <option value="">All Warranties</option>
+          <option value="expiring_soon" {{ 'selected' if w_state == 'expiring_soon' else '' }}>Expiring &le; 90d</option>
+          <option value="expired" {{ 'selected' if w_state == 'expired' else '' }}>Expired</option>
+        </select>
+      </div>
+      <button type="submit" class="adm-btn adm-btn-primary">Filter</button>
+      {% if q_str or status_f or cat_f or wh_f or w_state %}
+      <a href="/inventory/serials" class="adm-btn">Reset</a>
+      {% endif %}
+      <span class="ms-auto font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ pagination.total if pagination else serials|length }} serialized items</span>
+    </form>
+  </div>
+
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Serial #</th>
+          <th>Product &amp; Brand</th>
+          <th>Supplier / GRN</th>
+          <th>Warehouse</th>
+          <th>Project &amp; Customer</th>
+          <th>Installed / Warranty</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sn in serials %}
+          {% set p = prod_map.get(sn.company_product_id) %}
+          {% set w = wh_map.get(sn.warehouse_id) %}
+          {% set sup = sup_map.get(sn.supplier_id) if sn.supplier_id else none %}
+          {% set grn = grn_map.get(sn.grn_id) if sn.grn_id else none %}
+          {% set prj = proj_map.get(sn.project_id) if sn.project_id else none %}
+          {% set cust = cust_map.get(sn.customer_id) if sn.customer_id else none %}
+          <tr>
+            <td class="font-mono fw-semibold">
+              <a href="/inventory/serials/{{ sn.id }}" class="crm-link">{{ sn.serial_number }}</a>
+            </td>
+            <td>
+              <div class="fw-medium">{{ p.name if p else '-' }}</div>
+              <div class="crm-table-sub">
+                {{ p.brand_name or '-' if p else '-' }} &bull; {{ p.model_number or (p.category|replace('_',' ')|title if p else '') }}
+              </div>
+            </td>
+            <td style="font-size:0.79rem;">
+              {% if sup %}<a href="/suppliers/{{ sup.id }}" class="crm-link">{{ sup.name }}</a>{% else %}-{% endif %}
+              {% if grn %}<div class="crm-table-sub font-mono">{{ grn.grn_number }}</div>{% endif %}
+            </td>
+            <td class="font-mono">{{ w.code if w else 'Field' }}</td>
+            <td style="font-size:0.79rem;">
+              {% if prj %}<a href="/projects/{{ prj.id }}" class="crm-link font-mono">{{ prj.project_number }}</a>{% else %}-{% endif %}
+              {% if cust %}<div class="crm-table-sub">{{ cust.customer_name }}</div>{% endif %}
+            </td>
+            <td class="font-mono" style="font-size:0.76rem;">
+              <div>Inst: {{ sn.installed_on or '-' }}</div>
+              {% if sn.warranty_expires_on %}
+                {% if sn.warranty_expires_on < today_dt %}
+                <span class="text-danger">Exp: {{ sn.warranty_expires_on }} (Expired)</span>
+                {% elif sn.warranty_expires_on <= soon_dt %}
+                <span class="text-warning">Exp: {{ sn.warranty_expires_on }} (Soon)</span>
+                {% else %}
+                <span class="text-success">Exp: {{ sn.warranty_expires_on }}</span>
+                {% endif %}
+              {% else %}
+              <span class="text-muted">No warranty date</span>
+              {% endif %}
+            </td>
+            <td><span class="adm-pill"><span class="adm-dot"></span>{{ sn.status|replace('_',' ')|title }}</span></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" class="text-center py-5" style="color:var(--adm-text-muted);">No tracked serial numbers match the filter. Serial numbers are captured on Goods Receipt for serialized equipment (e.g., inverters, batteries).</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pagination is defined and pagination.pages > 1 %}
+  <div class="adm-panel-head border-top border-bottom-0">
+    <span style="font-size:0.76rem;color:var(--adm-text-muted);">Showing {{ serials|length }} of {{ pagination.total }} (Page {{ pagination.page }} of {{ pagination.pages }})</span>
+    <div class="d-flex gap-1">
+      {% if pagination.has_prev %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page - 1 }}&q={{ q_str }}&status={{ status_f }}&category={{ cat_f }}&warehouse_id={{ wh_f }}&warranty={{ w_state }}">Previous</a>{% endif %}
+      {% if pagination.has_next %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page + 1 }}&q={{ q_str }}&status={{ status_f }}&category={{ cat_f }}&warehouse_id={{ wh_f }}&warranty={{ w_state }}">Next</a>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+{% if can_manage %}
+<aside id="registerWarrantyDrawer" class="adm-drawer">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 class="adm-panel-title">Register Equipment Warranty</h3>
+      <p class="adm-section-desc">Link an equipment serial number to a customer and Service &amp; AMC warranty record.</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="registerWarrantyDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="d-flex flex-column flex-grow-1 overflow-hidden">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="register_warranty" />
+    <div class="adm-drawer-body">
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="crm-field-label">Serial Number <span class="crm-req">*</span></label>
+          <select name="serial_id" class="adm-select" required>
+            {% for sn in serials %}<option value="{{ sn.id }}">{{ sn.serial_number }} ({{ prod_map.get(sn.company_product_id).name if prod_map.get(sn.company_product_id) else 'Item' }})</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="crm-field-label">Customer <span class="crm-req">*</span></label>
+          <select name="customer_id" class="adm-select" required>
+            {% for c in customers %}<option value="{{ c.id }}">{{ c.customer_name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="crm-field-label">Project (Optional)</label>
+          <select name="project_id" class="adm-select">
+            <option value="">-- Optional --</option>
+            {% for p in projects %}<option value="{{ p.id }}">{{ p.project_number }} &mdash; {{ p.project_name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Warranty Start Date</label>
+          <input type="date" name="starts_on" value="{{ today_dt.isoformat() }}" class="adm-input" />
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Duration (Months)</label>
+          <input type="number" min="1" name="warranty_months" value="60" class="adm-input font-mono" />
+        </div>
+        <div class="col-12">
+          <label class="crm-field-label">Notes</label>
+          <textarea name="notes" rows="2" class="adm-textarea" placeholder="OEM certificate or site commissioning notes..."></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="adm-drawer-foot">
+      <button type="button" class="adm-btn" data-adm-drawer-close="registerWarrantyDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary">Register Warranty</button>
+    </div>
+  </form>
+</aside>
+{% endif %}
+{% endblock %}

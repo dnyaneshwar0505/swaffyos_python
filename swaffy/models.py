@@ -378,6 +378,26 @@ class SiteSurveyAttachment(db.Model):
 # ==============================================================================
 # 3. SOLAR CALCULATOR
 # ==============================================================================
+class SolarCalculatorConfigVersion(db.Model):
+    __tablename__ = "solar_calculator_config_versions"
+    __table_args__ = (
+        UniqueConstraint("company_id", "version_number", name="uq_solar_calc_cfg_company_ver"),
+        Index("ix_solar_calc_cfg_company_eff", "company_id", "effective_from"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False)
+    version_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    effective_from: Mapped[date] = mapped_column(Date, default=lambda: datetime.now(timezone.utc).date(), nullable=False)
+    valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    policy_source_note: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    is_verified: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    config_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    change_notes: Mapped[str] = mapped_column(String(400), default="", nullable=False)
+    updated_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
 class SolarCalculation(db.Model):
     __tablename__ = "solar_calculations"
     __table_args__ = (
@@ -389,6 +409,9 @@ class SolarCalculation(db.Model):
     company_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False)
     lead_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("leads.id", ondelete="SET NULL"), nullable=True)
     survey_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("site_surveys.id", ondelete="SET NULL"), nullable=True)
+    config_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("solar_calculator_config_versions.id", ondelete="SET NULL"), nullable=True
+    )
     title: Mapped[str] = mapped_column(String(160), default="", nullable=False)
     segment: Mapped[str] = mapped_column(String(24), default="residential", nullable=False)
     recommended_system_kw: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0, nullable=False)
@@ -443,6 +466,8 @@ class Supplier(db.Model):
     email: Mapped[str] = mapped_column(String(254), default="", nullable=False)
     gstin: Mapped[str] = mapped_column(String(15), default="", nullable=False)
     pan: Mapped[str] = mapped_column(String(10), default="", server_default="", nullable=False)
+    supplier_category: Mapped[str] = mapped_column(String(40), default="distributor", server_default="distributor", nullable=False)
+    products_supplied: Mapped[str] = mapped_column(String(400), default="", server_default="", nullable=False)
     city: Mapped[str] = mapped_column(String(80), default="", nullable=False)
     state: Mapped[str] = mapped_column(String(80), default="", nullable=False)
     state_code: Mapped[str] = mapped_column(String(16), default="", server_default="", nullable=False)
@@ -497,6 +522,9 @@ class CompanyProduct(db.Model):
     is_serial_tracked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     default_warranty_months: Mapped[int] = mapped_column(Integer, default=60, server_default="60", nullable=False)
     min_order_qty: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=1, server_default="1", nullable=False)
+    min_stock_level: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, server_default="0", nullable=False)
+    reorder_level: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, server_default="0", nullable=False)
+    suggested_reorder_qty: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, server_default="0", nullable=False)
     specs: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -1028,12 +1056,19 @@ class InventoryBalance(db.Model):
     reserved_qty: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, nullable=False)
     damaged_qty: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, nullable=False)
     in_transit_qty: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, nullable=False)
+    min_stock_level: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, server_default="0", nullable=False)
     reorder_level: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, nullable=False)
+    max_stock_level: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, server_default="0", nullable=False)
+    suggested_reorder_qty: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, server_default="0", nullable=False)
+    preferred_supplier_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("suppliers.id", ondelete="SET NULL", name="fk_inv_bal_pref_supplier_id"), nullable=True
+    )
     bin_location: Mapped[str] = mapped_column(String(64), default="", server_default="", nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
     warehouse: Mapped["Warehouse"] = relationship(foreign_keys=[warehouse_id])
     company_product: Mapped["CompanyProduct"] = relationship(foreign_keys=[company_product_id])
+    preferred_supplier: Mapped["Supplier | None"] = relationship(foreign_keys=[preferred_supplier_id])
 
     @property
     def available_qty(self) -> Decimal:
@@ -1123,6 +1158,8 @@ class InventorySerialNumber(db.Model):
     batch_number: Mapped[str] = mapped_column(String(80), default="", server_default="", nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="available", nullable=False)
     unit_cost_inr: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    installed_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    warranty_starts_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     warranty_expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     notes: Mapped[str] = mapped_column(String(300), default="", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -1201,6 +1238,10 @@ class InventoryTransfer(db.Model):
     driver_name: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     challan_number: Mapped[str] = mapped_column(String(40), default="", nullable=False)
     notes: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    requested_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="SET NULL", name="fk_inv_transfers_requested_by_id"), nullable=True
+    )
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     dispatched_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True)
     dispatched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     received_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True)
@@ -1943,6 +1984,10 @@ class ProjectMaterialReservation(db.Model):
     issued_qty: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, nullable=False)
     installed_qty: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, nullable=False)
     returned_qty: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, nullable=False)
+    damaged_qty: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, server_default="0", nullable=False)
+    unit_of_measure: Mapped[str] = mapped_column(String(24), default="piece", server_default="piece", nullable=False)
+    material_cost_inr: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0, server_default="0", nullable=False)
+    notes: Mapped[str] = mapped_column(String(400), default="", server_default="", nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="planned", nullable=False)
     created_by_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="SET NULL", name="fk_proj_mat_res_created_by_id"), nullable=True
@@ -2234,6 +2279,7 @@ class PurchaseOrder(db.Model):
     gst_amount_inr: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0, nullable=False)
     total_amount_inr: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0, nullable=False)
     payment_terms: Mapped[str] = mapped_column(String(64), default="", server_default="", nullable=False)
+    delivery_address: Mapped[str] = mapped_column(String(400), default="", server_default="", nullable=False)
     delivery_terms: Mapped[str] = mapped_column(String(200), default="", server_default="", nullable=False)
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
     created_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True)
@@ -2242,6 +2288,10 @@ class PurchaseOrder(db.Model):
     )
     approved_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sent_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="SET NULL", name="fk_po_sent_by_id"), nullable=True
+    )
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
@@ -2317,6 +2367,7 @@ class GoodsReceiptLine(db.Model):
         Uuid(as_uuid=True), ForeignKey("inventory_movements.id", ondelete="SET NULL", name="fk_grn_lines_movement_id"), nullable=True
     )
     received_qty: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    damaged_qty: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, server_default="0", nullable=False)
     rejected_qty: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, server_default="0", nullable=False)
     unit_cost_inr: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     serials_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)

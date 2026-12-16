@@ -1,6 +1,7 @@
 """Warehouse Operations & Project BOM Services: Stock Reservations, Physical Audits, Delivery Challans & Transfer Approvals."""
 from __future__ import annotations
 
+import calendar
 import io
 import uuid
 from datetime import date, datetime, timezone
@@ -30,10 +31,13 @@ from ..models import (
     Project,
     ProjectMaterialReservation,
     QuotationLineItem,
+    SalesOrder,
+    SalesOrderLine,
     StockAudit,
     StockAuditLine,
     User,
     Warehouse,
+    WarrantyRecord,
 )
 from ..security import WorkspaceAuthorizationContext, require_active_workspace_permission, require_any_active_workspace_permission
 from ..sockets import emit_workspace_event
@@ -48,6 +52,14 @@ class WarehouseOpsError(Exception):
 
 def _r2(v: Decimal | float | int | str) -> Decimal:
     return Decimal(str(v)).quantize(Decimal("0.01"))
+
+
+def _add_months(start_d: date, months: int) -> date:
+    total_m = start_d.month - 1 + months
+    year = start_d.year + total_m // 12
+    month = total_m % 12 + 1
+    day = min(start_d.day, calendar.monthrange(year, month)[1])
+    return date(year, month, day)
 
 
 def _next_inv_doc_number(cid: uuid.UUID, kind: str) -> str:
@@ -88,6 +100,7 @@ def sync_project_bom_from_quotation(*, ctx: WorkspaceAuthorizationContext, proje
             ).first()
             if existing:
                 continue
+            prod = db.session.get(CompanyProduct, li.company_product_id)
             db.session.add(
                 ProjectMaterialReservation(
                     company_id=cid,
@@ -95,11 +108,126 @@ def sync_project_bom_from_quotation(*, ctx: WorkspaceAuthorizationContext, proje
                     warehouse_id=wh.id,
                     company_product_id=li.company_product_id,
                     planned_qty=li.quantity,
+                    unit_of_measure=(li.unit_of_measure or (prod.unit_of_measure if prod else "piece"))[:24],
                     status="planned",
                 )
             )
             created += 1
     return created
+
+
+def sync_project_bom_from_sales_order(*, ctx: WorkspaceAuthorizationContext, sales_order: SalesOrder, project: Project | None = None, warehouse: Warehouse | None = None) -> int:
+    require_any_active_workspace_permission(ctx, ("projects:manage", "inventory:reserve", "quotations:draft", "quotations:approve"))
+    cid = uuid.UUID(ctx.company_id)
+    target_proj = project or (db.session.get(Project, sales_order.project_id) if sales_order.project_id else None)
+    if not target_proj or str(target_proj.company_id) != ctx.company_id or str(sales_order.company_id) != ctx.company_id:
+        return 0
+    wh = (
+        warehouse
+        or (db.session.get(Warehouse, sales_order.warehouse_id) if sales_order.warehouse_id else None)
+        or db.session.query(Warehouse).filter_by(company_id=cid, is_default=True, is_active=True).first()
+        or db.session.query(Warehouse).filter_by(company_id=cid, is_active=True).first()
+    )
+    if not wh:
+        raise WarehouseOpsError("Create at least one active warehouse before syncing BOM from Sales Order.")
+
+    lines = db.session.query(SalesOrderLine).filter_by(sales_order_id=sales_order.id, company_id=cid).all()
+    created = 0
+    with portable_atomic():
+        for li in lines:
+            if not li.company_product_id:
+                continue
+            existing = db.session.query(ProjectMaterialReservation).filter_by(
+                company_id=cid, project_id=target_proj.id, warehouse_id=wh.id, company_product_id=li.company_product_id
+            ).first()
+            if existing:
+                continue
+            prod = db.session.get(CompanyProduct, li.company_product_id)
+            db.session.add(
+                ProjectMaterialReservation(
+                    company_id=cid,
+                    project_id=target_proj.id,
+                    warehouse_id=wh.id,
+                    company_product_id=li.company_product_id,
+                    planned_qty=li.qty,
+                    unit_of_measure=(li.unit_of_measure or (prod.unit_of_measure if prod else "piece"))[:24],
+                    notes=f"From {sales_order.so_number}",
+                    status="planned",
+                )
+            )
+            created += 1
+    return created
+
+
+def upsert_project_material_requirement(
+    *,
+    ctx: WorkspaceAuthorizationContext,
+    actor: User,
+    project: Project,
+    warehouse: Warehouse,
+    product: CompanyProduct,
+    planned_qty: Decimal,
+    unit_of_measure: str = "",
+    notes: str = "",
+) -> ProjectMaterialReservation:
+    require_any_active_workspace_permission(ctx, ("inventory:reserve", "projects:manage", "inventory:manage_transfers"))
+    if planned_qty <= 0 or str(project.company_id) != ctx.company_id or str(warehouse.company_id) != ctx.company_id:
+        raise WarehouseOpsError("Valid project, warehouse, and positive required quantity are needed.")
+    cid = uuid.UUID(ctx.company_id)
+    uom = (unit_of_measure or product.unit_of_measure or "piece").strip()[:24]
+    with portable_atomic():
+        res = db.session.execute(
+            lock_select(
+                db.select(ProjectMaterialReservation).filter_by(
+                    company_id=cid, project_id=project.id, warehouse_id=warehouse.id, company_product_id=product.id
+                )
+            )
+        ).scalar_one_or_none()
+        if not res:
+            res = ProjectMaterialReservation(
+                company_id=cid,
+                project_id=project.id,
+                warehouse_id=warehouse.id,
+                company_product_id=product.id,
+                planned_qty=planned_qty,
+                unit_of_measure=uom,
+                notes=notes.strip()[:400],
+                status="planned",
+                created_by_id=actor.id,
+            )
+            db.session.add(res)
+        else:
+            net_issued = max(Decimal("0"), Decimal(str(res.issued_qty)) - Decimal(str(res.returned_qty)))
+            if planned_qty < net_issued:
+                raise WarehouseOpsError(f"Required quantity ({planned_qty}) cannot be less than net issued ({net_issued}).")
+            # If requirement decreased below reserved_qty, safely release unused reservation
+            if planned_qty < Decimal(str(res.reserved_qty)) + net_issued:
+                max_res = max(Decimal("0"), planned_qty - net_issued)
+                excess = Decimal(str(res.reserved_qty)) - max_res
+                if excess > 0:
+                    bal = _get_or_create_balance_locked(cid, res.warehouse_id, res.company_product_id)
+                    bal.reserved_qty = max(Decimal("0"), Decimal(str(bal.reserved_qty)) - excess)
+                    res.reserved_qty = max_res
+                    db.session.add(
+                        InventoryMovement(
+                            company_id=cid,
+                            warehouse_id=res.warehouse_id,
+                            company_product_id=res.company_product_id,
+                            project_id=project.id,
+                            movement_type="project_release",
+                            qty_delta=Decimal("0"),
+                            reference_type="project",
+                            reference_id=project.id,
+                            reason=f"Auto-released {excess} due to requirement change on {project.project_number}",
+                            actor_user_id=actor.id,
+                        )
+                    )
+            res.planned_qty = planned_qty
+            if unit_of_measure.strip():
+                res.unit_of_measure = uom
+            if notes.strip():
+                res.notes = notes.strip()[:400]
+    return res
 
 
 def reserve_project_material(
@@ -115,6 +243,8 @@ def reserve_project_material(
     require_any_active_workspace_permission(ctx, ("inventory:reserve", "projects:manage", "inventory:manage_transfers"))
     if qty <= 0 or str(project.company_id) != ctx.company_id or str(warehouse.company_id) != ctx.company_id:
         raise WarehouseOpsError("Valid project, warehouse, and positive reservation quantity required.")
+    if project.status == "cancelled":
+        raise WarehouseOpsError("Cannot reserve material for a cancelled project.")
     cid = uuid.UUID(ctx.company_id)
 
     with portable_atomic():
@@ -138,7 +268,9 @@ def reserve_project_material(
                 company_product_id=product.id,
                 planned_qty=planned_qty if planned_qty is not None else qty,
                 reserved_qty=qty,
+                unit_of_measure=(product.unit_of_measure or "piece")[:24],
                 status="reserved",
+                created_by_id=actor.id,
             )
             db.session.add(res)
         else:
@@ -146,6 +278,20 @@ def reserve_project_material(
             if planned_qty is not None and planned_qty > Decimal(str(res.planned_qty)):
                 res.planned_qty = planned_qty
             res.status = "reserved"
+        db.session.add(
+            InventoryMovement(
+                company_id=cid,
+                warehouse_id=warehouse.id,
+                company_product_id=product.id,
+                project_id=project.id,
+                movement_type="project_reserve",
+                qty_delta=Decimal("0"),
+                reference_type="project",
+                reference_id=project.id,
+                reason=f"Reserved {qty} {product.unit_of_measure} for {project.project_number}",
+                actor_user_id=actor.id,
+            )
+        )
     emit_workspace_event(ctx.company_id, "inventory_updated", f"Reserved for {project.project_number}", f"{qty} {product.name}")
     return res
 
@@ -155,6 +301,7 @@ def release_project_reservation(
     ctx: WorkspaceAuthorizationContext,
     reservation: ProjectMaterialReservation,
     qty: Decimal | None = None,
+    actor: User | None = None,
 ) -> ProjectMaterialReservation:
     require_any_active_workspace_permission(ctx, ("inventory:reserve", "projects:manage", "inventory:manage_transfers"))
     if str(reservation.company_id) != ctx.company_id:
@@ -170,7 +317,58 @@ def release_project_reservation(
         res.reserved_qty = Decimal(str(res.reserved_qty)) - rel_qty
         if res.reserved_qty == 0 and res.issued_qty == 0:
             res.status = "planned"
+        proj = db.session.get(Project, res.project_id)
+        db.session.add(
+            InventoryMovement(
+                company_id=cid,
+                warehouse_id=res.warehouse_id,
+                company_product_id=res.company_product_id,
+                project_id=res.project_id,
+                movement_type="project_release",
+                qty_delta=Decimal("0"),
+                reference_type="project",
+                reference_id=res.project_id,
+                reason=f"Released {rel_qty} reservation for {proj.project_number if proj else 'project'}",
+                actor_user_id=actor.id if actor else None,
+            )
+        )
     return res
+
+
+def release_all_project_reservations(*, ctx: WorkspaceAuthorizationContext, project: Project, actor: User | None = None) -> int:
+    require_any_active_workspace_permission(ctx, ("inventory:reserve", "projects:manage"))
+    cid = uuid.UUID(ctx.company_id)
+    if str(project.company_id) != ctx.company_id:
+        return 0
+    released_count = 0
+    with portable_atomic():
+        rows = db.session.execute(
+            lock_select(db.select(ProjectMaterialReservation).filter_by(company_id=cid, project_id=project.id))
+        ).scalars().all()
+        for res in rows:
+            rq = Decimal(str(res.reserved_qty or 0))
+            if rq > 0:
+                bal = _get_or_create_balance_locked(cid, res.warehouse_id, res.company_product_id)
+                bal.reserved_qty = max(Decimal("0"), Decimal(str(bal.reserved_qty)) - rq)
+                res.reserved_qty = Decimal("0")
+                db.session.add(
+                    InventoryMovement(
+                        company_id=cid,
+                        warehouse_id=res.warehouse_id,
+                        company_product_id=res.company_product_id,
+                        project_id=project.id,
+                        movement_type="project_release",
+                        qty_delta=Decimal("0"),
+                        reference_type="project",
+                        reference_id=project.id,
+                        reason=f"Released {rq} on cancellation of {project.project_number}",
+                        actor_user_id=actor.id if actor else None,
+                    )
+                )
+                released_count += 1
+            if res.issued_qty == 0:
+                res.status = "cancelled"
+    return released_count
 
 
 def issue_reserved_project_material(
@@ -192,6 +390,8 @@ def issue_reserved_project_material(
         prod = db.session.get(CompanyProduct, res.company_product_id)
         if not proj or not wh or not prod:
             raise WarehouseOpsError("Project, warehouse, or product missing.")
+        if proj.status == "cancelled":
+            raise WarehouseOpsError("Cannot issue material to a cancelled project.")
 
         bal = _get_or_create_balance_locked(cid, wh.id, prod.id)
         from_reserved = min(Decimal(str(res.reserved_qty)), qty)
@@ -204,12 +404,13 @@ def issue_reserved_project_material(
         bal.on_hand_qty = Decimal(str(bal.on_hand_qty)) - qty
         res.reserved_qty = max(Decimal("0"), Decimal(str(res.reserved_qty)) - from_reserved)
         res.issued_qty = Decimal(str(res.issued_qty)) + qty
-        res.status = "issued"
+        res.status = "issued" if res.issued_qty >= res.planned_qty else "partially_issued"
 
         mv = InventoryMovement(
             company_id=cid,
             warehouse_id=wh.id,
             company_product_id=prod.id,
+            project_id=proj.id,
             movement_type="project_issue",
             qty_delta=-qty,
             reference_type="project",
@@ -221,6 +422,7 @@ def issue_reserved_project_material(
         db.session.flush()
         unit_cost = _consume_weighted_avg(cid, wh.id, prod.id, qty, mv)
         cogs_total = _r2(unit_cost * qty)
+        res.material_cost_inr = _r2(Decimal(str(res.material_cost_inr or 0)) + cogs_total)
         if cogs_total > 0:
             post_journal_in_tx(
                 cid=cid,
@@ -236,24 +438,154 @@ def issue_reserved_project_material(
             )
         for s_obj in serials:
             s_obj.status = "issued_to_project"
+            s_obj.project_id = proj.id
+            s_obj.customer_id = proj.customer_id
             db.session.add(InventoryMovementSerial(company_id=cid, movement_id=mv.id, serial_id=s_obj.id))
     emit_workspace_event(ctx.company_id, "inventory_updated", f"Issued to {proj.project_number}", f"-{qty} {prod.name}")
     return mv
 
 
-def mark_project_material_installed(*, ctx: WorkspaceAuthorizationContext, reservation: ProjectMaterialReservation, qty: Decimal) -> ProjectMaterialReservation:
+def mark_project_material_installed(
+    *,
+    ctx: WorkspaceAuthorizationContext,
+    reservation: ProjectMaterialReservation,
+    qty: Decimal,
+    actor: User | None = None,
+    serial_ids: list[str] | None = None,
+    installation_date: date | None = None,
+) -> ProjectMaterialReservation:
     require_any_active_workspace_permission(ctx, ("projects:manage", "inventory:reserve"))
     if str(reservation.company_id) != ctx.company_id or qty <= 0:
         raise WarehouseOpsError("Positive installed quantity required.")
+    cid = uuid.UUID(ctx.company_id)
+    eff_date = installation_date or date.today()
     with portable_atomic():
         res = db.session.execute(lock_select(db.select(ProjectMaterialReservation).filter_by(id=reservation.id))).scalar_one()
-        max_installable = Decimal(str(res.issued_qty)) - Decimal(str(res.returned_qty))
+        max_installable = Decimal(str(res.issued_qty)) - Decimal(str(res.returned_qty)) - Decimal(str(res.damaged_qty or 0))
         if Decimal(str(res.installed_qty)) + qty > max_installable:
-            raise WarehouseOpsError(f"Installed qty cannot exceed net issued qty ({max_installable}).")
+            raise WarehouseOpsError(f"Consumed/installed qty cannot exceed net usable issued qty ({max_installable}).")
         res.installed_qty = Decimal(str(res.installed_qty)) + qty
-        if res.installed_qty >= res.issued_qty:
+        if res.installed_qty >= max_installable and max_installable > 0:
             res.status = "installed"
+
+        proj = db.session.get(Project, res.project_id)
+        prod = db.session.get(CompanyProduct, res.company_product_id)
+        mv = InventoryMovement(
+            company_id=cid,
+            warehouse_id=res.warehouse_id,
+            company_product_id=res.company_product_id,
+            project_id=res.project_id,
+            movement_type="project_consumption",
+            qty_delta=Decimal("0"),
+            reference_type="project",
+            reference_id=res.project_id,
+            reason=f"Consumed/installed {qty} on {proj.project_number if proj else 'project'}",
+            actor_user_id=actor.id if actor else None,
+        )
+        db.session.add(mv)
+        db.session.flush()
+
+        if prod and prod.is_serial_tracked and proj:
+            clean_ids = [uuid.UUID(s.strip()) for s in (serial_ids or []) if s.strip()]
+            sn_q = db.select(InventorySerialNumber).filter(
+                InventorySerialNumber.company_id == cid,
+                InventorySerialNumber.company_product_id == prod.id,
+                InventorySerialNumber.project_id == proj.id,
+                InventorySerialNumber.status == "issued_to_project",
+            )
+            if clean_ids:
+                sn_q = sn_q.filter(InventorySerialNumber.id.in_(clean_ids))
+            sn_rows = list(db.session.execute(lock_select(sn_q)).scalars().all())[: int(qty)]
+            w_months = int(prod.default_warranty_months or 60)
+            w_exp = _add_months(eff_date, w_months) if w_months > 0 else None
+            for s_obj in sn_rows:
+                s_obj.status = "installed"
+                s_obj.installed_on = eff_date
+                s_obj.warranty_starts_on = eff_date
+                if w_exp:
+                    s_obj.warranty_expires_on = w_exp
+                db.session.add(InventoryMovementSerial(company_id=cid, movement_id=mv.id, serial_id=s_obj.id))
+                if proj.customer_id and w_exp:
+                    existing_w = db.session.query(WarrantyRecord).filter_by(
+                        company_id=cid, customer_id=proj.customer_id, serial_number=s_obj.serial_number
+                    ).first()
+                    if not existing_w:
+                        db.session.add(
+                            WarrantyRecord(
+                                company_id=cid,
+                                customer_id=proj.customer_id,
+                                project_id=proj.id,
+                                product_name=prod.name,
+                                serial_number=s_obj.serial_number,
+                                warranty_months=w_months,
+                                starts_on=eff_date,
+                                expires_on=w_exp,
+                                status="active",
+                                notes=f"Auto-registered on installation ({proj.project_number})",
+                                created_by_id=actor.id if actor else None,
+                            )
+                        )
     return res
+
+
+def record_project_material_damage(
+    *,
+    ctx: WorkspaceAuthorizationContext,
+    actor: User,
+    reservation: ProjectMaterialReservation,
+    qty: Decimal,
+    serial_ids: list[str] | None = None,
+    reason: str = "Damaged at project site",
+) -> InventoryMovement:
+    require_any_active_workspace_permission(ctx, ("projects:manage", "inventory:manage_damage", "inventory:manage_transfers"))
+    if str(reservation.company_id) != ctx.company_id or qty <= 0:
+        raise WarehouseOpsError("Valid reservation and positive damaged quantity required.")
+    cid = uuid.UUID(ctx.company_id)
+    with portable_atomic():
+        res = db.session.execute(lock_select(db.select(ProjectMaterialReservation).filter_by(id=reservation.id))).scalar_one()
+        proj = db.session.get(Project, res.project_id)
+        prod = db.session.get(CompanyProduct, res.company_product_id)
+        if not proj or not prod:
+            raise WarehouseOpsError("Project or product missing.")
+        remaining_unaccounted = Decimal(str(res.issued_qty)) - Decimal(str(res.returned_qty)) - Decimal(str(res.installed_qty)) - Decimal(str(res.damaged_qty or 0))
+        if qty > remaining_unaccounted:
+            raise WarehouseOpsError(f"Damaged qty ({qty}) exceeds unconsumed issued qty ({remaining_unaccounted}).")
+
+        bal = _get_or_create_balance_locked(cid, res.warehouse_id, res.company_product_id)
+        bal.damaged_qty = Decimal(str(bal.damaged_qty)) + qty
+        res.damaged_qty = Decimal(str(res.damaged_qty or 0)) + qty
+
+        mv = InventoryMovement(
+            company_id=cid,
+            warehouse_id=res.warehouse_id,
+            company_product_id=res.company_product_id,
+            project_id=proj.id,
+            movement_type="project_damage",
+            qty_delta=Decimal("0"),
+            damaged_qty_delta=qty,
+            reference_type="project",
+            reference_id=proj.id,
+            reason=reason.strip()[:500] or f"Site damage on {proj.project_number}",
+            actor_user_id=actor.id,
+        )
+        db.session.add(mv)
+        db.session.flush()
+
+        if prod.is_serial_tracked:
+            clean_ids = [uuid.UUID(s.strip()) for s in (serial_ids or []) if s.strip()]
+            sn_q = db.select(InventorySerialNumber).filter(
+                InventorySerialNumber.company_id == cid,
+                InventorySerialNumber.company_product_id == prod.id,
+                InventorySerialNumber.project_id == proj.id,
+                InventorySerialNumber.status == "issued_to_project",
+            )
+            if clean_ids:
+                sn_q = sn_q.filter(InventorySerialNumber.id.in_(clean_ids))
+            sn_rows = list(db.session.execute(lock_select(sn_q)).scalars().all())[: int(qty)]
+            for s_obj in sn_rows:
+                s_obj.status = "damaged"
+                db.session.add(InventoryMovementSerial(company_id=cid, movement_id=mv.id, serial_id=s_obj.id))
+    return mv
 
 
 # ---------------------------------------------------------------------------
@@ -578,4 +910,8 @@ def review_inventory_transfer_approval(
         tr.approval_status = decision
         tr.approved_by_id = actor.id
         tr.approved_at = datetime.now(timezone.utc)
+        if decision == "approved" and tr.status == "requested":
+            tr.status = "approved"
+        elif decision == "rejected" and tr.status == "requested":
+            tr.status = "cancelled"
     return tr

@@ -1,7 +1,7 @@
 {% extends "layouts/inv_shell.html" %}
 {% block main_width_class %}adm-main-narrow{% endblock %}
 {% block page_subtitle %}
-<p class="adm-page-sub">Register a supplier organization with GST compliance and point-of-contact details.</p>
+<p class="adm-page-sub">Register a supplier organization with GST/PAN compliance, category, payment terms, and contact details.</p>
 {% endblock %}
 {% block page_actions %}
 <a href="/suppliers" class="adm-btn"><i class="bi bi-arrow-left"></i>Back to Suppliers</a>
@@ -14,18 +14,28 @@
   <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
   <section class="adm-section">
     <div class="adm-section-head">
-      <h2 class="adm-section-title">Supplier Profile &amp; Address</h2>
+      <h2 class="adm-section-title">Supplier Profile, Compliance &amp; Terms</h2>
     </div>
     <div class="crm-form-grid">
       <div class="row g-3">
-        <div class="col-md-4"><label class="crm-field-label">Supplier Name <span class="crm-req">*</span></label><input type="text" name="name" class="adm-input" required /></div>
+        <div class="col-md-5"><label class="crm-field-label">Supplier Company Name <span class="crm-req">*</span></label><input type="text" name="name" class="adm-input" required /></div>
+        <div class="col-md-4"><label class="crm-field-label">Supplier Category</label><select name="supplier_category" class="adm-select">{% for v, l in supplier_categories %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><label class="crm-field-label">Payment Terms (Days)</label><input type="number" min="0" max="365" name="payment_terms_days" value="30" class="adm-input font-mono" /></div>
         <div class="col-md-4"><label class="crm-field-label">Contact Person</label><input type="text" name="contact_person" class="adm-input" /></div>
-        <div class="col-md-4"><label class="crm-field-label">Phone</label><input type="text" name="phone" class="adm-input font-mono" /></div>
-        <div class="col-md-4"><label class="crm-field-label">Email</label><input type="email" name="email" class="adm-input" /></div>
-        <div class="col-md-4"><label class="crm-field-label">GSTIN</label><input type="text" name="gstin" class="adm-input font-mono text-uppercase" /></div>
+        <div class="col-md-4"><label class="crm-field-label">Mobile / Phone</label><input type="text" name="phone" class="adm-input font-mono" /></div>
+        <div class="col-md-4"><label class="crm-field-label">Email Address</label><input type="email" name="email" class="adm-input" /></div>
+        <div class="col-md-4"><label class="crm-field-label">GSTIN (15-Char)</label><input type="text" name="gstin" maxlength="15" class="adm-input font-mono text-uppercase" /></div>
+        <div class="col-md-3"><label class="crm-field-label">PAN (10-Char)</label><input type="text" name="pan" maxlength="10" class="adm-input font-mono text-uppercase" /></div>
         <div class="col-md-2"><label class="crm-field-label">City</label><input type="text" name="city" class="adm-input" /></div>
         <div class="col-md-2"><label class="crm-field-label">State</label><input type="text" name="state" class="adm-input" /></div>
-        <div class="col-12"><label class="crm-field-label">Registered Address</label><input type="text" name="address" class="adm-input" /></div>
+        <div class="col-md-1"><label class="crm-field-label">PIN</label><input type="text" name="pin_code" maxlength="6" class="adm-input font-mono" /></div>
+        <div class="col-12"><label class="crm-field-label">Business Address</label><input type="text" name="address" class="adm-input" /></div>
+        <div class="col-12"><label class="crm-field-label">Products / Categories Supplied</label><input type="text" name="products_supplied" class="adm-input" placeholder="e.g. TOPCon 550W Panels, Sungrow Inverters, DC Cables" /></div>
+        {% if can_view_sup_fin %}
+        <div class="col-md-4"><label class="crm-field-label">Bank Name</label><input type="text" name="bank_name" class="adm-input" /></div>
+        <div class="col-md-4"><label class="crm-field-label">Bank Account #</label><input type="text" name="bank_account_no" class="adm-input font-mono" /></div>
+        <div class="col-md-4"><label class="crm-field-label">IFSC Code</label><input type="text" name="ifsc" maxlength="16" class="adm-input font-mono text-uppercase" /></div>
+        {% endif %}
         <div class="col-12"><label class="crm-field-label">Notes</label><textarea name="notes" rows="2" class="adm-textarea"></textarea></div>
       </div>
     </div>

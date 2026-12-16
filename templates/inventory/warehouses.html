@@ -1,6 +1,6 @@
 {% extends "layouts/inv_shell.html" %}
 {% block page_subtitle %}
-<p class="adm-page-sub">Configure physical storage hubs, site stores, transit locations, and responsible store managers.</p>
+<p class="adm-page-sub">Manage physical storage hubs, site stores, warehouse stock valuations, and assigned managers.</p>
 {% endblock %}
 {% block page_actions %}
 {% if can_manage %}
@@ -13,56 +13,58 @@
 {% block content %}
 <div class="adm-panel">
   <div class="adm-panel-head">
-    <h2 class="adm-panel-title">Warehouses &amp; Store Managers ({{ warehouses|length }})</h2>
+    <h2 class="adm-panel-title">Warehouses &amp; Store Hubs ({{ warehouses|length }})</h2>
   </div>
   <div class="table-responsive">
     <table class="adm-table">
       <thead>
         <tr>
           <th>Code</th>
-          <th>Name &amp; Site Address</th>
-          <th>Warehouse Type</th>
+          <th>Name &amp; Address</th>
+          <th>Type</th>
+          <th class="text-end">SKUs</th>
+          <th class="text-end">Available</th>
+          <th class="text-end">Reserved</th>
+          <th class="text-end">Damaged</th>
+          {% if can_view_cost %}<th class="text-end">Valuation</th>{% endif %}
           <th>Status</th>
-          <th>Assigned Manager</th>
+          <th>Manager</th>
+          <th class="text-end">Manage</th>
         </tr>
       </thead>
       <tbody>
         {% for w in warehouses %}
           {% set mgr = users_map.get(w.manager_user_id) %}
+          {% set st = wh_stats.get(w.id, {}) %}
           <tr>
             <td>
-              <span class="font-mono fw-semibold">{{ w.code }}</span>
+              <a href="/inventory/warehouses/{{ w.id }}" class="crm-link font-mono fw-semibold">{{ w.code }}</a>
               {% if w.is_default %}<span class="adm-pill adm-pill-success ms-1" style="font-size:0.65rem;">Default</span>{% endif %}
             </td>
             <td>
-              <div class="fw-medium">{{ w.name }}</div>
+              <a href="/inventory/warehouses/{{ w.id }}" class="crm-link fw-medium">{{ w.name }}</a>
               <div class="crm-table-sub">{{ w.address }}{% if w.city %} {{ w.city }}{% endif %}{% if w.state %}, {{ w.state }}{% endif %}{% if w.pin_code %} - {{ w.pin_code }}{% endif %}</div>
             </td>
             <td><span class="adm-pill" style="font-size:0.69rem;">{{ w.warehouse_type|replace('_',' ')|title }}</span></td>
+            <td class="text-end font-mono">{{ st.get('skus', 0) }}</td>
+            <td class="text-end font-mono fw-semibold">{{ st.get('available', 0) }}</td>
+            <td class="text-end font-mono text-muted">{{ st.get('reserved', 0) }}</td>
+            <td class="text-end font-mono {% if st.get('damaged', 0) > 0 %}text-danger{% endif %}">{{ st.get('damaged', 0) }}</td>
+            {% if can_view_cost %}
+            <td class="text-end font-mono fw-semibold">{{ st.get('valuation_inr', 0)|inr }}</td>
+            {% endif %}
             <td>
               <span class="adm-pill {% if w.is_active %}adm-pill-success{% else %}crm-pill-slate{% endif %}">
                 <span class="adm-dot"></span>{{ 'Active' if w.is_active else 'Inactive' }}
               </span>
             </td>
-            <td>
-              {% if can_manage %}
-              <form method="post" class="d-flex gap-1 align-items-center">
-                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
-                <input type="hidden" name="action" value="assign_manager" />
-                <input type="hidden" name="warehouse_id" value="{{ w.id }}" />
-                <select name="manager_user_id" class="adm-select" style="height:28px;max-width:220px;font-size:0.75rem;">
-                  <option value="">-- Unassigned --</option>
-                  {% for u in company_users %}<option value="{{ u.id }}" {% if w.manager_user_id == u.id %}selected{% endif %}>{{ u.email }}</option>{% endfor %}
-                </select>
-                <button class="adm-btn adm-btn-sm">Save</button>
-              </form>
-              {% else %}
-              <span style="font-size:0.79rem;">{{ mgr.email if mgr else 'Unassigned' }}</span>
-              {% endif %}
+            <td style="font-size:0.78rem;">{{ mgr.email if mgr else 'Unassigned' }}</td>
+            <td class="text-end text-nowrap">
+              <a href="/inventory/warehouses/{{ w.id }}" class="adm-btn adm-btn-sm">Stock &amp; Edit</a>
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="5" class="text-center py-5" style="color:var(--adm-text-muted);">No warehouses configured yet.</td></tr>
+          <tr><td colspan="{{ 11 if can_view_cost else 10 }}" class="text-center py-5" style="color:var(--adm-text-muted);">No warehouses configured yet.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -70,7 +72,7 @@
 </div>
 
 {% if can_manage %}
-<aside id="createWarehouseDrawer" class="adm-drawer">
+<aside id="createWarehouseDrawer" class="adm-drawer adm-drawer-lg">
   <div class="adm-drawer-head">
     <div>
       <h3 class="adm-panel-title">Add Warehouse</h3>
@@ -82,35 +84,16 @@
     <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
     <div class="adm-drawer-body">
       <div class="row g-3">
-        <div class="col-6">
-          <label class="crm-field-label">Code <span class="crm-req">*</span></label>
-          <input type="text" name="code" class="adm-input font-mono text-uppercase" placeholder="e.g. MAIN" required />
-        </div>
-        <div class="col-6">
-          <label class="crm-field-label">Name <span class="crm-req">*</span></label>
-          <input type="text" name="name" class="adm-input" placeholder="Main Pune Hub" required />
-        </div>
-        <div class="col-6">
-          <label class="crm-field-label">Type</label>
-          <select name="warehouse_type" class="adm-select">{% for v, l in warehouse_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
-        </div>
-        <div class="col-6">
-          <label class="crm-field-label">City</label>
-          <input type="text" name="city" class="adm-input" />
-        </div>
-        <div class="col-12">
-          <label class="crm-field-label">Warehouse Manager</label>
-          <select name="manager_user_id" class="adm-select">
-            <option value="">-- Optional --</option>
-            {% for u in company_users %}<option value="{{ u.id }}">{{ u.email }}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="col-12">
-          <div class="form-check">
-            <input class="form-check-input" type="checkbox" name="is_default" id="defWh" />
-            <label class="form-check-label small" for="defWh">Set as default warehouse</label>
-          </div>
-        </div>
+        <div class="col-md-4"><label class="crm-field-label">Code <span class="crm-req">*</span></label><input type="text" name="code" class="adm-input font-mono text-uppercase" placeholder="e.g. MAIN" required /></div>
+        <div class="col-md-5"><label class="crm-field-label">Name <span class="crm-req">*</span></label><input type="text" name="name" class="adm-input" placeholder="Main Pune Hub" required /></div>
+        <div class="col-md-3"><label class="crm-field-label">Type</label><select name="warehouse_type" class="adm-select">{% for v, l in warehouse_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-8"><label class="crm-field-label">Address</label><input type="text" name="address" class="adm-input" /></div>
+        <div class="col-md-4"><label class="crm-field-label">Warehouse GSTIN</label><input type="text" name="gstin" maxlength="15" class="adm-input font-mono text-uppercase" /></div>
+        <div class="col-md-4"><label class="crm-field-label">City</label><input type="text" name="city" class="adm-input" /></div>
+        <div class="col-md-4"><label class="crm-field-label">State</label><input type="text" name="state" class="adm-input" /></div>
+        <div class="col-md-4"><label class="crm-field-label">PIN Code</label><input type="text" name="pin_code" maxlength="6" class="adm-input font-mono" /></div>
+        <div class="col-12"><label class="crm-field-label">Warehouse Manager</label><select name="manager_user_id" class="adm-select"><option value="">-- Optional --</option>{% for u in company_users %}<option value="{{ u.id }}">{{ u.email }}</option>{% endfor %}</select></div>
+        <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_default" id="defWh" /><label class="form-check-label small" for="defWh">Set as default warehouse</label></div></div>
       </div>
     </div>
     <div class="adm-drawer-foot">

@@ -11,7 +11,8 @@
 {{ {
   "letterheadConfig": lh,
   "presets": presets_data,
-  "leads": leads_data
+  "leads": leads_data,
+  "prefillItems": prefill_items|default([])
 }|tojson }}
 </script>
 
@@ -114,11 +115,11 @@
         <div class="crm-form-grid">
           <div class="row g-2">
             <div class="col-md-6"><label class="crm-field-label">Quotation Title <span class="crm-req">*</span></label><input id="nqTitle" type="text" name="title" value="{{ prefill.title|default('Solar Rooftop Proposal') }}" class="adm-input" required /></div>
-            <div class="col-md-3"><label class="crm-field-label">Segment</label><select id="nqSegment" name="segment" class="adm-select"><option value="residential" {% if prefill.segment != 'commercial' %}selected{% endif %}>Residential</option><option value="commercial" {% if prefill.segment == 'commercial' %}selected{% endif %}>Commercial</option></select></div>
+            <div class="col-md-3"><label class="crm-field-label">Segment</label><select id="nqSegment" name="segment" class="adm-select"><option value="residential" {% if prefill.segment == 'residential' %}selected{% endif %}>Residential</option><option value="commercial" {% if prefill.segment == 'commercial' %}selected{% endif %}>Commercial</option><option value="industrial" {% if prefill.segment == 'industrial' %}selected{% endif %}>Industrial</option></select></div>
             <div class="col-md-3"><label class="crm-field-label">Tax Mode</label><select id="nqTaxMode" name="tax_mode" class="adm-select">{% for v, l in tax_modes %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
 
             <div class="col-md-3"><label class="crm-field-label">Capacity (kW)</label><input id="nqCap" type="number" step="0.01" name="system_capacity_kw" value="{{ prefill.system_capacity_kw|default('3.00') }}" class="adm-input font-mono" /></div>
-            <div class="col-md-3"><label class="crm-field-label">Discount (INR)</label><input id="nqDiscount" type="number" step="0.01" name="discount_inr" value="0.00" class="adm-input font-mono" /></div>
+            <div class="col-md-3"><label class="crm-field-label">Discount (INR)</label><input id="nqDiscount" type="number" step="0.01" name="discount_inr" value="{{ prefill.discount_inr|default('0.00') }}" class="adm-input font-mono" /></div>
             <div class="col-md-3"><label class="crm-field-label">Subsidy (INR)</label><input id="nqSubsidy" type="number" step="0.01" name="subsidy_inr" value="{{ prefill.subsidy_inr|default('0.00') }}" class="adm-input font-mono" /></div>
             <div class="col-md-3"><label class="crm-field-label">Valid Until</label><input id="nqValidUntil" type="date" name="valid_until" class="adm-input" /></div>
           </div>

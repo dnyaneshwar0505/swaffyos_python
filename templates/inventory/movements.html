@@ -3,6 +3,7 @@
 <p class="adm-page-sub">Immutable stock movement audit trail across warehouses, GRNs, projects, damages, and transfers.</p>
 {% endblock %}
 {% block page_actions %}
+<a href="/inventory/reports?report=stock_movements&warehouse_id={{ wh_filter }}&product_id={{ prod_filter }}&project_id={{ proj_filter }}&movement_type={{ mv_type }}&date_from={{ date_from }}&date_to={{ date_to }}" class="adm-btn"><i class="bi bi-file-earmark-spreadsheet"></i>Export Report</a>
 <a href="/inventory/operations" class="adm-btn adm-btn-primary"><i class="bi bi-sliders2-vertical"></i>Stock Operations</a>
 {% endblock %}
 
@@ -10,17 +11,40 @@
 <div class="adm-panel">
   <div class="adm-panel-head">
     <form method="get" action="/inventory/movements" class="d-flex flex-wrap align-items-center gap-2 w-100">
-      <div style="width:220px;">
+      <div style="width:185px;">
         <select name="warehouse_id" class="adm-select">
           <option value="">All Warehouses</option>
           {% for w in warehouses %}<option value="{{ w.id }}" {{ 'selected' if wh_filter == (w.id|string) else '' }}>{{ w.code }} - {{ w.name }}</option>{% endfor %}
         </select>
       </div>
-      <div style="flex: 1 1 220px; max-width: 320px;">
-        <input type="text" name="movement_type" value="{{ mv_type }}" placeholder="Movement type e.g. grn_receipt, project_issue..." class="adm-input" />
+      <div style="width:200px;">
+        <select name="product_id" class="adm-select">
+          <option value="">All Products</option>
+          {% for p in products %}<option value="{{ p.id }}" {{ 'selected' if prod_filter == (p.id|string) else '' }}>{{ p.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div style="width:190px;">
+        <select name="project_id" class="adm-select">
+          <option value="">All Projects</option>
+          {% for pr in projects %}<option value="{{ pr.id }}" {{ 'selected' if proj_filter == (pr.id|string) else '' }}>{{ pr.project_number }} - {{ pr.project_name|truncate(22, True, '..') }}</option>{% endfor %}
+        </select>
+      </div>
+      <div style="width:180px;">
+        <select name="movement_type" class="adm-select">
+          <option value="">All Movement Types</option>
+          {% for k, lbl in movement_type_labels.items() %}
+          <option value="{{ k }}" {{ 'selected' if mv_type == k else '' }}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div style="width:138px;">
+        <input type="date" name="date_from" value="{{ date_from }}" class="adm-input" title="From Date" />
+      </div>
+      <div style="width:138px;">
+        <input type="date" name="date_to" value="{{ date_to }}" class="adm-input" title="To Date" />
       </div>
       <button type="submit" class="adm-btn adm-btn-primary">Filter</button>
-      {% if wh_filter or mv_type %}
+      {% if wh_filter or prod_filter or proj_filter or mv_type or date_from or date_to %}
       <a href="/inventory/movements" class="adm-btn">Reset</a>
       {% endif %}
       <span class="ms-auto font-mono" style="font-size:0.74rem;color:var(--adm-text-muted);">{{ pagination.total if pagination else movements|length }} movements</span>
@@ -35,30 +59,43 @@
           <th>Warehouse</th>
           <th>Product</th>
           <th>Movement Type</th>
+          <th>Project</th>
           <th class="text-end">Qty Delta</th>
           <th class="text-end">Dmg Delta</th>
-          <th class="text-end">Cost Impact</th>
+          {% if can_view_cost %}<th class="text-end">Cost Impact</th>{% endif %}
+          <th>Reference</th>
           <th>Actor</th>
-          <th>Reason</th>
+          <th>Reason / Remarks</th>
         </tr>
       </thead>
       <tbody>
         {% for m in movements %}
-          {% set mc = cost_map.get(m.id) %}
+          {% set mc = cost_map.get(m.id) if can_view_cost else none %}
           {% set u = users_map.get(m.actor_user_id) %}
+          {% set proj = projects_map.get(m.project_id) if m.project_id else none %}
           <tr>
             <td class="font-mono text-nowrap" style="font-size:0.73rem;color:var(--adm-text-muted);">{{ m.created_at|app_dt }}</td>
-            <td class="font-mono">{{ m.warehouse.code }}</td>
-            <td style="font-weight:500;">{{ m.company_product.name }}</td>
-            <td><span class="adm-pill font-mono" style="font-size:0.68rem;">{{ m.movement_type }}</span></td>
+            <td class="font-mono">{{ m.warehouse.code if m.warehouse else '-' }}</td>
+            <td style="font-weight:500;">{{ m.company_product.name if m.company_product else '-' }}</td>
+            <td>
+              <span class="adm-pill font-mono" style="font-size:0.68rem;">
+                {{ movement_type_labels.get(m.movement_type, m.movement_type) }}
+              </span>
+            </td>
+            <td style="font-size:0.78rem;">
+              {% if proj %}
+              <a href="/projects/{{ proj.id }}" class="crm-link font-mono">{{ proj.project_number }}</a>
+              {% else %}-{% endif %}
+            </td>
             <td class="text-end font-mono fw-semibold {% if m.qty_delta < 0 %}text-danger{% elif m.qty_delta > 0 %}text-success{% endif %}">{{ m.qty_delta }}</td>
             <td class="text-end font-mono {% if m.damaged_qty_delta > 0 %}text-danger{% endif %}">{{ m.damaged_qty_delta }}</td>
-            <td class="text-end font-mono">{{ mc.total_cost_inr|inr if mc else '-' }}</td>
+            {% if can_view_cost %}<td class="text-end font-mono">{{ mc.total_cost_inr|inr if mc else '-' }}</td>{% endif %}
+            <td class="font-mono" style="font-size:0.72rem;color:var(--adm-text-muted);">{{ m.reference_type or '-' }}</td>
             <td style="font-size:0.76rem;color:var(--adm-text-muted);">{{ u.email if u else '-' }}</td>
             <td style="font-size:0.78rem;">{{ m.reason or '-' }}</td>
           </tr>
         {% else %}
-          <tr><td colspan="9" class="text-center py-5" style="color:var(--adm-text-muted);">No stock movements match the filter.</td></tr>
+          <tr><td colspan="{{ 11 if can_view_cost else 10 }}" class="text-center py-5" style="color:var(--adm-text-muted);">No stock movements match the filter.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -68,8 +105,8 @@
   <div class="adm-panel-head border-top border-bottom-0">
     <span style="font-size:0.76rem;color:var(--adm-text-muted);">Showing {{ movements|length }} of {{ pagination.total }} (Page {{ pagination.page }} of {{ pagination.pages }})</span>
     <div class="d-flex gap-1">
-      {% if pagination.has_prev %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page - 1 }}&warehouse_id={{ wh_filter }}&movement_type={{ mv_type }}">Previous</a>{% endif %}
-      {% if pagination.has_next %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page + 1 }}&warehouse_id={{ wh_filter }}&movement_type={{ mv_type }}">Next</a>{% endif %}
+      {% if pagination.has_prev %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page - 1 }}&warehouse_id={{ wh_filter }}&product_id={{ prod_filter }}&project_id={{ proj_filter }}&movement_type={{ mv_type }}&date_from={{ date_from }}&date_to={{ date_to }}">Previous</a>{% endif %}
+      {% if pagination.has_next %}<a class="adm-btn adm-btn-sm" href="?page={{ pagination.page + 1 }}&warehouse_id={{ wh_filter }}&product_id={{ prod_filter }}&project_id={{ proj_filter }}&movement_type={{ mv_type }}&date_from={{ date_from }}&date_to={{ date_to }}">Next</a>{% endif %}
     </div>
   </div>
   {% endif %}

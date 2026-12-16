@@ -1,0 +1,199 @@
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Purchase Order {{ po.po_number }} &bull; {{ po.supplier.name if po.supplier else '-' }} &rarr; {{ po.warehouse.code if po.warehouse else '-' }}</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/procurement" class="adm-btn"><i class="bi bi-arrow-left"></i>All POs</a>
+<a href="/api/procurement/po/{{ po.id }}/pdf" target="_blank" class="adm-btn"><i class="bi bi-file-earmark-pdf"></i>Print / Download PDF</a>
+{% if can_manage and po.status == 'draft' %}
+<form method="post" class="d-inline">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+  <input type="hidden" name="action" value="approve_po" />
+  <input type="hidden" name="po_id" value="{{ po.id }}" />
+  <button name="decision" value="submit" class="adm-btn adm-btn-primary">Submit for Approval</button>
+</form>
+{% elif can_approve and po.status in ('draft', 'pending_approval') %}
+<form method="post" class="d-inline">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+  <input type="hidden" name="action" value="approve_po" />
+  <input type="hidden" name="po_id" value="{{ po.id }}" />
+  <button name="decision" value="approved" class="adm-btn adm-btn-primary">Approve PO</button>
+</form>
+{% elif can_manage and po.status == 'approved' %}
+<form method="post" class="d-inline">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+  <input type="hidden" name="action" value="approve_po" />
+  <input type="hidden" name="po_id" value="{{ po.id }}" />
+  <button name="decision" value="sent" class="adm-btn adm-btn-primary">Mark Sent to Supplier</button>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip mb-4">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Status</div>
+    <div class="adm-metric-value" style="font-size:1.05rem;">
+      <span class="adm-pill {% if po.status == 'received' %}adm-pill-success{% elif po.status in ('approved', 'sent') %}crm-pill-blue{% else %}adm-pill-warn{% endif %}">
+        {{ 'Fully Received' if po.status == 'received' else po.status|replace('_',' ')|title }}
+      </span>
+    </div>
+    <div class="adm-metric-meta font-mono">Order Date: {{ po.order_date }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Supplier</div>
+    <div class="adm-metric-value" style="font-size:1.0rem;">
+      {% if po.supplier %}<a href="/suppliers/{{ po.supplier.id }}" class="crm-link">{{ po.supplier.name }}</a>{% else %}-{% endif %}
+    </div>
+    <div class="adm-metric-meta">{{ po.payment_terms or 'Standard terms' }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Delivery Warehouse</div>
+    <div class="adm-metric-value font-mono" style="font-size:1.0rem;">
+      {% if po.warehouse %}<a href="/inventory/warehouses/{{ po.warehouse.id }}" class="crm-link">{{ po.warehouse.code }}</a>{% else %}-{% endif %}
+    </div>
+    <div class="adm-metric-meta">ETA: {{ po.expected_date or 'Not set' }}</div>
+  </div>
+  {% if can_view_cost %}
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Total PO Value</div>
+    <div class="adm-metric-value font-mono">{{ po.total_amount_inr|inr }}</div>
+    <div class="adm-metric-meta">Sub {{ po.subtotal_inr|inr }} + GST {{ po.gst_amount_inr|inr }}</div>
+  </div>
+  {% else %}
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">GRNs Logged</div>
+    <div class="adm-metric-value font-mono">{{ grns|length }}</div>
+    <div class="adm-metric-meta">Source PR: {{ pr_obj.pr_number if pr_obj else '-' }}</div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="adm-panel mb-4">
+  <div class="adm-panel-head">
+    <div>
+      <h2 class="adm-panel-title">Ordered Line Items ({{ po.lines|length }})</h2>
+      <div class="crm-table-sub">Delivery Address: {{ po.delivery_address or (po.warehouse.address if po.warehouse and po.warehouse.address else '-') }}</div>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th class="text-end">Ordered</th>
+          <th class="text-end">Received</th>
+          <th class="text-end">Pending</th>
+          {% if can_view_cost %}
+          <th class="text-end">Unit Rate</th>
+          <th class="text-end">Disc %</th>
+          <th class="text-end">GST %</th>
+          <th class="text-end">Line Total</th>
+          {% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for ln in po.lines %}
+        <tr>
+          <td class="fw-medium">{{ ln.product.name if ln.product else 'Item' }} <span class="font-mono text-muted">({{ ln.unit_of_measure }})</span></td>
+          <td class="text-end font-mono">{{ ln.ordered_qty }}</td>
+          <td class="text-end font-mono text-success fw-semibold">{{ ln.received_qty }}</td>
+          <td class="text-end font-mono">{{ ln.ordered_qty - ln.received_qty }}</td>
+          {% if can_view_cost %}
+          <td class="text-end font-mono">{{ ln.unit_price_inr|inr }}</td>
+          <td class="text-end font-mono">{{ ln.discount_pct or 0 }}%</td>
+          <td class="text-end font-mono">{{ ln.gst_rate_pct }}%</td>
+          <td class="text-end font-mono fw-semibold">{{ ln.line_total_inr|inr }}</td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_manage and po.status in ('approved', 'sent', 'partially_received') %}
+<div class="adm-panel mb-4">
+  <div class="adm-panel-head"><h2 class="adm-panel-title">Receive Goods Receipt Note (GRN)</h2></div>
+  <div class="adm-panel-body">
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+      <input type="hidden" name="action" value="receive_grn" />
+      <input type="hidden" name="po_id" value="{{ po.id }}" />
+      <input type="hidden" name="submission_token" value="{{ new_submission_token }}" />
+      {% for ln in po.lines %}
+        {% set rem = ln.ordered_qty - ln.received_qty %}
+        {% if rem > 0 %}
+        <div class="row g-2 mb-2 align-items-center">
+          <input type="hidden" name="po_line_id" value="{{ ln.id }}" />
+          <div class="col-md-3 fw-medium">{{ ln.product.name if ln.product else 'Item' }} <span class="font-mono text-muted">(Pend: {{ rem }})</span></div>
+          <div class="col-md-2"><label class="crm-field-label">Accepted</label><input type="number" step="0.001" min="0" max="{{ rem }}" name="received_qty" value="{{ rem }}" class="adm-input font-mono" /></div>
+          <div class="col-md-1"><label class="crm-field-label">Dmg</label><input type="number" step="0.001" min="0" name="damaged_qty" value="0" class="adm-input font-mono" /></div>
+          <div class="col-md-1"><label class="crm-field-label">Rej</label><input type="number" step="0.001" min="0" name="rejected_qty" value="0" class="adm-input font-mono" /></div>
+          <div class="col-md-5"><label class="crm-field-label">Serials / Notes</label><input type="text" name="serial_numbers" placeholder="{% if ln.product and ln.product.is_serial_tracked %}Comma or newline separated serials{% else %}Inspection note{% endif %}" class="adm-input font-mono" /></div>
+        </div>
+        {% endif %}
+      {% endfor %}
+      <div class="row g-2 mt-2">
+        <div class="col-md-3"><select name="warehouse_id" class="adm-select">{% for w in warehouses %}<option value="{{ w.id }}" {{ 'selected' if w.id == po.warehouse_id else '' }}>{{ w.code }} - {{ w.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><input type="text" name="challan_number" placeholder="Delivery Reference / Challan #" class="adm-input" /></div>
+        <div class="col-md-3"><input type="date" name="receipt_date" class="adm-input" /></div>
+        <div class="col-md-3"><button type="submit" class="adm-btn adm-btn-primary w-100">Post GRN to Stock</button></div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-lg-{{ 6 if can_view_cost else 12 }}">
+    <div class="adm-panel">
+      <div class="adm-panel-head"><h2 class="adm-panel-title">Linked GRNs ({{ grns|length }})</h2></div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>GRN #</th><th>Date</th><th>Challan</th>{% if can_view_cost %}<th class="text-end">Value</th>{% endif %}</tr></thead>
+          <tbody>
+            {% for g in grns %}
+            <tr>
+              <td class="font-mono fw-semibold">{{ g.grn_number }}</td>
+              <td class="font-mono">{{ g.receipt_date }}</td>
+              <td class="font-mono">{{ g.challan_number or '-' }}</td>
+              {% if can_view_cost %}<td class="text-end font-mono">{{ g.total_value_inr|inr }}</td>{% endif %}
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center py-4 text-muted">No GRNs recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% if can_view_cost %}
+  <div class="col-lg-6">
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Supplier Bills ({{ po_bills|length }})</h2>
+        <a href="/procurement/bills" class="adm-btn adm-btn-sm">Bills &amp; AP</a>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>Bill #</th><th>Status</th><th class="text-end">Total</th><th class="text-end">Balance</th></tr></thead>
+          <tbody>
+            {% for b in po_bills %}
+            <tr>
+              <td class="font-mono fw-semibold">{{ b.bill_number }}</td>
+              <td><span class="adm-pill">{{ b.status|replace('_',' ')|title }}</span></td>
+              <td class="text-end font-mono">{{ b.total_amount_inr|inr }}</td>
+              <td class="text-end font-mono text-danger">{{ b.balance_due_inr|inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center py-4 text-muted">No supplier bills linked to this PO yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

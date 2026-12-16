@@ -131,7 +131,7 @@ def _current_unit_cost(cid: uuid.UUID, wh_id: uuid.UUID, prod_id: uuid.UUID, ser
     return None
 
 
-def create_warehouse(*, ctx: WorkspaceAuthorizationContext, actor: User, code: str, name: str, warehouse_type: str = "main", city: str = "", state: str = "", pin_code: str = "", address: str = "", is_default: bool = False) -> Warehouse:
+def create_warehouse(*, ctx: WorkspaceAuthorizationContext, actor: User, code: str, name: str, warehouse_type: str = "main", city: str = "", state: str = "", pin_code: str = "", address: str = "", gstin: str = "", manager_user_id: uuid.UUID | None = None, is_default: bool = False) -> Warehouse:
     require_active_workspace_permission(ctx, "inventory:manage_warehouses")
     cid = uuid.UUID(ctx.company_id)
     clean_code = code.strip().upper()
@@ -154,6 +154,8 @@ def create_warehouse(*, ctx: WorkspaceAuthorizationContext, actor: User, code: s
             state=state.strip()[:80],
             pin_code=pin_code.strip()[:6],
             address=address.strip()[:300],
+            gstin=gstin.strip().upper()[:15],
+            manager_user_id=manager_user_id,
             is_default=is_default,
             created_by_id=actor.id,
         )
@@ -161,15 +163,86 @@ def create_warehouse(*, ctx: WorkspaceAuthorizationContext, actor: User, code: s
     return wh
 
 
-def set_reorder_level(*, ctx: WorkspaceAuthorizationContext, actor: User, warehouse: Warehouse, product: CompanyProduct, reorder_level: Decimal) -> InventoryBalance:
+def update_warehouse(
+    *,
+    ctx: WorkspaceAuthorizationContext,
+    actor: User,
+    warehouse: Warehouse,
+    code: str,
+    name: str,
+    warehouse_type: str = "main",
+    city: str = "",
+    state: str = "",
+    pin_code: str = "",
+    address: str = "",
+    gstin: str = "",
+    manager_user_id: uuid.UUID | None = None,
+    is_default: bool = False,
+    is_active: bool = True,
+) -> Warehouse:
+    require_active_workspace_permission(ctx, "inventory:manage_warehouses")
+    if str(warehouse.company_id) != ctx.company_id:
+        raise InventoryServiceError("Warehouse not found.")
+    cid = uuid.UUID(ctx.company_id)
+    clean_code = code.strip().upper()[:24]
+    if not clean_code or not name.strip():
+        raise InventoryServiceError("Warehouse code and name are required.")
+    dup = db.session.query(Warehouse).filter(
+        Warehouse.company_id == cid, Warehouse.code == clean_code, Warehouse.id != warehouse.id
+    ).first()
+    if dup:
+        raise InventoryServiceError(f"Warehouse code '{clean_code}' already exists.")
+    with portable_atomic():
+        if is_default:
+            db.session.query(Warehouse).filter(Warehouse.company_id == cid, Warehouse.id != warehouse.id, Warehouse.is_default.is_(True)).update({"is_default": False})
+        warehouse.code = clean_code
+        warehouse.name = name.strip()[:120]
+        warehouse.warehouse_type = warehouse_type
+        warehouse.city = city.strip()[:80]
+        warehouse.state = state.strip()[:80]
+        warehouse.pin_code = pin_code.strip()[:6]
+        warehouse.address = address.strip()[:300]
+        warehouse.gstin = gstin.strip().upper()[:15]
+        warehouse.manager_user_id = manager_user_id
+        warehouse.is_default = is_default
+        warehouse.is_active = is_active
+        warehouse.updated_by_id = actor.id
+    return warehouse
+
+
+def set_reorder_level(
+    *,
+    ctx: WorkspaceAuthorizationContext,
+    actor: User,
+    warehouse: Warehouse,
+    product: CompanyProduct,
+    reorder_level: Decimal,
+    min_stock_level: Decimal | None = None,
+    max_stock_level: Decimal | None = None,
+    suggested_reorder_qty: Decimal | None = None,
+    preferred_supplier_id: uuid.UUID | None = None,
+    bin_location: str | None = None,
+) -> InventoryBalance:
     require_active_workspace_permission(ctx, "inventory:manage_reorder_levels")
-    if reorder_level < 0:
-        raise InventoryServiceError("Reorder level cannot be negative.")
+    if reorder_level < 0 or (min_stock_level is not None and min_stock_level < 0) or (max_stock_level is not None and max_stock_level < 0):
+        raise InventoryServiceError("Stock threshold levels cannot be negative.")
     cid = uuid.UUID(ctx.company_id)
     with portable_atomic():
         bal = _get_or_create_balance_locked(cid, warehouse.id, product.id)
         prev = bal.reorder_level
         bal.reorder_level = reorder_level
+        if min_stock_level is not None:
+            bal.min_stock_level = min_stock_level
+        if max_stock_level is not None:
+            bal.max_stock_level = max_stock_level
+        if suggested_reorder_qty is not None:
+            bal.suggested_reorder_qty = max(Decimal("0"), suggested_reorder_qty)
+        if preferred_supplier_id is not None or preferred_supplier_id is None:
+            if preferred_supplier_id:
+                sup = db.session.query(Supplier).filter_by(id=preferred_supplier_id, company_id=cid).first()
+                bal.preferred_supplier_id = sup.id if sup else None
+        if bin_location is not None:
+            bal.bin_location = bin_location.strip()[:64]
         db.session.add(InventoryReorderAuditLog(company_id=cid, balance_id=bal.id, previous_level=prev, new_level=reorder_level, actor_user_id=actor.id))
     return bal
 
@@ -605,6 +678,144 @@ def review_damage_recovery_request(
     return req
 
 
+def submit_transfer_request(
+    *,
+    ctx: WorkspaceAuthorizationContext,
+    actor: User,
+    from_warehouse: Warehouse,
+    to_warehouse: Warehouse,
+    items: list[dict],
+    require_approval: bool = True,
+    vehicle_number: str = "",
+    driver_name: str = "",
+    challan_number: str = "",
+    notes: str = "",
+) -> InventoryTransfer:
+    require_active_workspace_permission(ctx, "inventory:manage_transfers")
+    if from_warehouse.id == to_warehouse.id or not items:
+        raise InventoryServiceError("Valid distinct warehouses and at least one product line are required.")
+    cid = uuid.UUID(ctx.company_id)
+    if str(from_warehouse.company_id) != ctx.company_id or str(to_warehouse.company_id) != ctx.company_id:
+        raise InventoryServiceError("Warehouse not found.")
+
+    with portable_atomic():
+        counter = db.session.execute(lock_select(db.select(CompanyTransferCounter).filter_by(company_id=cid))).scalar_one_or_none()
+        if not counter:
+            counter = CompanyTransferCounter(company_id=cid, last_number=0)
+            db.session.add(counter)
+            db.session.flush()
+        counter.last_number += 1
+        tr_num = f"TRF-{counter.last_number:04d}"
+
+        tr = InventoryTransfer(
+            company_id=cid,
+            transfer_number=tr_num,
+            from_warehouse_id=from_warehouse.id,
+            to_warehouse_id=to_warehouse.id,
+            mode="two_step",
+            status="requested",
+            approval_status="pending" if require_approval else "approved",
+            approved_by_id=None if require_approval else actor.id,
+            approved_at=None if require_approval else datetime.now(timezone.utc),
+            vehicle_number=vehicle_number.strip()[:40],
+            driver_name=driver_name.strip()[:120],
+            challan_number=challan_number.strip()[:40],
+            notes=notes.strip()[:500],
+            requested_by_id=actor.id,
+            requested_at=datetime.now(timezone.utc),
+        )
+        db.session.add(tr)
+        db.session.flush()
+
+        added = 0
+        for row in items:
+            prod = db.session.query(CompanyProduct).filter_by(id=row["company_product_id"], company_id=cid).first()
+            qty = Decimal(str(row.get("qty") or 0))
+            if not prod or qty <= 0:
+                continue
+            src_bal = _get_or_create_balance_locked(cid, from_warehouse.id, prod.id)
+            if src_bal.available_qty < qty:
+                raise InventoryServiceError(f"Insufficient available stock in {from_warehouse.code} for {prod.name} ({src_bal.available_qty}).")
+            line = InventoryTransferLine(company_id=cid, transfer_id=tr.id, company_product_id=prod.id, dispatched_qty=qty)
+            db.session.add(line)
+            added += 1
+        if added == 0:
+            raise InventoryServiceError("At least one valid product and positive quantity is required.")
+    emit_workspace_event(ctx.company_id, "inventory_updated", f"Transfer Requested {tr.transfer_number}", f"{from_warehouse.code} → {to_warehouse.code}")
+    return tr
+
+
+def dispatch_approved_transfer(
+    *,
+    ctx: WorkspaceAuthorizationContext,
+    actor: User,
+    transfer: InventoryTransfer,
+    serial_ids_by_line: dict[str, list[str]] | None = None,
+    vehicle_number: str = "",
+    driver_name: str = "",
+    challan_number: str = "",
+) -> InventoryTransfer:
+    require_active_workspace_permission(ctx, "inventory:manage_transfers")
+    if str(transfer.company_id) != ctx.company_id:
+        raise InventoryServiceError("Transfer not found.")
+    cid = uuid.UUID(ctx.company_id)
+    with portable_atomic():
+        tr = db.session.execute(lock_select(db.select(InventoryTransfer).filter_by(id=transfer.id, company_id=cid))).scalar_one()
+        if tr.status not in ("requested", "approved"):
+            raise InventoryServiceError("Only requested or approved transfers can be dispatched.")
+        if tr.approval_status not in ("approved", "not_required"):
+            raise InventoryServiceError("Transfer must be approved before dispatch.")
+        lines = db.session.query(InventoryTransferLine).filter_by(transfer_id=tr.id, company_id=cid).all()
+        if not lines:
+            raise InventoryServiceError("Transfer has no line items.")
+
+        if vehicle_number.strip():
+            tr.vehicle_number = vehicle_number.strip()[:40]
+        if driver_name.strip():
+            tr.driver_name = driver_name.strip()[:120]
+        if challan_number.strip():
+            tr.challan_number = challan_number.strip()[:40]
+
+        for line in lines:
+            prod = db.session.get(CompanyProduct, line.company_product_id)
+            if not prod:
+                continue
+            qty = Decimal(str(line.dispatched_qty))
+            src_bal = _get_or_create_balance_locked(cid, tr.from_warehouse_id, prod.id)
+            if src_bal.available_qty < qty:
+                raise InventoryServiceError(f"Insufficient available stock for {prod.name} ({src_bal.available_qty}).")
+            dst_bal = _get_or_create_balance_locked(cid, tr.to_warehouse_id, prod.id)
+            sn_ids = (serial_ids_by_line or {}).get(str(line.id)) or (serial_ids_by_line or {}).get(str(prod.id)) or []
+            serials = _pick_serials_locked(cid, tr.from_warehouse_id, prod, qty, sn_ids, "available")
+
+            src_bal.on_hand_qty = Decimal(str(src_bal.on_hand_qty)) - qty
+            dst_bal.in_transit_qty = Decimal(str(dst_bal.in_transit_qty)) + qty
+            mv_out = InventoryMovement(
+                company_id=cid,
+                warehouse_id=tr.from_warehouse_id,
+                company_product_id=prod.id,
+                movement_type="warehouse_transfer_out",
+                qty_delta=-qty,
+                reference_type="inventory_transfer",
+                reference_id=tr.id,
+                reason=f"Two-step dispatch {tr.transfer_number} -> {tr.to_warehouse.code if tr.to_warehouse else ''}",
+                actor_user_id=actor.id,
+            )
+            db.session.add(mv_out)
+            db.session.flush()
+            _consume_weighted_avg(cid, tr.from_warehouse_id, prod.id, qty, mv_out)
+            for s_obj in serials:
+                s_obj.status = "in_transit"
+                db.session.add(InventoryTransferSerial(company_id=cid, transfer_line_id=line.id, serial_id=s_obj.id, disposition="in_transit"))
+                db.session.add(InventoryMovementSerial(company_id=cid, movement_id=mv_out.id, serial_id=s_obj.id))
+
+        tr.status = "dispatched"
+        tr.dispatched_by_id = actor.id
+        tr.dispatched_at = datetime.now(timezone.utc)
+    emit_workspace_event(ctx.company_id, "inventory_updated", f"Dispatched {tr.transfer_number}", "Material in transit")
+    return tr
+
+
 def dispatch_inventory_transfer(
     *,
     ctx: WorkspaceAuthorizationContext,
@@ -680,9 +891,10 @@ def receive_inventory_transfer(
     ctx: WorkspaceAuthorizationContext,
     actor: User,
     transfer: InventoryTransfer,
-    received_good_qty: Decimal,
+    received_good_qty: Decimal = Decimal("0"),
     damaged_in_transit_qty: Decimal = Decimal("0"),
     damaged_serial_ids: list[str] | None = None,
+    line_receipts: list[dict] | None = None,
     notes: str = "",
 ) -> InventoryTransfer:
     require_active_workspace_permission(ctx, "inventory:manage_transfers")
@@ -698,104 +910,122 @@ def receive_inventory_transfer(
         tr = db.session.execute(lock_select(db.select(InventoryTransfer).filter_by(id=transfer.id, company_id=cid))).scalar_one()
         if tr.status != "dispatched" or tr.mode != "two_step":
             raise InventoryServiceError("Transfer is not awaiting receipt.")
-        line = db.session.query(InventoryTransferLine).filter_by(transfer_id=tr.id, company_id=cid).first()
-        if not line:
+        lines = db.session.query(InventoryTransferLine).filter_by(transfer_id=tr.id, company_id=cid).all()
+        if not lines:
             raise InventoryServiceError("Transfer line missing.")
-        if received_good_qty + damaged_in_transit_qty != Decimal(str(line.dispatched_qty)):
-            raise InventoryServiceError(f"Good + Damaged quantities must equal dispatched quantity ({line.dispatched_qty}).")
 
-        prod = db.session.get(CompanyProduct, line.company_product_id)
-        dst_bal = _get_or_create_balance_locked(cid, tr.to_warehouse_id, line.company_product_id)
-        dst_bal.in_transit_qty = max(Decimal("0"), Decimal(str(dst_bal.in_transit_qty)) - Decimal(str(line.dispatched_qty)))
-        dst_bal.on_hand_qty = Decimal(str(dst_bal.on_hand_qty)) + received_good_qty
-        dst_bal.damaged_qty = Decimal(str(dst_bal.damaged_qty)) + damaged_in_transit_qty
-
-        line.received_good_qty = received_good_qty
-        line.damaged_in_transit_qty = damaged_in_transit_qty
-
-        dispatch_mv = db.session.query(InventoryMovement).filter_by(
-            company_id=cid, reference_type="inventory_transfer", reference_id=tr.id, movement_type="warehouse_transfer_out"
-        ).first()
-        dispatch_cost = db.session.query(InventoryMovementCost).filter_by(movement_id=dispatch_mv.id).first() if dispatch_mv else None
-        unit_cost = Decimal(str(dispatch_cost.unit_cost_inr)) if dispatch_cost and Decimal(str(dispatch_cost.unit_cost_inr)) > 0 else None
-
-        mv_in = None
-        mv_dmg = None
-        if received_good_qty > 0:
-            mv_in = InventoryMovement(
-                company_id=cid,
-                warehouse_id=tr.to_warehouse_id,
-                company_product_id=line.company_product_id,
-                movement_type="warehouse_transfer_in",
-                qty_delta=received_good_qty,
-                reference_type="inventory_transfer",
-                reference_id=tr.id,
-                reason=f"Received {tr.transfer_number}" + (f" ({notes.strip()})" if notes.strip() else ""),
-                actor_user_id=actor.id,
-            )
-            db.session.add(mv_in)
-            db.session.flush()
-            if unit_cost is not None:
-                _update_weighted_avg(cid, tr.to_warehouse_id, line.company_product_id, received_good_qty, unit_cost, mv_in)
-        if damaged_in_transit_qty > 0:
-            mv_dmg = InventoryMovement(
-                company_id=cid,
-                warehouse_id=tr.to_warehouse_id,
-                company_product_id=line.company_product_id,
-                movement_type="transfer_damage_in",
-                qty_delta=Decimal("0"),
-                damaged_qty_delta=damaged_in_transit_qty,
-                reference_type="inventory_transfer",
-                reference_id=tr.id,
-                reason=f"Damaged in transit {tr.transfer_number}",
-                actor_user_id=actor.id,
-            )
-            db.session.add(mv_dmg)
-            db.session.flush()
-            if unit_cost is not None and unit_cost > 0:
-                dmg_val = (unit_cost * damaged_in_transit_qty).quantize(TWO_DP, rounding=ROUND_HALF_UP)
-                db.session.add(InventoryMovementCost(company_id=cid, movement_id=mv_dmg.id, unit_cost_inr=unit_cost, total_cost_inr=dmg_val))
-                if dmg_val > 0:
-                    from .accounting_svc import post_journal_in_tx
-
-                    post_journal_in_tx(
-                        cid=cid,
-                        actor_user_id=actor.id,
-                        entry_date=None,
-                        reference_type="transfer_damage",
-                        reference_id=tr.id,
-                        narration=f"Transit damage {tr.transfer_number}: {damaged_in_transit_qty} x {prod.name if prod else ''}",
-                        lines=[
-                            {"account_code": "5100", "debit_inr": dmg_val, "description": f"Transit damage {tr.transfer_number}"},
-                            {"account_code": "1200", "credit_inr": dmg_val, "description": f"Damaged in transit {tr.transfer_number}"},
-                        ],
-                    )
-
-        tr_serials = db.session.query(InventoryTransferSerial).filter_by(transfer_line_id=line.id, company_id=cid).all()
-        if prod and prod.is_serial_tracked and len(dmg_id_set) != int(damaged_in_transit_qty):
-            raise InventoryServiceError("Select exact damaged serial numbers matching damaged quantity.")
-        for ts in tr_serials:
-            s_obj = db.session.get(InventorySerialNumber, ts.serial_id)
-            if not s_obj:
-                continue
-            s_obj.warehouse_id = tr.to_warehouse_id
-            if ts.serial_id in dmg_id_set:
-                s_obj.status = "damaged"
-                ts.disposition = "damaged_in_transit"
-                if mv_dmg:
-                    db.session.add(InventoryMovementSerial(company_id=cid, movement_id=mv_dmg.id, serial_id=s_obj.id))
+        receipt_map = {str(r["line_id"]): r for r in (line_receipts or []) if r.get("line_id")}
+        for line in lines:
+            if str(line.id) in receipt_map:
+                r_row = receipt_map[str(line.id)]
+                good_q = Decimal(str(r_row.get("received_good_qty") or 0))
+                dmg_q = Decimal(str(r_row.get("damaged_in_transit_qty") or 0))
+                line_dmg_ids = {uuid.UUID(s.strip()) for s in (r_row.get("damaged_serial_ids") or []) if s.strip()} | dmg_id_set
+            elif len(lines) == 1:
+                good_q = received_good_qty
+                dmg_q = damaged_in_transit_qty
+                line_dmg_ids = dmg_id_set
             else:
-                s_obj.status = "available"
-                ts.disposition = "received_good"
-                if mv_in:
-                    db.session.add(InventoryMovementSerial(company_id=cid, movement_id=mv_in.id, serial_id=s_obj.id))
+                good_q = Decimal(str(line.dispatched_qty))
+                dmg_q = Decimal("0")
+                line_dmg_ids = dmg_id_set
+
+            if good_q < 0 or dmg_q < 0 or good_q + dmg_q != Decimal(str(line.dispatched_qty)):
+                raise InventoryServiceError(f"Good + Damaged quantities must equal dispatched quantity ({line.dispatched_qty}).")
+
+            prod = db.session.get(CompanyProduct, line.company_product_id)
+            dst_bal = _get_or_create_balance_locked(cid, tr.to_warehouse_id, line.company_product_id)
+            dst_bal.in_transit_qty = max(Decimal("0"), Decimal(str(dst_bal.in_transit_qty)) - Decimal(str(line.dispatched_qty)))
+            dst_bal.on_hand_qty = Decimal(str(dst_bal.on_hand_qty)) + good_q
+            dst_bal.damaged_qty = Decimal(str(dst_bal.damaged_qty)) + dmg_q
+
+            line.received_good_qty = good_q
+            line.damaged_in_transit_qty = dmg_q
+
+            dispatch_mv = db.session.query(InventoryMovement).filter_by(
+                company_id=cid, reference_type="inventory_transfer", reference_id=tr.id,
+                company_product_id=line.company_product_id, movement_type="warehouse_transfer_out",
+            ).first()
+            dispatch_cost = db.session.query(InventoryMovementCost).filter_by(movement_id=dispatch_mv.id).first() if dispatch_mv else None
+            unit_cost = Decimal(str(dispatch_cost.unit_cost_inr)) if dispatch_cost and Decimal(str(dispatch_cost.unit_cost_inr)) > 0 else None
+
+            mv_in = None
+            mv_dmg = None
+            if good_q > 0:
+                mv_in = InventoryMovement(
+                    company_id=cid,
+                    warehouse_id=tr.to_warehouse_id,
+                    company_product_id=line.company_product_id,
+                    movement_type="warehouse_transfer_in",
+                    qty_delta=good_q,
+                    reference_type="inventory_transfer",
+                    reference_id=tr.id,
+                    reason=f"Received {tr.transfer_number}" + (f" ({notes.strip()})" if notes.strip() else ""),
+                    actor_user_id=actor.id,
+                )
+                db.session.add(mv_in)
+                db.session.flush()
+                if unit_cost is not None:
+                    _update_weighted_avg(cid, tr.to_warehouse_id, line.company_product_id, good_q, unit_cost, mv_in)
+            if dmg_q > 0:
+                mv_dmg = InventoryMovement(
+                    company_id=cid,
+                    warehouse_id=tr.to_warehouse_id,
+                    company_product_id=line.company_product_id,
+                    movement_type="transfer_damage_in",
+                    qty_delta=Decimal("0"),
+                    damaged_qty_delta=dmg_q,
+                    reference_type="inventory_transfer",
+                    reference_id=tr.id,
+                    reason=f"Damaged in transit {tr.transfer_number}",
+                    actor_user_id=actor.id,
+                )
+                db.session.add(mv_dmg)
+                db.session.flush()
+                if unit_cost is not None and unit_cost > 0:
+                    dmg_val = (unit_cost * dmg_q).quantize(TWO_DP, rounding=ROUND_HALF_UP)
+                    db.session.add(InventoryMovementCost(company_id=cid, movement_id=mv_dmg.id, unit_cost_inr=unit_cost, total_cost_inr=dmg_val))
+                    if dmg_val > 0:
+                        from .accounting_svc import post_journal_in_tx
+
+                        post_journal_in_tx(
+                            cid=cid,
+                            actor_user_id=actor.id,
+                            entry_date=None,
+                            reference_type="transfer_damage",
+                            reference_id=tr.id,
+                            narration=f"Transit damage {tr.transfer_number}: {dmg_q} x {prod.name if prod else ''}",
+                            lines=[
+                                {"account_code": "5100", "debit_inr": dmg_val, "description": f"Transit damage {tr.transfer_number}"},
+                                {"account_code": "1200", "credit_inr": dmg_val, "description": f"Damaged in transit {tr.transfer_number}"},
+                            ],
+                        )
+
+            tr_serials = db.session.query(InventoryTransferSerial).filter_by(transfer_line_id=line.id, company_id=cid).all()
+            if prod and prod.is_serial_tracked and len(line_dmg_ids) != int(dmg_q):
+                raise InventoryServiceError("Select exact damaged serial numbers matching damaged quantity.")
+            for ts in tr_serials:
+                s_obj = db.session.get(InventorySerialNumber, ts.serial_id)
+                if not s_obj:
+                    continue
+                s_obj.warehouse_id = tr.to_warehouse_id
+                if ts.serial_id in line_dmg_ids:
+                    s_obj.status = "damaged"
+                    ts.disposition = "damaged_in_transit"
+                    if mv_dmg:
+                        db.session.add(InventoryMovementSerial(company_id=cid, movement_id=mv_dmg.id, serial_id=s_obj.id))
+                else:
+                    s_obj.status = "available"
+                    ts.disposition = "received_good"
+                    if mv_in:
+                        db.session.add(InventoryMovementSerial(company_id=cid, movement_id=mv_in.id, serial_id=s_obj.id))
 
         tr.status = "received"
         tr.received_by_id = actor.id
         tr.received_at = datetime.now(timezone.utc)
         if notes.strip():
             tr.notes = (tr.notes + " | " + notes.strip()).strip(" | ")[:500]
-    emit_workspace_event(ctx.company_id, "inventory_updated", f"Received {tr.transfer_number}", f"Good: {received_good_qty}")
+    emit_workspace_event(ctx.company_id, "inventory_updated", f"Received {tr.transfer_number}", "Transfer completed")
     return tr
 
 
@@ -806,45 +1036,52 @@ def cancel_inventory_transfer(*, ctx: WorkspaceAuthorizationContext, actor: User
     cid = uuid.UUID(ctx.company_id)
     with portable_atomic():
         tr = db.session.execute(lock_select(db.select(InventoryTransfer).filter_by(id=transfer.id, company_id=cid))).scalar_one()
+        if tr.status == "requested":
+            tr.status = "cancelled"
+            if notes.strip():
+                tr.notes = (tr.notes + " | " + notes.strip()).strip(" | ")[:500]
+            return tr
         if tr.status != "dispatched":
-            raise InventoryServiceError("Only dispatched transfers can be cancelled.")
-        line = db.session.query(InventoryTransferLine).filter_by(transfer_id=tr.id, company_id=cid).first()
-        if not line:
+            raise InventoryServiceError("Only requested or dispatched transfers can be cancelled.")
+        lines = db.session.query(InventoryTransferLine).filter_by(transfer_id=tr.id, company_id=cid).all()
+        if not lines:
             raise InventoryServiceError("Transfer line missing.")
-        src_bal = _get_or_create_balance_locked(cid, tr.from_warehouse_id, line.company_product_id)
-        dst_bal = _get_or_create_balance_locked(cid, tr.to_warehouse_id, line.company_product_id)
-        dst_bal.in_transit_qty = max(Decimal("0"), Decimal(str(dst_bal.in_transit_qty)) - Decimal(str(line.dispatched_qty)))
-        src_bal.on_hand_qty = Decimal(str(src_bal.on_hand_qty)) + Decimal(str(line.dispatched_qty))
+        for line in lines:
+            src_bal = _get_or_create_balance_locked(cid, tr.from_warehouse_id, line.company_product_id)
+            dst_bal = _get_or_create_balance_locked(cid, tr.to_warehouse_id, line.company_product_id)
+            dst_bal.in_transit_qty = max(Decimal("0"), Decimal(str(dst_bal.in_transit_qty)) - Decimal(str(line.dispatched_qty)))
+            src_bal.on_hand_qty = Decimal(str(src_bal.on_hand_qty)) + Decimal(str(line.dispatched_qty))
 
-        dispatch_mv = db.session.query(InventoryMovement).filter_by(
-            company_id=cid, reference_type="inventory_transfer", reference_id=tr.id, movement_type="warehouse_transfer_out"
-        ).first()
-        dispatch_cost = db.session.query(InventoryMovementCost).filter_by(movement_id=dispatch_mv.id).first() if dispatch_mv else None
-        unit_cost = Decimal(str(dispatch_cost.unit_cost_inr)) if dispatch_cost and Decimal(str(dispatch_cost.unit_cost_inr)) > 0 else None
+            dispatch_mv = db.session.query(InventoryMovement).filter_by(
+                company_id=cid, reference_type="inventory_transfer", reference_id=tr.id,
+                company_product_id=line.company_product_id, movement_type="warehouse_transfer_out",
+            ).first()
+            dispatch_cost = db.session.query(InventoryMovementCost).filter_by(movement_id=dispatch_mv.id).first() if dispatch_mv else None
+            unit_cost = Decimal(str(dispatch_cost.unit_cost_inr)) if dispatch_cost and Decimal(str(dispatch_cost.unit_cost_inr)) > 0 else None
 
-        mv_cancel = InventoryMovement(
-            company_id=cid,
-            warehouse_id=tr.from_warehouse_id,
-            company_product_id=line.company_product_id,
-            movement_type="warehouse_transfer_cancel",
-            qty_delta=line.dispatched_qty,
-            reference_type="inventory_transfer",
-            reference_id=tr.id,
-            reason=f"Cancelled transfer {tr.transfer_number}" + (f": {notes.strip()}" if notes.strip() else ""),
-            actor_user_id=actor.id,
-        )
-        db.session.add(mv_cancel)
-        db.session.flush()
-        if unit_cost is not None:
-            _update_weighted_avg(cid, tr.from_warehouse_id, line.company_product_id, Decimal(str(line.dispatched_qty)), unit_cost, mv_cancel)
+            mv_cancel = InventoryMovement(
+                company_id=cid,
+                warehouse_id=tr.from_warehouse_id,
+                company_product_id=line.company_product_id,
+                movement_type="warehouse_transfer_cancel",
+                qty_delta=line.dispatched_qty,
+                reference_type="inventory_transfer",
+                reference_id=tr.id,
+                reason=f"Cancelled transfer {tr.transfer_number}" + (f": {notes.strip()}" if notes.strip() else ""),
+                actor_user_id=actor.id,
+            )
+            db.session.add(mv_cancel)
+            db.session.flush()
+            if unit_cost is not None:
+                _update_weighted_avg(cid, tr.from_warehouse_id, line.company_product_id, Decimal(str(line.dispatched_qty)), unit_cost, mv_cancel)
 
-        for ts in db.session.query(InventoryTransferSerial).filter_by(transfer_line_id=line.id, company_id=cid).all():
-            s_obj = db.session.get(InventorySerialNumber, ts.serial_id)
-            if s_obj:
-                s_obj.status = "available"
-                s_obj.warehouse_id = tr.from_warehouse_id
-                db.session.add(InventoryMovementSerial(company_id=cid, movement_id=mv_cancel.id, serial_id=s_obj.id))
-            ts.disposition = "cancelled"
+            for ts in db.session.query(InventoryTransferSerial).filter_by(transfer_line_id=line.id, company_id=cid).all():
+                s_obj = db.session.get(InventorySerialNumber, ts.serial_id)
+                if s_obj:
+                    s_obj.status = "available"
+                    s_obj.warehouse_id = tr.from_warehouse_id
+                    db.session.add(InventoryMovementSerial(company_id=cid, movement_id=mv_cancel.id, serial_id=s_obj.id))
+                ts.disposition = "cancelled"
 
         tr.status = "cancelled"
         if notes.strip():
@@ -938,6 +1175,7 @@ def record_project_material_issue(
             company_id=cid,
             warehouse_id=warehouse.id,
             company_product_id=product.id,
+            project_id=project.id,
             movement_type="project_issue",
             qty_delta=-qty,
             reference_type="project",
@@ -973,9 +1211,12 @@ def record_project_material_issue(
         ).scalar_one_or_none()
         if bom_res:
             bom_res.issued_qty = Decimal(str(bom_res.issued_qty)) + qty
+            bom_res.material_cost_inr = (Decimal(str(bom_res.material_cost_inr or 0)) + cogs_total).quantize(TWO_DP)
             bom_res.status = "issued"
         for s_obj in serials:
             s_obj.status = "issued_to_project"
+            s_obj.project_id = project.id
+            s_obj.customer_id = project.customer_id
             db.session.add(InventoryMovementSerial(company_id=cid, movement_id=mv.id, serial_id=s_obj.id))
     emit_workspace_event(ctx.company_id, "inventory_updated", f"Issued to {project.project_number}", f"-{qty} {product.name}")
     return mv
@@ -1019,12 +1260,14 @@ def record_project_material_return(
             if len(serials) != int(qty):
                 raise InventoryServiceError("Selected serials are not currently issued to a project.")
 
+        ret_total = Decimal("0.00")
         if condition == "good":
             bal.on_hand_qty = Decimal(str(bal.on_hand_qty)) + qty
             mv = InventoryMovement(
                 company_id=cid,
                 warehouse_id=warehouse.id,
                 company_product_id=product.id,
+                project_id=project.id,
                 movement_type="project_return_good",
                 qty_delta=qty,
                 reference_type="project",
@@ -1060,6 +1303,7 @@ def record_project_material_return(
                 company_id=cid,
                 warehouse_id=warehouse.id,
                 company_product_id=product.id,
+                project_id=project.id,
                 movement_type="project_return_damaged",
                 qty_delta=Decimal("0"),
                 damaged_qty_delta=qty,
@@ -1075,6 +1319,8 @@ def record_project_material_return(
         for s_obj in serials:
             s_obj.warehouse_id = warehouse.id
             s_obj.status = new_sn_status
+            s_obj.project_id = None
+            s_obj.customer_id = None
             db.session.add(InventoryMovementSerial(company_id=cid, movement_id=mv.id, serial_id=s_obj.id))
         bom_res = db.session.execute(
             lock_select(
@@ -1084,7 +1330,13 @@ def record_project_material_return(
             )
         ).scalar_one_or_none()
         if bom_res:
-            bom_res.returned_qty = Decimal(str(bom_res.returned_qty)) + qty
+            if condition == "good":
+                bom_res.returned_qty = Decimal(str(bom_res.returned_qty)) + qty
+                bom_res.material_cost_inr = max(Decimal("0.00"), Decimal(str(bom_res.material_cost_inr or 0)) - ret_total)
+                if bom_res.returned_qty >= bom_res.issued_qty and bom_res.reserved_qty == 0:
+                    bom_res.status = "returned"
+            else:
+                bom_res.damaged_qty = Decimal(str(bom_res.damaged_qty or 0)) + qty
     emit_workspace_event(ctx.company_id, "inventory_updated", f"Project return ({condition})", f"+{qty} {product.name}")
     return mv
 

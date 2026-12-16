@@ -103,6 +103,8 @@ PRODUCT_CATEGORIES = (
     ("acdb", "ACDB"),
     ("earthing", "Earthing Equipment"),
     ("lightning_protection", "Lightning Protection"),
+    ("connectors", "Connectors & MC4"),
+    ("electrical_component", "Electrical Components"),
     ("solar_accessory", "Solar Accessories"),
     ("installation_material", "Installation Materials"),
 )
@@ -114,16 +116,27 @@ PRODUCT_TYPES = (
     ("service_package", "Service Package"),
 )
 PRODUCT_UNITS = (
-    ("piece", "Piece"),
+    ("piece", "Pieces"),
     ("panel", "Panel"),
-    ("unit", "Unit"),
-    ("set", "Set"),
-    ("meter", "Meter"),
+    ("unit", "Units"),
+    ("set", "Sets"),
+    ("meter", "Metres"),
+    ("kg", "Kilograms"),
+    ("box", "Boxes"),
+    ("roll", "Rolls"),
     ("coil", "Coil"),
     ("kit", "Kit"),
     ("watt", "Watt (Wp)"),
     ("kw", "Kilowatt (kW)"),
     ("lot", "Lot"),
+)
+SUPPLIER_CATEGORIES = (
+    ("oem_manufacturer", "OEM / Manufacturer"),
+    ("distributor", "Authorized Distributor"),
+    ("electrical_bos", "Electrical & BOS"),
+    ("structure_fabricator", "Mounting Structure Fabricator"),
+    ("logistics", "Logistics & Freight"),
+    ("other", "Other"),
 )
 PRODUCT_SEGMENTS = (("residential", "Residential"), ("commercial", "Commercial"), ("both", "Residential & Commercial"))
 
@@ -252,8 +265,9 @@ PO_STATUSES = (
     ("draft", "Draft"),
     ("pending_approval", "Pending Approval"),
     ("approved", "Approved"),
+    ("sent", "Sent"),
     ("partially_received", "Partially Received"),
-    ("received", "Received"),
+    ("received", "Fully Received"),
     ("closed", "Closed / Short-Closed"),
     ("cancelled", "Cancelled"),
 )
@@ -288,6 +302,7 @@ SERIAL_STATUSES = (
 )
 TRANSFER_MODES = (("direct", "Direct"), ("two_step", "Two-Step Transit"))
 TRANSFER_STATUSES = (
+    ("requested", "Requested"),
     ("pending_approval", "Pending Approval"),
     ("dispatched", "Dispatched / In Transit"),
     ("partially_received", "Partially Received"),
@@ -295,6 +310,32 @@ TRANSFER_STATUSES = (
     ("cancelled", "Cancelled"),
 )
 TRANSFER_APPROVAL_STATUSES = (("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"))
+MOVEMENT_TYPE_LABELS = {
+    "opening_stock": "Opening Stock",
+    "grn_receipt": "Purchase Receipt (GRN)",
+    "grn_damage": "GRN Damaged Inward",
+    "stock_adjustment_in": "Stock Adjustment (+)",
+    "stock_adjustment_out": "Stock Adjustment (-)",
+    "warehouse_transfer_out": "Warehouse Transfer Out",
+    "warehouse_transfer_in": "Warehouse Transfer In",
+    "warehouse_transfer_cancel": "Warehouse Transfer Cancelled",
+    "transfer_damage_in": "Transit Damage",
+    "project_reserve": "Project Reservation",
+    "project_release": "Project Reservation Release",
+    "project_issue": "Project Material Issue",
+    "project_consumption": "Project Consumption",
+    "project_return_good": "Project Return (Good)",
+    "project_return_damaged": "Project Return (Damaged)",
+    "project_damage": "Project Site Damage",
+    "damage_mark": "Damaged Stock",
+    "damage_recovery": "Damage Recovery",
+    "damage_writeoff": "Damage Write-Off",
+    "supplier_return": "Supplier Return",
+    "challan_dispatch": "Challan Dispatch",
+    "sales_return_in": "Sales Return (Good)",
+    "sales_return_damaged": "Sales Return (Damaged)",
+    "warranty_replacement_out": "Warranty Replacement",
+}
 DAMAGE_RECOVERY_STATUSES = (
     ("pending", "Pending Review"),
     ("approved", "Recovered"),
@@ -308,8 +349,9 @@ PROJECT_MATERIAL_STATUSES = (
     ("reserved", "Reserved"),
     ("partially_issued", "Partially Issued"),
     ("issued", "Issued"),
-    ("installed", "Installed"),
+    ("installed", "Consumed / Installed"),
     ("returned", "Returned"),
+    ("cancelled", "Cancelled"),
 )
 PROJECT_SYSTEM_TYPES = (("on_grid", "On-Grid"), ("hybrid", "Hybrid"), ("off_grid", "Off-Grid"))
 CHALLAN_TYPES = (("project_dispatch", "Project Dispatch"), ("transfer_dispatch", "Inter-Warehouse Transfer"), ("replacement", "Warranty Replacement"))
@@ -357,3 +399,21 @@ AMC_STATUSES = (("active", "Active"), ("paused", "Paused"), ("expired", "Expired
 WARRANTY_CLAIM_TYPES = (("oem_replacement", "OEM Replacement"), ("repair", "Field Repair"), ("credit", "Credit / Adjustment"))
 WARRANTY_CLAIM_STATUSES = (("submitted", "Submitted"), ("approved", "Approved"), ("replacement_issued", "Replacement Issued"), ("resolved", "Resolved"), ("rejected", "Rejected"))
 COPILOT_MESSAGE_ROLES = (("user", "User"), ("assistant", "Assistant"))
+
+# Solar Calculator (Segments, Orientation & Net Metering Settlement)
+SOLAR_SEGMENTS = (
+    ("residential", "Residential Solar (LT-I Domestic)"),
+    ("commercial", "Commercial Solar (LT-II Non-Residential)"),
+    ("industrial", "Industrial Solar (LT-V Industry)"),
+)
+SOLAR_SETTLEMENT_MODES = (
+    ("net_metering", "Net Metering (MERC 1:1 Cycle Offset + Annual APPC)"),
+    ("net_billing", "Net Billing / Gross Export Settlement"),
+    ("behind_meter", "Zero Export / Behind-the-Meter Self-Consumption"),
+)
+ROOF_TILT_ORIENTATIONS = (
+    ("south_optimal", "South-Facing Optimal Tilt (~18-20°)", 1.00),
+    ("flat_ballasted", "RCC Flat Roof (Low Tilt 10-12°)", 0.97),
+    ("east_west", "East-West Split / Shed Slope", 0.93),
+    ("north_suboptimal", "North-Facing / Sub-Optimal Tilt", 0.82),
+)

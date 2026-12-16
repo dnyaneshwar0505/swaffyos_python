@@ -93,7 +93,12 @@
             </div>
             <div class="col-4">
               <label class="crm-field-label">Unit Cost (INR)</label>
+              {% if can_financial %}
               <input type="number" step="0.01" name="unit_cost_inr" class="adm-input font-mono" />
+              {% else %}
+              <input type="hidden" name="unit_cost_inr" value="0" />
+              <input type="text" value="Restricted" class="adm-input font-mono" disabled />
+              {% endif %}
             </div>
             <div class="col-4">
               <label class="crm-field-label">Reorder Level</label>
@@ -137,20 +142,20 @@
               <th>Product</th>
               <th>Type</th>
               <th class="text-end">Delta</th>
-              <th class="text-end">Cost Impact</th>
+              {% if can_financial %}<th class="text-end">Cost Impact</th>{% endif %}
               <th>Reason</th>
             </tr>
           </thead>
           <tbody>
             {% for m in recent_movements %}
-              {% set mc = cost_map.get(m.id) %}
+              {% set mc = cost_map.get(m.id) if can_financial else none %}
               <tr>
                 <td class="font-mono text-nowrap" style="font-size:0.73rem;color:var(--adm-text-muted);">{{ m.created_at|app_dt }}</td>
                 <td class="font-mono">{{ m.warehouse.code }}</td>
                 <td style="font-size:0.79rem;font-weight:500;">{{ m.company_product.name }}</td>
                 <td><span class="adm-pill font-mono" style="font-size:0.68rem;">{{ m.movement_type }}</span></td>
                 <td class="text-end font-mono fw-semibold {% if m.qty_delta < 0 %}text-danger{% elif m.qty_delta > 0 %}text-success{% endif %}">{{ m.qty_delta }}</td>
-                <td class="text-end font-mono">{{ mc.total_cost_inr|inr if mc else '-' }}</td>
+                {% if can_financial %}<td class="text-end font-mono">{{ mc.total_cost_inr|inr if mc else '-' }}</td>{% endif %}
                 <td style="font-size:0.76rem;color:var(--adm-text-muted);">{{ m.reason or '-' }}</td>
               </tr>
             {% else %}

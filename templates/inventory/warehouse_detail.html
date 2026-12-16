@@ -1,0 +1,121 @@
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">{{ wh.warehouse_type|replace('_',' ')|title }} &bull; {{ wh.address or '' }} {{ wh.city or '' }}{% if wh.state %}, {{ wh.state }}{% endif %}</p>
+{% endblock %}
+{% block page_actions %}
+<a href="/inventory/warehouses" class="adm-btn"><i class="bi bi-arrow-left"></i>All Warehouses</a>
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Tracked SKUs</div>
+    <div class="adm-metric-value">{{ balances|length }}</div>
+    <div class="adm-metric-meta font-mono">{{ wh.code }} &bull; {{ 'Active' if wh.is_active else 'Inactive' }}</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Available / Reserved</div>
+    <div class="adm-metric-value font-mono">{{ balances|sum(attribute='available_qty') }} <span style="font-size:0.85rem;color:var(--adm-text-muted);">/ {{ balances|sum(attribute='reserved_qty') }}</span></div>
+    <div class="adm-metric-meta">Unreserved vs project reserved</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Damaged / In Transit</div>
+    <div class="adm-metric-value font-mono">{{ balances|sum(attribute='damaged_qty') }} <span style="font-size:0.85rem;color:var(--adm-text-muted);">/ {{ balances|sum(attribute='in_transit_qty') }}</span></div>
+    <div class="adm-metric-meta">Damaged vs inbound transit</div>
+  </div>
+  {% if can_view_cost %}
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Warehouse Valuation</div>
+    <div class="adm-metric-value font-mono">{{ total_val|inr }}</div>
+    <div class="adm-metric-meta">Weighted-average stock value</div>
+  </div>
+  {% endif %}
+</div>
+
+{% if can_manage %}
+<form method="post" class="mb-4">
+  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+  <input type="hidden" name="action" value="edit_warehouse" />
+  <section class="adm-section">
+    <div class="adm-section-head">
+      <h2 class="adm-section-title">Edit Warehouse Details</h2>
+    </div>
+    <div class="crm-form-grid">
+      <div class="row g-3">
+        <div class="col-md-2"><label class="crm-field-label">Code <span class="crm-req">*</span></label><input type="text" name="code" value="{{ wh.code }}" class="adm-input font-mono text-uppercase" required /></div>
+        <div class="col-md-4"><label class="crm-field-label">Name <span class="crm-req">*</span></label><input type="text" name="name" value="{{ wh.name }}" class="adm-input" required /></div>
+        <div class="col-md-3"><label class="crm-field-label">Type</label><select name="warehouse_type" class="adm-select">{% for v, l in warehouse_types %}<option value="{{ v }}" {% if wh.warehouse_type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><label class="crm-field-label">Manager</label><select name="manager_user_id" class="adm-select"><option value="">-- Unassigned --</option>{% for u in company_users %}<option value="{{ u.id }}" {% if wh.manager_user_id == u.id %}selected{% endif %}>{{ u.email }}</option>{% endfor %}</select></div>
+        <div class="col-md-5"><label class="crm-field-label">Address</label><input type="text" name="address" value="{{ wh.address }}" class="adm-input" /></div>
+        <div class="col-md-2"><label class="crm-field-label">City</label><input type="text" name="city" value="{{ wh.city }}" class="adm-input" /></div>
+        <div class="col-md-2"><label class="crm-field-label">State</label><input type="text" name="state" value="{{ wh.state }}" class="adm-input" /></div>
+        <div class="col-md-1"><label class="crm-field-label">PIN</label><input type="text" name="pin_code" value="{{ wh.pin_code }}" maxlength="6" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">GSTIN</label><input type="text" name="gstin" value="{{ wh.gstin }}" maxlength="15" class="adm-input font-mono text-uppercase" /></div>
+        <div class="col-md-3"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_default" id="edDef" {% if wh.is_default %}checked{% endif %} /><label class="form-check-label small" for="edDef">Default Warehouse</label></div></div>
+        <div class="col-md-3"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" id="edAct" {% if wh.is_active %}checked{% endif %} /><label class="form-check-label small" for="edAct">Active</label></div></div>
+      </div>
+    </div>
+    <div class="adm-section-foot"><button type="submit" class="adm-btn adm-btn-primary"><i class="bi bi-check2"></i>Save Warehouse</button></div>
+  </section>
+</form>
+{% endif %}
+
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <h2 class="adm-panel-title">Warehouse Stock &amp; Reorder Thresholds ({{ balances|length }})</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th class="text-end">Available</th>
+          <th class="text-end">Reserved</th>
+          <th class="text-end">Damaged</th>
+          <th class="text-end">In Transit</th>
+          {% if can_view_cost %}<th class="text-end">Stock Value</th>{% endif %}
+          <th>Min / Reorder / Max / Suggested / Pref. Supplier</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in balances %}
+          {% set val = valuations.get(b.company_product_id) %}
+          <tr>
+            <td>
+              <a href="/products/{{ b.company_product_id }}" class="crm-link">{{ b.company_product.name }}</a>
+              <div class="crm-table-sub font-mono">{{ b.company_product.sku or '-' }} {% if b.bin_location %}&bull; Bin: {{ b.bin_location }}{% endif %}</div>
+            </td>
+            <td class="text-end font-mono fw-semibold">{{ b.available_qty }}</td>
+            <td class="text-end font-mono text-muted">{{ b.reserved_qty }}</td>
+            <td class="text-end font-mono {% if b.damaged_qty > 0 %}text-danger{% endif %}">{{ b.damaged_qty }}</td>
+            <td class="text-end font-mono">{{ b.in_transit_qty }}</td>
+            {% if can_view_cost %}<td class="text-end font-mono">{{ val.total_stock_value_inr|inr if val else '₹0.00' }}</td>{% endif %}
+            <td>
+              {% if can_reorder %}
+              <form method="post" class="d-flex gap-1 align-items-center flex-wrap">
+                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                <input type="hidden" name="action" value="save_thresholds" />
+                <input type="hidden" name="product_id" value="{{ b.company_product_id }}" />
+                <input type="number" step="0.001" name="min_stock_level" value="{{ b.min_stock_level }}" title="Min Stock" class="adm-input font-mono" style="width:65px;height:26px;" />
+                <input type="number" step="0.001" name="reorder_level" value="{{ b.reorder_level }}" title="Reorder Level" class="adm-input font-mono" style="width:65px;height:26px;" />
+                <input type="number" step="0.001" name="max_stock_level" value="{{ b.max_stock_level }}" title="Max Stock" class="adm-input font-mono" style="width:65px;height:26px;" />
+                <input type="number" step="0.001" name="suggested_reorder_qty" value="{{ b.suggested_reorder_qty }}" title="Suggested Reorder Qty" class="adm-input font-mono" style="width:65px;height:26px;" />
+                <select name="preferred_supplier_id" class="adm-select" style="width:125px;height:26px;font-size:0.72rem;">
+                  <option value="">-- Supplier --</option>
+                  {% for s in suppliers %}<option value="{{ s.id }}" {% if b.preferred_supplier_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                </select>
+                <button class="adm-btn adm-btn-sm">Save</button>
+              </form>
+              {% else %}
+              <span class="font-mono small">{{ b.min_stock_level }} / {{ b.reorder_level }} / {{ b.max_stock_level }}</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="{{ 7 if can_view_cost else 6 }}" class="text-center py-5" style="color:var(--adm-text-muted);">No stock balances in this warehouse yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

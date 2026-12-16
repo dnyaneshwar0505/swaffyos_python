@@ -202,16 +202,19 @@
         <div class="adm-panel">
           <div class="adm-panel-head">
             <h2 class="adm-panel-title">Project Bill of Materials</h2>
-            {% if can_manage and project.quotation_id %}
-            <form method="post" class="d-flex gap-2 align-items-center">
-              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
-              <input type="hidden" name="action" value="sync_bom" />
-              <select name="warehouse_id" class="adm-select" style="width:auto;height:27px;">
-                {% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }}</option>{% endfor %}
-              </select>
-              <button class="adm-btn adm-btn-sm">Sync from Quote</button>
-            </form>
-            {% endif %}
+            <div class="d-flex gap-2 align-items-center flex-wrap">
+              <a href="/inventory/allocations?project_id={{ project.id }}" class="adm-btn adm-btn-sm"><i class="bi bi-boxes"></i>Full Allocation View</a>
+              {% if can_manage and project.quotation_id %}
+              <form method="post" class="d-flex gap-2 align-items-center">
+                <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                <input type="hidden" name="action" value="sync_bom" />
+                <select name="warehouse_id" class="adm-select" style="width:auto;height:27px;">
+                  {% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }}</option>{% endfor %}
+                </select>
+                <button class="adm-btn adm-btn-sm">Sync from Quote</button>
+              </form>
+              {% endif %}
+            </div>
           </div>
           <div class="table-responsive">
             <table class="adm-table">
@@ -222,7 +225,9 @@
                   <th class="text-end">Reserved</th>
                   <th class="text-end">Issued</th>
                   <th class="text-end">Returned</th>
-                  <th class="text-end">Installed</th>
+                  <th class="text-end">Consumed</th>
+                  <th class="text-end">Damaged</th>
+                  {% if can_view_cost %}<th class="text-end">Material Cost</th>{% endif %}
                   {% if can_manage %}<th>Stock Actions</th>{% endif %}
                 </tr>
               </thead>
@@ -231,13 +236,15 @@
                 <tr>
                   <td>
                     <div class="fw-semibold">{{ b.company_product.name }}</div>
-                    <div class="crm-table-sub font-mono">{{ b.warehouse.code }}</div>
+                    <div class="crm-table-sub font-mono">{{ b.warehouse.code }} &bull; {{ b.unit_of_measure or b.company_product.unit_of_measure }}</div>
                   </td>
                   <td class="text-end font-mono">{{ b.planned_qty }}</td>
                   <td class="text-end font-mono">{{ b.reserved_qty }}</td>
                   <td class="text-end font-mono">{{ b.issued_qty }}</td>
                   <td class="text-end font-mono text-muted">{{ b.returned_qty }}</td>
                   <td class="text-end font-mono fw-semibold text-success">{{ b.installed_qty }}</td>
+                  <td class="text-end font-mono {{ 'text-danger fw-semibold' if (b.damaged_qty or 0) > 0 else 'text-muted' }}">{{ b.damaged_qty or 0 }}</td>
+                  {% if can_view_cost %}<td class="text-end font-mono">{{ (b.material_cost_inr or 0)|inr }}</td>{% endif %}
                   {% if can_manage %}
                   <td>
                     <div class="d-flex gap-1 flex-wrap align-items-center">
@@ -257,8 +264,10 @@
                       {% if b.reserved_qty > 0 %}
                       <form method="post"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="release_bom" /><input type="hidden" name="reservation_id" value="{{ b.id }}" /><button class="adm-btn adm-btn-sm">Release</button></form>
                       {% endif %}
-                      {% if (b.issued_qty - b.returned_qty) > b.installed_qty %}
-                      <form method="post"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="install_bom" /><input type="hidden" name="reservation_id" value="{{ b.id }}" /><input type="hidden" name="qty" value="{{ (b.issued_qty - b.returned_qty) - b.installed_qty }}" /><button class="adm-btn adm-btn-sm" style="color:var(--adm-success);">Mark Installed</button></form>
+                      {% set rem_unconsumed = (b.issued_qty - b.returned_qty) - b.installed_qty - (b.damaged_qty or 0) %}
+                      {% if rem_unconsumed > 0 %}
+                      <form method="post"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="install_bom" /><input type="hidden" name="reservation_id" value="{{ b.id }}" /><input type="hidden" name="qty" value="{{ rem_unconsumed }}" /><button class="adm-btn adm-btn-sm" style="color:var(--adm-success);">Mark Installed</button></form>
+                      <form method="post" class="d-flex gap-1"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="damage_bom" /><input type="hidden" name="reservation_id" value="{{ b.id }}" /><input type="number" step="0.001" name="qty" value="1" max="{{ rem_unconsumed }}" class="adm-input font-mono" style="height:27px;width:54px;" /><button class="adm-btn adm-btn-sm text-danger">Damage</button></form>
                       {% endif %}
                       {% if (b.issued_qty - b.returned_qty) > 0 and not b.company_product.is_serial_tracked %}
                       <form method="post" class="d-flex gap-1"><input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" /><input type="hidden" name="action" value="return_bom" /><input type="hidden" name="reservation_id" value="{{ b.id }}" /><input type="number" step="0.001" name="qty" value="1" max="{{ b.issued_qty - b.returned_qty }}" class="adm-input font-mono" style="height:27px;width:58px;" /><button class="adm-btn adm-btn-sm">Return</button></form>
@@ -268,7 +277,7 @@
                   {% endif %}
                 </tr>
                 {% else %}
-                <tr><td colspan="{{ 7 if can_manage else 6 }}" class="text-center py-4" style="color:var(--adm-text-muted);">No BOM reservations allocated yet.</td></tr>
+                <tr><td colspan="{{ 9 if can_manage and can_view_cost else 8 }}" class="text-center py-4" style="color:var(--adm-text-muted);">No BOM reservations allocated yet.</td></tr>
                 {% endfor %}
               </tbody>
             </table>

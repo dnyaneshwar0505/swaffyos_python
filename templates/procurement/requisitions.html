@@ -1,6 +1,6 @@
 {% extends "layouts/inv_shell.html" %}
 {% block page_subtitle %}
-<p class="adm-page-sub">Internal warehouse and project material requisitions, approval reviews, and one-click PO conversion.</p>
+<p class="adm-page-sub">Internal warehouse and project material requisitions, approval reviews, rejection audit trail, and one-click PO conversion.</p>
 {% endblock %}
 {% block page_actions %}
 {% if can_manage %}
@@ -13,7 +13,22 @@
 {% block content %}
 <div class="adm-panel">
   <div class="adm-panel-head">
-    <h2 class="adm-panel-title">Purchase Requisitions ({{ prs|length }})</h2>
+    <form method="get" action="/procurement/requisitions" class="d-flex flex-wrap align-items-center gap-2 w-100">
+      <h2 class="adm-panel-title me-2 mb-0">Purchase Requisitions ({{ prs|length }})</h2>
+      <div style="width:190px;">
+        <input type="text" name="q" value="{{ q_filter }}" placeholder="Search PR # or notes..." class="adm-input" />
+      </div>
+      <div style="width:160px;">
+        <select name="status" class="adm-select">
+          <option value="">All Statuses</option>
+          {% for st in pr_statuses %}
+          <option value="{{ st }}" {{ 'selected' if status_filter == st else '' }}>{{ st|replace('_',' ')|title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="adm-btn adm-btn-primary">Filter</button>
+      {% if q_filter or status_filter %}<a href="/procurement/requisitions" class="adm-btn">Reset</a>{% endif %}
+    </form>
   </div>
   <div class="table-responsive">
     <table class="adm-table">
@@ -21,46 +36,66 @@
         <tr>
           <th>PR #</th>
           <th>Warehouse &amp; Project</th>
+          <th>Requested By</th>
           <th>Needed By</th>
           <th>Requested Materials</th>
-          <th>Notes</th>
+          <th>Notes / Review</th>
           <th>Status</th>
-          <th class="text-end">Review / Convert</th>
+          <th class="text-end">Workflow Action</th>
         </tr>
       </thead>
       <tbody>
         {% for r in prs %}
+        {% set req_u = users_map.get(r.requested_by_id) if r.requested_by_id else none %}
+        {% set app_u = users_map.get(r.approved_by_id) if r.approved_by_id else none %}
         <tr>
           <td class="font-mono fw-semibold">{{ r.pr_number }}</td>
           <td class="font-mono" style="font-size:0.78rem;">
             <div>{{ r.warehouse.code if r.warehouse else '-' }}</div>
-            {% if r.project %}<div class="crm-table-sub">{{ r.project.project_number }}</div>{% endif %}
+            {% if r.project %}<div class="crm-table-sub"><a href="/projects/{{ r.project.id }}" class="crm-link">{{ r.project.project_number }}</a></div>{% endif %}
+          </td>
+          <td style="font-size:0.77rem;">
+            <div>{{ req_u.full_name or req_u.email if req_u else '-' }}</div>
+            {% if app_u %}<div class="crm-table-sub">Reviewed: {{ app_u.full_name or app_u.email }}</div>{% endif %}
           </td>
           <td class="font-mono" style="font-size:0.76rem;">{{ r.needed_by_date or '-' }}</td>
           <td style="font-size:0.78rem;">
-            {% for ln in r.lines %}{{ ln.product.name if ln.product else '' }} <span class="font-mono text-muted">({{ ln.qty }})</span>{% if not loop.last %}, {% endif %}{% endfor %}
+            {% for ln in r.lines %}
+              <div>{{ ln.product.name if ln.product else '' }} <span class="font-mono text-muted">({{ ln.qty }} {{ ln.unit_of_measure or 'pcs' }})</span></div>
+            {% endfor %}
           </td>
-          <td style="font-size:0.76rem;color:var(--adm-text-muted);">{{ r.notes or '-' }}</td>
+          <td style="font-size:0.76rem;color:var(--adm-text-muted);">
+            <div>{{ r.notes or '-' }}</div>
+            {% if r.rejection_reason %}<div class="text-danger fw-medium">Rejected: {{ r.rejection_reason }}</div>{% endif %}
+          </td>
           <td>
-            <span class="adm-pill {% if r.status == 'approved' %}adm-pill-success{% elif r.status == 'converted' %}crm-pill-blue{% elif r.status == 'rejected' %}adm-pill-danger{% else %}adm-pill-warn{% endif %}">
+            <span class="adm-pill {% if r.status == 'approved' %}adm-pill-success{% elif r.status == 'converted' %}crm-pill-blue{% elif r.status == 'rejected' %}adm-pill-danger{% elif r.status == 'draft' %}crm-pill-slate{% else %}adm-pill-warn{% endif %}">
               <span class="adm-dot"></span>{{ r.status|replace('_',' ')|title }}
             </span>
           </td>
           <td class="text-end text-nowrap">
-            {% if can_approve and r.status == 'submitted' %}
-            <form method="post" class="d-inline-flex gap-1">
+            {% if can_manage and r.status == 'draft' %}
+            <form method="post" class="d-inline">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="submit_pr" />
+              <input type="hidden" name="pr_id" value="{{ r.id }}" />
+              <button type="submit" class="adm-btn adm-btn-primary adm-btn-sm">Submit for Approval</button>
+            </form>
+            {% elif can_approve and r.status == 'submitted' %}
+            <form method="post" class="d-inline-flex gap-1 align-items-center flex-wrap justify-content-end">
               <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
               <input type="hidden" name="action" value="review_pr" />
               <input type="hidden" name="pr_id" value="{{ r.id }}" />
+              <input type="text" name="rejection_reason" placeholder="Rejection reason (if rejecting)" class="adm-input" style="height:27px;width:165px;font-size:0.74rem;" />
               <button name="decision" value="approved" class="adm-btn adm-btn-sm" style="color:var(--adm-success);">Approve</button>
-              <button name="decision" value="rejected" class="adm-btn adm-btn-sm adm-btn-danger">Reject</button>
+              <button name="decision" value="rejected" class="adm-btn adm-btn-sm adm-btn-danger" data-confirm="Reject PR {{ r.pr_number }}?">Reject</button>
             </form>
             {% elif can_manage and r.status == 'approved' %}
             <form method="post" class="d-inline-flex gap-1 align-items-center">
               <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
               <input type="hidden" name="action" value="convert_pr_to_po" />
               <input type="hidden" name="pr_id" value="{{ r.id }}" />
-              <select name="supplier_id" class="adm-select" style="height:27px;width:155px;font-size:0.74rem;">
+              <select name="supplier_id" class="adm-select" style="height:27px;width:155px;font-size:0.74rem;" required>
                 {% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
               </select>
               <button class="adm-btn adm-btn-primary adm-btn-sm">Convert to PO</button>
@@ -69,7 +104,7 @@
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="7" class="text-center py-5" style="color:var(--adm-text-muted);">No purchase requisitions submitted yet.</td></tr>
+        <tr><td colspan="8" class="text-center py-5" style="color:var(--adm-text-muted);">No purchase requisitions found.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -96,20 +131,38 @@
         </div>
         <div class="col-12" id="prLinesWrap">
           <div class="row g-2 mb-2 pr-line-row">
-            <div class="col-6"><select name="company_product_id" class="adm-select" required>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
-            <div class="col-3"><input type="number" step="0.001" name="qty" value="5" placeholder="Qty" class="adm-input font-mono" required /></div>
-            <div class="col-3"><input type="number" step="0.01" name="estimated_unit_cost_inr" placeholder="Est Cost" class="adm-input font-mono" /></div>
+            <div class="col-5"><select name="company_product_id" class="adm-select" required>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
+            <div class="col-2"><input type="number" step="0.001" min="0.001" name="qty" value="5" placeholder="Qty" class="adm-input font-mono" required /></div>
+            <div class="col-2">
+              <select name="unit_of_measure" class="adm-select">
+                {% for uval, ulbl in product_units %}<option value="{{ uval }}">{{ uval }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-3">
+              {% if can_view_cost %}
+              <input type="number" step="0.01" name="estimated_unit_cost_inr" placeholder="Est Unit INR" class="adm-input font-mono" />
+              {% else %}
+              <input type="hidden" name="estimated_unit_cost_inr" value="0" />
+              <span class="font-mono small text-muted">Cost restricted</span>
+              {% endif %}
+            </div>
           </div>
         </div>
-        <div class="col-md-4"><label class="crm-field-label">Warehouse</label><select name="warehouse_id" class="adm-select"><option value="">-- Optional --</option>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>{% endfor %}</select></div>
-        <div class="col-md-4"><label class="crm-field-label">Project (Optional)</label><select name="project_id" class="adm-select"><option value="">-- Stock --</option>{% for pr in projects %}<option value="{{ pr.id }}">{{ pr.project_number }}</option>{% endfor %}</select></div>
-        <div class="col-md-4"><label class="crm-field-label">Needed By</label><input type="date" name="needed_by_date" class="adm-input" /></div>
-        <div class="col-12"><label class="crm-field-label">Justification / Notes</label><textarea name="notes" rows="2" class="adm-textarea" placeholder="Stock reorder alert or site BOM requirement"></textarea></div>
+        <div class="col-md-4"><label class="crm-field-label">Destination Warehouse</label><select name="warehouse_id" class="adm-select"><option value="">-- Optional --</option>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-4"><label class="crm-field-label">Project (Optional)</label><select name="project_id" class="adm-select"><option value="">-- General Stock --</option>{% for pr in projects %}<option value="{{ pr.id }}">{{ pr.project_number }} - {{ pr.project_name|truncate(18, True, '..') }}</option>{% endfor %}</select></div>
+        <div class="col-md-4"><label class="crm-field-label">Required Delivery Date</label><input type="date" name="needed_by_date" class="adm-input" /></div>
+        <div class="col-12"><label class="crm-field-label">Justification / Remarks</label><textarea name="notes" rows="2" class="adm-textarea" placeholder="Low stock reorder alert or project BOM requirement"></textarea></div>
+        <div class="col-12">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="save_as_draft" id="savePrDraft" />
+            <label class="form-check-label small" for="savePrDraft">Save as Draft (submit for approval later)</label>
+          </div>
+        </div>
       </div>
     </div>
     <div class="adm-drawer-foot">
       <button type="button" class="adm-btn" data-adm-drawer-close="createPrDrawer">Cancel</button>
-      <button type="submit" class="adm-btn adm-btn-primary">Submit Requisition</button>
+      <button type="submit" class="adm-btn adm-btn-primary">Save Requisition</button>
     </div>
   </form>
 </aside>

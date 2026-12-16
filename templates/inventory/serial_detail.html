@@ -1,13 +1,14 @@
 {% extends "layouts/inv_shell.html" %}
 {% block page_subtitle %}
-<p class="adm-page-sub">{{ product.name if product else 'Tracked Item' }} &bull; Lifecycle ledger and registered warranties</p>
+<p class="adm-page-sub">{{ product.name if product else 'Tracked Item' }} &bull; Equipment lifecycle, project installation &amp; warranty status</p>
 {% endblock %}
 {% block page_actions %}
-<a href="/inventory" class="adm-btn"><i class="bi bi-arrow-left"></i>Stock &amp; Valuations</a>
+<a href="/inventory/serials" class="adm-btn"><i class="bi bi-arrow-left"></i>Serial &amp; Warranty Ledger</a>
+<a href="/service" class="adm-btn"><i class="bi bi-headset"></i>Service &amp; AMC</a>
 {% endblock %}
 
 {% block content %}
-<div class="adm-metric-strip">
+<div class="adm-metric-strip mb-4">
   <div class="adm-metric-cell">
     <div class="adm-metric-label">Serial Number</div>
     <div class="adm-metric-value font-mono" style="font-size:1.1rem;">{{ serial.serial_number }}</div>
@@ -16,21 +17,60 @@
     </div>
   </div>
   <div class="adm-metric-cell">
-    <div class="adm-metric-label">Catalog SKU</div>
+    <div class="adm-metric-label">Catalog SKU &amp; Brand</div>
     <div class="adm-metric-value" style="font-size:0.98rem;">
       {% if product %}<a href="/products/{{ product.id }}" class="crm-link">{{ product.name }}</a>{% else %}-{% endif %}
     </div>
-    <div class="adm-metric-meta font-mono">{{ product.sku if product and product.sku else '-' }}</div>
+    <div class="adm-metric-meta font-mono">{{ product.brand_name if product and product.brand_name else '-' }} &bull; {{ product.model_number if product and product.model_number else (product.sku if product else '-') }}</div>
   </div>
   <div class="adm-metric-cell">
-    <div class="adm-metric-label">Current Warehouse</div>
-    <div class="adm-metric-value font-mono" style="font-size:1.05rem;">{{ warehouse.code if warehouse else '-' }}</div>
-    <div class="adm-metric-meta">{{ warehouse.name if warehouse else '-' }}</div>
+    <div class="adm-metric-label">Warehouse / Location</div>
+    <div class="adm-metric-value font-mono" style="font-size:1.05rem;">{{ warehouse.code if warehouse else 'Field / Issued' }}</div>
+    <div class="adm-metric-meta">{{ warehouse.name if warehouse else 'Allocated to site' }}</div>
   </div>
+  {% if can_view_cost %}
   <div class="adm-metric-cell">
     <div class="adm-metric-label">Recorded Unit Cost</div>
     <div class="adm-metric-value font-mono">{{ serial.unit_cost_inr|inr if serial.unit_cost_inr else 'N/A' }}</div>
     <div class="adm-metric-meta">{{ movements|length }} lifecycle events</div>
+  </div>
+  {% else %}
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Lifecycle Events</div>
+    <div class="adm-metric-value font-mono">{{ movements|length }}</div>
+    <div class="adm-metric-meta">{{ warranties|length }} warranty records</div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head"><h2 class="adm-panel-title">Procurement &amp; Provenance</h2></div>
+      <div class="p-3 d-grid gap-2" style="font-size:0.84rem;">
+        <div class="d-flex justify-content-between"><span class="text-muted">Category</span><span class="fw-medium">{{ product.category|replace('_',' ')|title if product else '-' }}</span></div>
+        <div class="d-flex justify-content-between"><span class="text-muted">Supplier</span>
+          <span>{% if supplier %}<a href="/suppliers/{{ supplier.id }}" class="crm-link">{{ supplier.name }}</a>{% else %}-{% endif %}</span>
+        </div>
+        <div class="d-flex justify-content-between"><span class="text-muted">GRN Reference</span><span class="font-mono">{{ grn.grn_number if grn else '-' }}</span></div>
+        <div class="d-flex justify-content-between"><span class="text-muted">GRN Receipt Date</span><span class="font-mono">{{ grn.receipt_date if grn else '-' }}</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="adm-panel h-100">
+      <div class="adm-panel-head"><h2 class="adm-panel-title">Installation &amp; Warranty Window</h2></div>
+      <div class="p-3 d-grid gap-2" style="font-size:0.84rem;">
+        <div class="d-flex justify-content-between"><span class="text-muted">Project</span>
+          <span>{% if project %}<a href="/projects/{{ project.id }}" class="crm-link font-mono">{{ project.project_number }} &mdash; {{ project.project_name }}</a>{% else %}-{% endif %}</span>
+        </div>
+        <div class="d-flex justify-content-between"><span class="text-muted">Customer</span><span>{{ customer.customer_name if customer else '-' }}</span></div>
+        <div class="d-flex justify-content-between"><span class="text-muted">Installation Date</span><span class="font-mono">{{ serial.installed_on or '-' }}</span></div>
+        <div class="d-flex justify-content-between"><span class="text-muted">Warranty Period</span>
+          <span class="font-mono">{{ serial.warranty_starts_on or '-' }} &rarr; {{ serial.warranty_expires_on or '-' }}</span>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -84,18 +124,20 @@
 {% if warranties %}
 <div class="adm-panel">
   <div class="adm-panel-head">
-    <h2 class="adm-panel-title">Registered Warranties ({{ warranties|length }})</h2>
+    <h2 class="adm-panel-title">Registered Service Warranties ({{ warranties|length }})</h2>
+    <a href="/service" class="adm-btn adm-btn-sm">Manage in Service &amp; AMC</a>
   </div>
   <div class="table-responsive">
     <table class="adm-table">
-      <thead><tr><th>Product</th><th>Start Date</th><th>End Date</th><th>Status</th></tr></thead>
+      <thead><tr><th>Product / Equipment</th><th>Start Date</th><th>Expiry Date</th><th>Term</th><th>Status</th></tr></thead>
       <tbody>
         {% for w in warranties %}
         <tr>
           <td class="fw-medium">{{ w.product_name }}</td>
-          <td class="font-mono">{{ w.start_date }}</td>
-          <td class="font-mono">{{ w.end_date }}</td>
-          <td><span class="adm-pill adm-pill-success">{{ w.status|title }}</span></td>
+          <td class="font-mono">{{ w.starts_on }}</td>
+          <td class="font-mono">{{ w.expires_on }}</td>
+          <td class="font-mono">{{ w.warranty_months }} mos</td>
+          <td><span class="adm-pill adm-pill-success">{{ w.status|replace('_',' ')|title }}</span></td>
         </tr>
         {% endfor %}
       </tbody>

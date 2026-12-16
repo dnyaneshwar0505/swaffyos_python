@@ -154,6 +154,38 @@ def create_sales_order(
             so.subtotal_inr = so.total_amount_inr
         if Decimal(str(so.total_amount_inr or 0)) <= 0:
             raise SalesExtError("Sales Order total amount must be positive.")
+
+        # Cross-module sync: Approved Sales Order -> Project Material Requirements when project & warehouse exist
+        if so.project_id:
+            target_wh = (
+                (warehouse if warehouse and warehouse.company_id == cid else None)
+                or db.session.query(Warehouse).filter_by(company_id=cid, is_default=True, is_active=True).first()
+                or db.session.query(Warehouse).filter_by(company_id=cid, is_active=True).first()
+            )
+            if target_wh:
+                from ..models import ProjectMaterialReservation
+
+                db.session.flush()
+                for s_ln in db.session.query(SalesOrderLine).filter_by(sales_order_id=so.id, company_id=cid).all():
+                    if not s_ln.company_product_id:
+                        continue
+                    exists_bom = db.session.query(ProjectMaterialReservation).filter_by(
+                        company_id=cid, project_id=so.project_id, warehouse_id=target_wh.id, company_product_id=s_ln.company_product_id
+                    ).first()
+                    if not exists_bom:
+                        db.session.add(
+                            ProjectMaterialReservation(
+                                company_id=cid,
+                                project_id=so.project_id,
+                                warehouse_id=target_wh.id,
+                                company_product_id=s_ln.company_product_id,
+                                planned_qty=s_ln.qty,
+                                unit_of_measure=(s_ln.unit_of_measure or "piece")[:24],
+                                notes=f"From {so.so_number}",
+                                status="planned",
+                                created_by_id=actor.id,
+                            )
+                        )
     emit_workspace_event(ctx.company_id, "sales_updated", f"Sales Order {so.so_number}", f"₹{so.total_amount_inr}")
     return so
 

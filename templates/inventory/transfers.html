@@ -1,39 +1,42 @@
 {% extends "layouts/inv_shell.html" %}
 {% block page_subtitle %}
-<p class="adm-page-sub">Two-step inter-warehouse dispatches, transit tracking, serial damage inspection, and approvals.</p>
+<p class="adm-page-sub">Submit multi-line transfer requests, review approvals, dispatch transit manifests, and confirm destination receipts.</p>
 {% endblock %}
 {% block page_actions %}
 {% if can_transfers %}
+<button type="button" class="adm-btn" data-adm-drawer-open="requestTransferDrawer">
+  <i class="bi bi-clipboard-plus"></i>Submit Transfer Request
+</button>
 <button type="button" class="adm-btn adm-btn-primary" data-adm-drawer-open="dispatchTransferDrawer">
-  <i class="bi bi-arrow-left-right"></i>Dispatch Transfer
+  <i class="bi bi-arrow-left-right"></i>Immediate Dispatch
 </button>
 {% endif %}
 {% endblock %}
 
 {% block content %}
-{% set tcounts = namespace(in_transit=0, pending_app=0, received=0) %}
+{% set tcounts = namespace(requested=0, in_transit=0, pending_app=0, received=0) %}
 {% for t in transfers %}
+  {% if t.status == 'requested' %}{% set tcounts.requested = tcounts.requested + 1 %}{% endif %}
   {% if t.status == 'dispatched' %}{% set tcounts.in_transit = tcounts.in_transit + 1 %}{% endif %}
-  {% if t.approval_status == 'pending' %}{% set tcounts.pending_app = tcounts.pending_app + 1 %}{% endif %}
+  {% if t.approval_status == 'pending' and t.status != 'cancelled' %}{% set tcounts.pending_app = tcounts.pending_app + 1 %}{% endif %}
   {% if t.status == 'received' %}{% set tcounts.received = tcounts.received + 1 %}{% endif %}
 {% endfor %}
 
-<!-- 4-Column Metric Strip -->
 <div class="adm-metric-strip">
   <div class="adm-metric-cell">
-    <div class="adm-metric-label">Total Transfers</div>
-    <div class="adm-metric-value">{{ transfers|length }}</div>
-    <div class="adm-metric-meta">Manifest history</div>
-  </div>
-  <div class="adm-metric-cell">
-    <div class="adm-metric-label">In Transit</div>
-    <div class="adm-metric-value text-warning">{{ tcounts.in_transit }}</div>
-    <div class="adm-metric-meta">Awaiting destination receipt</div>
+    <div class="adm-metric-label">Requested</div>
+    <div class="adm-metric-value">{{ tcounts.requested }}</div>
+    <div class="adm-metric-meta">Awaiting approval / dispatch</div>
   </div>
   <div class="adm-metric-cell">
     <div class="adm-metric-label">Pending Approval</div>
     <div class="adm-metric-value" style="color:var(--inv-accent, #f59e0b);">{{ tcounts.pending_app }}</div>
     <div class="adm-metric-meta">Sign-off queue</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">In Transit</div>
+    <div class="adm-metric-value text-warning">{{ tcounts.in_transit }}</div>
+    <div class="adm-metric-meta">Awaiting destination receipt</div>
   </div>
   <div class="adm-metric-cell">
     <div class="adm-metric-label">Completed Receipts</div>
@@ -42,7 +45,6 @@
   </div>
 </div>
 
-<!-- Transfer Manifests List -->
 <div class="adm-panel">
   <div class="adm-panel-head">
     <h2 class="adm-panel-title">Transfer Manifests ({{ transfers|length }})</h2>
@@ -56,7 +58,7 @@
           <th>Items &amp; Tracked Serials</th>
           <th>Approval</th>
           <th>Status</th>
-          <th>Receipt / Review Controls</th>
+          <th>Workflow Controls</th>
         </tr>
       </thead>
       <tbody>
@@ -64,7 +66,7 @@
         <tr>
           <td>
             <div class="font-mono fw-semibold">{{ t.transfer_number }}</div>
-            <div class="crm-table-sub">{{ t.mode|replace('_',' ')|title }} &bull; {{ t.dispatched_at|app_dt }}</div>
+            <div class="crm-table-sub">{{ t.mode|replace('_',' ')|title }} &bull; {{ (t.requested_at or t.dispatched_at)|app_dt }}</div>
           </td>
           <td>
             <div class="font-mono fw-medium">{{ t.from_warehouse.code }} &rarr; {{ t.to_warehouse.code }}</div>
@@ -80,7 +82,7 @@
               {% set sn_list = serials_by_line.get(ln.id, []) %}
               <div style="font-size:0.78rem;">
                 <strong>{{ prod.name if prod else ln.company_product_id }}</strong>
-                <span class="font-mono text-muted">Disp {{ ln.dispatched_qty }} / Good {{ ln.received_good_qty }} / Dmg {{ ln.damaged_in_transit_qty }}</span>
+                <span class="font-mono text-muted">Qty {{ ln.dispatched_qty }} / Good {{ ln.received_good_qty }} / Dmg {{ ln.damaged_in_transit_qty }}</span>
               </div>
               {% if sn_list %}
               <div class="d-flex flex-wrap gap-1 mt-1">
@@ -97,12 +99,12 @@
             </span>
           </td>
           <td>
-            <span class="adm-pill {% if t.status == 'received' %}adm-pill-success{% elif t.status == 'dispatched' %}adm-pill-warn{% else %}crm-pill-slate{% endif %}">
+            <span class="adm-pill {% if t.status == 'received' %}adm-pill-success{% elif t.status == 'dispatched' %}adm-pill-warn{% elif t.status == 'requested' %}crm-pill-blue{% else %}crm-pill-slate{% endif %}">
               <span class="adm-dot"></span>{{ t.status|title }}
             </span>
           </td>
           <td>
-            {% if can_approve and t.approval_status == 'pending' %}
+            {% if can_approve and t.approval_status == 'pending' and t.status != 'cancelled' %}
             <form method="post" class="d-flex gap-1 mb-1">
               <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
               <input type="hidden" name="action" value="approve_transfer" />
@@ -112,10 +114,28 @@
             </form>
             {% endif %}
 
+            {% if can_transfers and t.status == 'requested' and t.approval_status == 'approved' %}
+            <form method="post" class="d-flex gap-1 mb-1" data-confirm="Dispatch approved transfer {{ t.transfer_number }} from {{ t.from_warehouse.code }}?">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="dispatch_requested" />
+              <input type="hidden" name="transfer_id" value="{{ t.id }}" />
+              <button type="submit" class="adm-btn adm-btn-primary adm-btn-sm">Dispatch Material</button>
+            </form>
+            {% endif %}
+
+            {% if can_transfers and t.status == 'requested' %}
+            <form method="post" data-confirm="Cancel transfer request {{ t.transfer_number }}?">
+              <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+              <input type="hidden" name="action" value="cancel" />
+              <input type="hidden" name="transfer_id" value="{{ t.id }}" />
+              <button type="submit" class="adm-btn adm-btn-sm adm-btn-danger">Cancel</button>
+            </form>
+            {% endif %}
+
             {% if can_transfers and t.status == 'dispatched' and t.mode == 'two_step' %}
               {% for ln in lines_by_transfer.get(t.id, []) %}
                 {% set sn_list = serials_by_line.get(ln.id, []) %}
-                <form method="post" class="row g-1 crm-inline-box mb-1">
+                <form method="post" class="row g-1 crm-inline-box mb-1" data-confirm="Confirm receipt of {{ t.transfer_number }} at {{ t.to_warehouse.code }}?">
                   <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
                   <input type="hidden" name="action" value="receive" />
                   <input type="hidden" name="transfer_id" value="{{ t.id }}" />
@@ -152,12 +172,52 @@
 </div>
 
 {% if can_transfers %}
-<!-- Slide-Over Drawer: Dispatch Two-Step Transfer -->
+<!-- Drawer 1: Multi-Line Transfer Request -->
+<aside id="requestTransferDrawer" class="adm-drawer adm-drawer-lg">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 class="adm-panel-title">Submit Warehouse Transfer Request</h3>
+      <p class="adm-section-desc">Create an approval-tracked transfer request before physical dispatch.</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="requestTransferDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="d-flex flex-column flex-grow-1 overflow-hidden">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="request_transfer" />
+    <div class="adm-drawer-body">
+      <div class="row g-3">
+        <div class="col-md-6"><label class="crm-field-label">Source Warehouse <span class="crm-req">*</span></label><select name="warehouse_id" class="adm-select" required>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-6"><label class="crm-field-label">Destination Warehouse <span class="crm-req">*</span></label><select name="to_warehouse_id" class="adm-select" required>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>{% endfor %}</select></div>
+        <div class="col-12 d-flex justify-content-between align-items-center">
+          <span class="crm-field-label mb-0 text-uppercase">Products &amp; Quantities</span>
+          <button type="button" id="btnAddReqTrLine" class="adm-btn adm-btn-sm">+ Add Line</button>
+        </div>
+        <div class="col-12" id="reqTrLinesWrap">
+          <div class="row g-2 mb-2">
+            <div class="col-8"><select name="company_product_id" class="adm-select" required>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
+            <div class="col-4"><input type="number" step="0.001" name="qty" value="1" class="adm-input font-mono" required /></div>
+          </div>
+        </div>
+        <div class="col-md-4"><label class="crm-field-label">Vehicle #</label><input type="text" name="vehicle_number" class="adm-input" /></div>
+        <div class="col-md-4"><label class="crm-field-label">Driver</label><input type="text" name="driver_name" class="adm-input" /></div>
+        <div class="col-md-4"><label class="crm-field-label">Challan #</label><input type="text" name="challan_number" class="adm-input" /></div>
+        <div class="col-12"><label class="crm-field-label">Notes</label><input type="text" name="notes" class="adm-input" /></div>
+        <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="require_approval" id="reqTrApp" checked /><label class="form-check-label small" for="reqTrApp">Require approval before dispatch</label></div></div>
+      </div>
+    </div>
+    <div class="adm-drawer-foot">
+      <button type="button" class="adm-btn" data-adm-drawer-close="requestTransferDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary">Submit Transfer Request</button>
+    </div>
+  </form>
+</aside>
+
+<!-- Drawer 2: Immediate Two-Step Dispatch -->
 <aside id="dispatchTransferDrawer" class="adm-drawer adm-drawer-lg">
   <div class="adm-drawer-head">
     <div>
-      <h3 class="adm-panel-title">Dispatch Two-Step Transfer</h3>
-      <p class="adm-section-desc">Move stock into In-Transit state until destination warehouse confirms receipt.</p>
+      <h3 class="adm-panel-title">Immediate Two-Step Transfer Dispatch</h3>
+      <p class="adm-section-desc">Deduct source stock immediately into destination transit queue.</p>
     </div>
     <button type="button" class="adm-icon-btn" data-adm-drawer-close="dispatchTransferDrawer"><i class="bi bi-x-lg"></i></button>
   </div>
@@ -166,59 +226,32 @@
     <input type="hidden" name="action" value="dispatch" />
     <div class="adm-drawer-body">
       <div class="row g-3">
-        <div class="col-md-6">
-          <label class="crm-field-label">From Warehouse <span class="crm-req">*</span></label>
-          <select id="inv-warehouse-select" name="warehouse_id" class="adm-select">
-            {% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="col-md-6">
-          <label class="crm-field-label">To Warehouse <span class="crm-req">*</span></label>
-          <select name="to_warehouse_id" class="adm-select">
-            {% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="col-md-8">
-          <label class="crm-field-label">Product <span class="crm-req">*</span></label>
-          <select id="inv-product-select" name="product_id" class="adm-select">
-            {% for p in products %}<option value="{{ p.id }}">{{ p.name }}{% if p.is_serial_tracked %} [SN]{% endif %}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="col-md-4">
-          <label class="crm-field-label">Qty <span class="crm-req">*</span></label>
-          <input type="number" step="0.001" name="qty" value="1" class="adm-input font-mono" required />
-        </div>
-        <div id="inv-serial-pick-wrap" class="col-12">
-          <label class="crm-field-label">Available Serials (if tracked)</label>
-          <select id="inv-serial-ids" name="serial_ids" multiple size="4" class="form-select form-select-sm font-mono"></select>
-        </div>
-        <div class="col-md-4">
-          <label class="crm-field-label">Vehicle #</label>
-          <input type="text" name="vehicle_number" class="adm-input font-mono" />
-        </div>
-        <div class="col-md-4">
-          <label class="crm-field-label">Driver Name</label>
-          <input type="text" name="driver_name" class="adm-input" />
-        </div>
-        <div class="col-md-4">
-          <label class="crm-field-label">Challan #</label>
-          <input type="text" name="challan_number" class="adm-input font-mono" />
-        </div>
-        <div class="col-12">
-          <label class="crm-field-label">Transit Notes</label>
-          <input type="text" name="notes" class="adm-input" />
-        </div>
+        <div class="col-md-6"><label class="crm-field-label">From Warehouse <span class="crm-req">*</span></label><select id="inv-warehouse-select" name="warehouse_id" class="adm-select" required>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-6"><label class="crm-field-label">To Warehouse <span class="crm-req">*</span></label><select name="to_warehouse_id" class="adm-select" required>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-8"><label class="crm-field-label">Product <span class="crm-req">*</span></label><select id="inv-product-select" name="product_id" class="adm-select" required>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}{% if p.is_serial_tracked %} [SN]{% endif %}</option>{% endfor %}</select></div>
+        <div class="col-md-4"><label class="crm-field-label">Quantity <span class="crm-req">*</span></label><input type="number" step="0.001" name="qty" value="1" class="adm-input font-mono" required /></div>
+        <div id="inv-serial-pick-wrap" class="col-12"><label class="crm-field-label">Select Tracked Serials (if serial-tracked)</label><select id="inv-serial-ids" name="serial_ids" multiple size="4" class="form-select form-select-sm font-mono"></select></div>
+        <div class="col-md-4"><label class="crm-field-label">Vehicle #</label><input type="text" name="vehicle_number" class="adm-input" /></div>
+        <div class="col-md-4"><label class="crm-field-label">Driver</label><input type="text" name="driver_name" class="adm-input" /></div>
+        <div class="col-md-4"><label class="crm-field-label">Challan #</label><input type="text" name="challan_number" class="adm-input" /></div>
+        <div class="col-12"><label class="crm-field-label">Notes</label><input type="text" name="notes" class="adm-input" /></div>
       </div>
     </div>
     <div class="adm-drawer-foot">
       <button type="button" class="adm-btn" data-adm-drawer-close="dispatchTransferDrawer">Cancel</button>
-      <button type="submit" class="adm-btn adm-btn-primary"><i class="bi bi-truck"></i>Dispatch Stock</button>
+      <button type="submit" class="adm-btn adm-btn-primary">Dispatch Transfer</button>
     </div>
   </form>
 </aside>
+<script>
+document.getElementById("btnAddReqTrLine")?.addEventListener("click", () => {
+  const wrap = document.getElementById("reqTrLinesWrap");
+  if (!wrap || !wrap.firstElementChild) return;
+  wrap.appendChild(wrap.firstElementChild.cloneNode(true));
+});
+</script>
 {% endif %}
 {% endblock %}
-
 {% block inv_scripts %}
 <script src="{{ url_for('static', filename='js/inventory.js') }}?v={{ asset_v|default('1') }}"></script>
 {% endblock %}

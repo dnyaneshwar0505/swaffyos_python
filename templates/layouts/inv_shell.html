@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ page_title|default("Inventory") }} &mdash; {{ brand_name }}{% endblock %}
+{% block title %}{{ page_title|default("Materials & Inventory") }} &mdash; {{ brand_name }}{% endblock %}
 {% block head_extra %}
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -13,7 +13,7 @@
 
 {% block body %}
 {% set cur_portal = active_portal|default('inventory') %}
-{% set cur_portal_meta = active_portal_meta|default({'label': 'Inventory', 'icon': 'bi-box-seam-fill', 'color': '#f59e0b'}) %}
+{% set cur_portal_meta = active_portal_meta|default({'label': 'Materials & Inventory', 'icon': 'bi-box-seam-fill', 'color': '#f59e0b'}) %}
 <div class="adm-shell inv-shell" data-portal="{{ cur_portal }}"
   style="--swaffy-primary: {{ brand_primary_color }}; --swaffy-primary-hover: {{ brand_primary_color }};">
   <div id="sidebar-backdrop" class="swaffy-sidebar-backdrop d-lg-none"></div>

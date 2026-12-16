@@ -1,109 +1,218 @@
 {% extends "layouts/admin_shell.html" %}
 {% block main_width_class %}adm-main-narrow{% endblock %}
 {% block page_subtitle %}
-<p class="adm-page-sub">Engineering sizing assumptions, tariff rates, and benchmark costs used in the Solar Calculator.</p>
+<p class="adm-page-sub">Versioned Pan-India State/DISCOM tariff schedules, PM Surya Ghar subsidy rules, pricing benchmarks, O&amp;M, and GST rules.</p>
 {% endblock %}
 
 {% block content %}
+{% if cfg_info.isExpired %}
+<div class="alert alert-warning py-2 small mb-3">
+  <i class="bi bi-exclamation-triangle me-1"></i>
+  <strong>Expired Policy/Tariff Version:</strong> v{{ cfg_info.versionNumber }} expired on {{ cfg_info.validUntil }}. Update effective/expiry dates and save a new version.
+</div>
+{% endif %}
+
 <form method="post">
   <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
 
-  {% if workspace_ctx.business_type in ('residential', 'both') %}
-  <section class="adm-section">
+  <!-- Policy Governance & Effective Dates -->
+  <section class="adm-section mb-4">
     <div class="adm-section-head">
       <div>
-        <h2 class="adm-section-title">Residential Solar Benchmarks</h2>
-        <p class="adm-section-desc">Default sizing parameters for residential rooftop proposals.</p>
+        <h2 class="adm-section-title">Version Control &amp; Policy Effective Dates</h2>
+        <p class="adm-section-desc">Active Version: v{{ cfg_info.versionNumber or 'Default' }} &bull; Saving creates a new immutable audit version.</p>
       </div>
     </div>
-    <div class="adm-prop-row">
-      <div class="adm-prop-label">Energy Tariff</div>
-      <div class="input-group input-group-sm" style="max-width: 260px;">
-        <input type="number" step="0.1" name="res_tariff" value="{{ res_defaults.energyTariffPerKwh }}" class="adm-input font-mono" />
-        <span class="input-group-text" style="font-size:0.74rem;">&#8377;/kWh</span>
-      </div>
-    </div>
-    <div class="adm-prop-row">
-      <div class="adm-prop-label">Generation Factor</div>
-      <div class="input-group input-group-sm" style="max-width: 260px;">
-        <input type="number" name="res_gen" value="{{ res_defaults.generationFactorKwhPerKwMonth }}" class="adm-input font-mono" />
-        <span class="input-group-text" style="font-size:0.74rem;">kWh/kW/mo</span>
-      </div>
-    </div>
-    <div class="adm-prop-row">
-      <div class="adm-prop-label">Benchmark Cost</div>
-      <div class="input-group input-group-sm" style="max-width: 260px;">
-        <input type="number" step="500" name="res_cost" value="{{ res_defaults.costPerKwInr }}" class="adm-input font-mono" />
-        <span class="input-group-text" style="font-size:0.74rem;">&#8377;/kW</span>
-      </div>
-    </div>
-    <div class="adm-prop-row">
-      <div class="adm-prop-label">Roof Area Required</div>
-      <div class="input-group input-group-sm" style="max-width: 260px;">
-        <input type="number" name="res_area" value="{{ res_defaults.roofAreaPerKwSqft }}" class="adm-input font-mono" />
-        <span class="input-group-text" style="font-size:0.74rem;">sq.ft./kW</span>
-      </div>
-    </div>
-    <div class="adm-prop-row">
-      <div class="adm-prop-label">Default Panel Wattage</div>
-      <div class="input-group input-group-sm" style="max-width: 260px;">
-        <input type="number" name="res_watt" value="{{ res_defaults.panelWattageW }}" class="adm-input font-mono" />
-        <span class="input-group-text" style="font-size:0.74rem;">Wp</span>
+    <div class="crm-form-grid">
+      <div class="row g-3">
+        <div class="col-md-4"><label class="crm-field-label">Effective From</label><input type="date" name="effective_from" value="{{ cfg_info.effectiveFrom or '' }}" class="adm-input" /></div>
+        <div class="col-md-4"><label class="crm-field-label">Valid Until (Expiry Alert)</label><input type="date" name="valid_until" value="{{ cfg_info.validUntil or '' }}" class="adm-input" /></div>
+        <div class="col-md-4 pt-4">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="is_verified" id="cfgVerified" checked />
+            <label class="form-check-label small fw-medium" for="cfgVerified">Verified Official Tariff/Policy</label>
+          </div>
+        </div>
+        <div class="col-md-6"><label class="crm-field-label">Policy / Tariff Order Source</label><input type="text" name="policy_source_note" value="{{ cfg_info.policySourceNote }}" class="adm-input" /></div>
+        <div class="col-md-6"><label class="crm-field-label">Change Notes</label><input type="text" name="change_notes" class="adm-input" placeholder="e.g. Updated FY 2025-26 MSEDCL FAC & GST 8.9%" /></div>
       </div>
     </div>
   </section>
-  {% endif %}
 
-  {% if workspace_ctx.business_type in ('commercial', 'both') %}
-  <section class="adm-section">
+  <!-- Residential Benchmarks & PM Surya Ghar Subsidy -->
+  <section class="adm-section mb-4">
     <div class="adm-section-head">
       <div>
-        <h2 class="adm-section-title">Commercial &amp; Industrial Benchmarks</h2>
-        <p class="adm-section-desc">Default sizing parameters for C&amp;I projects.</p>
+        <h2 class="adm-section-title">Residential Solar &amp; PM Surya Ghar Subsidy</h2>
+        <p class="adm-section-desc">Cost, GST (8.9% 70:30 composite default), O&amp;M, and central CFA tiers.</p>
       </div>
     </div>
-    <div class="adm-prop-row">
-      <div class="adm-prop-label">Energy Tariff</div>
-      <div class="input-group input-group-sm" style="max-width: 260px;">
-        <input type="number" step="0.1" name="com_tariff" value="{{ com_defaults.energyTariffPerKwh }}" class="adm-input font-mono" />
-        <span class="input-group-text" style="font-size:0.74rem;">&#8377;/kWh</span>
+    <div class="crm-form-grid">
+      <div class="row g-2">
+        <div class="col-md-4"><label class="crm-field-label">Benchmark Cost (₹/kW)</label><input type="number" step="500" name="res_cost" value="{{ res_defaults.costPerKwInr }}" class="adm-input font-mono" /></div>
+        <div class="col-md-4"><label class="crm-field-label">GST Rate (%)</label><input type="number" step="0.1" name="res_gst" value="{{ res_defaults.gstRatePct }}" class="adm-input font-mono" /></div>
+        <div class="col-md-4"><label class="crm-field-label">Dealer Margin (%)</label><input type="number" step="0.5" name="res_margin" value="{{ res_defaults.dealerMarginPct }}" class="adm-input font-mono" /></div>
+        <div class="col-md-3"><label class="crm-field-label">Panel Wattage (Wp)</label><input type="number" name="res_watt" value="{{ res_defaults.panelWattageW }}" class="adm-input font-mono" /></div>
+        <div class="col-md-3"><label class="crm-field-label">Roof Area/kW (sqft)</label><input type="number" name="res_area" value="{{ res_defaults.roofAreaPerKwSqft }}" class="adm-input font-mono" /></div>
+        <div class="col-md-3"><label class="crm-field-label">Annual O&amp;M (₹/kW)</label><input type="number" step="50" name="res_om" value="{{ res_defaults.omCostPerKwYearInr }}" class="adm-input font-mono" /></div>
+        <div class="col-md-3"><label class="crm-field-label">Tariff Esc. (%/yr)</label><input type="number" step="0.5" name="res_esc" value="{{ res_defaults.tariffEscalationPct }}" class="adm-input font-mono" /></div>
+        <div class="col-md-4"><label class="crm-field-label">Fallback Tariff (₹/kWh)</label><input type="number" step="0.1" name="res_tariff" value="{{ res_defaults.energyTariffPerKwh }}" class="adm-input font-mono" /></div>
+        <div class="col-md-4"><label class="crm-field-label">Fallback Gen (kWh/kW/mo)</label><input type="number" name="res_gen" value="{{ res_defaults.generationFactorKwhPerKwMonth }}" class="adm-input font-mono" /></div>
+        <div class="col-md-4"><label class="crm-field-label">Export APPC (₹/kWh)</label><input type="number" step="0.1" name="res_export" value="{{ res_defaults.exportTariffPerKwh }}" class="adm-input font-mono" /></div>
       </div>
-    </div>
-    <div class="adm-prop-row">
-      <div class="adm-prop-label">Generation Factor</div>
-      <div class="input-group input-group-sm" style="max-width: 260px;">
-        <input type="number" name="com_gen" value="{{ com_defaults.generationFactorKwhPerKwMonth }}" class="adm-input font-mono" />
-        <span class="input-group-text" style="font-size:0.74rem;">kWh/kW/mo</span>
-      </div>
-    </div>
-    <div class="adm-prop-row">
-      <div class="adm-prop-label">Benchmark Cost</div>
-      <div class="input-group input-group-sm" style="max-width: 260px;">
-        <input type="number" step="500" name="com_cost" value="{{ com_defaults.costPerKwInr }}" class="adm-input font-mono" />
-        <span class="input-group-text" style="font-size:0.74rem;">&#8377;/kW</span>
-      </div>
-    </div>
-    <div class="adm-prop-row">
-      <div class="adm-prop-label">Roof Area Required</div>
-      <div class="input-group input-group-sm" style="max-width: 260px;">
-        <input type="number" name="com_area" value="{{ com_defaults.roofAreaPerKwSqft }}" class="adm-input font-mono" />
-        <span class="input-group-text" style="font-size:0.74rem;">sq.ft./kW</span>
-      </div>
-    </div>
-    <div class="adm-prop-row">
-      <div class="adm-prop-label">Default Self-Consumption</div>
-      <div class="input-group input-group-sm" style="max-width: 260px;">
-        <input type="number" name="com_self_cons" value="{{ com_defaults.defaultSelfConsumptionPct }}" class="adm-input font-mono" />
-        <span class="input-group-text" style="font-size:0.74rem;">%</span>
+      <div class="row g-2 mt-2 pt-2 border-top">
+        <div class="col-12 small fw-semibold text-success">PM Surya Ghar Central Subsidy Tiers</div>
+        <div class="col-md-2"><label class="crm-field-label">Tier 1 Cap (kW)</label><input type="number" step="0.5" name="sub_t1_kw" value="{{ res_defaults.subsidy.tier1CapKw }}" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">Tier 1 (₹/kW)</label><input type="number" step="1000" name="sub_t1_rate" value="{{ res_defaults.subsidy.tier1RatePerKwInr }}" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">Tier 2 Cap (kW)</label><input type="number" step="0.5" name="sub_t2_kw" value="{{ res_defaults.subsidy.tier2CapKw }}" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">Tier 2 (₹/kW)</label><input type="number" step="1000" name="sub_t2_rate" value="{{ res_defaults.subsidy.tier2RatePerKwInr }}" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">Max Cap (₹)</label><input type="number" step="1000" name="sub_max_inr" value="{{ res_defaults.subsidy.maxCentralSubsidyInr }}" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">RWA (₹/kW)</label><input type="number" step="1000" name="sub_rwa_rate" value="{{ res_defaults.subsidy.rwaRatePerKwInr|default(18000) }}" class="adm-input font-mono" /></div>
       </div>
     </div>
   </section>
-  {% endif %}
+
+  <!-- Commercial & Industrial Benchmarks -->
+  <section class="adm-section mb-4">
+    <div class="adm-section-head"><h2 class="adm-section-title">Commercial &amp; Industrial Benchmarks</h2></div>
+    <div class="crm-form-grid">
+      <div class="row g-2 mb-3">
+        <div class="col-12 small fw-semibold">Commercial (LT-II)</div>
+        <div class="col-md-3"><label class="crm-field-label">Cost (₹/kW)</label><input type="number" step="500" name="com_cost" value="{{ com_defaults.costPerKwInr }}" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">GST (%)</label><input type="number" step="0.1" name="com_gst" value="{{ com_defaults.gstRatePct }}" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">Margin (%)</label><input type="number" step="0.5" name="com_margin" value="{{ com_defaults.dealerMarginPct }}" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">O&amp;M (₹/kW)</label><input type="number" step="50" name="com_om" value="{{ com_defaults.omCostPerKwYearInr }}" class="adm-input font-mono" /></div>
+        <div class="col-md-3"><label class="crm-field-label">Self-Cons. (%)</label><input type="number" name="com_self_cons" value="{{ com_defaults.defaultSelfConsumptionPct }}" class="adm-input font-mono" /></div>
+      </div>
+      <div class="row g-2 pt-2 border-top">
+        <div class="col-12 small fw-semibold">Industrial (LT-V)</div>
+        <div class="col-md-3"><label class="crm-field-label">Cost (₹/kW)</label><input type="number" step="500" name="ind_cost" value="{{ ind_defaults.costPerKwInr }}" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">GST (%)</label><input type="number" step="0.1" name="ind_gst" value="{{ ind_defaults.gstRatePct }}" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">Margin (%)</label><input type="number" step="0.5" name="ind_margin" value="{{ ind_defaults.dealerMarginPct }}" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">O&amp;M (₹/kW)</label><input type="number" step="50" name="ind_om" value="{{ ind_defaults.omCostPerKwYearInr }}" class="adm-input font-mono" /></div>
+        <div class="col-md-3"><label class="crm-field-label">Self-Cons. (%)</label><input type="number" name="ind_self_cons" value="{{ ind_defaults.defaultSelfConsumptionPct }}" class="adm-input font-mono" /></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pan-India DISCOM Tariff Schedules -->
+  <section class="adm-section mb-4">
+    <div class="adm-section-head">
+      <div>
+        <h2 class="adm-section-title">State &amp; DISCOM Tariff Categories &amp; Levies</h2>
+        <p class="adm-section-desc">Editable tariff schedules by Indian State &amp; DISCOM with effective dates and SERC source notes.</p>
+      </div>
+    </div>
+    <div class="p-3 d-grid gap-3">
+      {% for tcode, tdata in tariffs.items() if tcode != 'custom_flat' %}
+      <div class="adm-panel p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div>
+            <span class="adm-pill font-mono me-1" style="font-size:0.68rem;">{{ tdata.state or 'IN' }} &bull; {{ (tdata.discom or 'DISCOM')|upper }}</span>
+            <strong class="small">{{ tdata.label }}</strong>
+          </div>
+          <span class="font-mono text-muted" style="font-size:0.72rem;">Eff: {{ tdata.effectiveDate or '-' }} &bull; {{ tdata.sourceNote }}</span>
+        </div>
+        <div class="row g-2">
+          <div class="col-md-2"><label class="crm-field-label">Fixed (₹/mo)</label><input type="number" step="1" name="tf_{{ tcode }}_fixed" value="{{ tdata.fixedChargeInr }}" class="adm-input font-mono" /></div>
+          {% if tdata.fixedChargePerKwInr %}
+          <div class="col-md-2"><label class="crm-field-label">Fixed/kW (₹)</label><input type="number" step="1" name="tf_{{ tcode }}_fixed_kw" value="{{ tdata.fixedChargePerKwInr }}" class="adm-input font-mono" /></div>
+          {% endif %}
+          <div class="col-md-2"><label class="crm-field-label">Demand (₹/kVA)</label><input type="number" step="1" name="tf_{{ tcode }}_demand" value="{{ tdata.demandChargePerKvaInr }}" class="adm-input font-mono" /></div>
+          <div class="col-md-2"><label class="crm-field-label">Wheeling (₹/u)</label><input type="number" step="0.01" name="tf_{{ tcode }}_wheeling" value="{{ tdata.wheelingChargePerKwh }}" class="adm-input font-mono" /></div>
+          <div class="col-md-2"><label class="crm-field-label">Elec. Duty %</label><input type="number" step="0.5" name="tf_{{ tcode }}_ed" value="{{ tdata.electricityDutyPct }}" class="adm-input font-mono" /></div>
+          <div class="col-md-2"><label class="crm-field-label">FAC/FPPPA (₹/u)</label><input type="number" step="0.05" name="tf_{{ tcode }}_fac" value="{{ tdata.facPerKwh }}" class="adm-input font-mono" /></div>
+          <div class="col-md-2"><label class="crm-field-label">Export Credit (₹/u)</label><input type="number" step="0.05" name="tf_{{ tcode }}_export" value="{{ tdata.exportAppcPerKwh }}" class="adm-input font-mono" /></div>
+          <div class="col-md-6"><label class="crm-field-label">SERC Tariff Order / Source Ref</label><input type="text" name="tf_{{ tcode }}_src" value="{{ tdata.sourceNote }}" class="adm-input" /></div>
+          {% for sl in tdata.slabs %}
+          <div class="col-md-3">
+            <label class="crm-field-label">Slab {{ loop.index }} ({{ 'Up to ' ~ sl.upToKwh if sl.upToKwh else 'Balance/All' }} u)</label>
+            <input type="number" step="0.01" name="tf_{{ tcode }}_slab_{{ loop.index0 }}" value="{{ sl.ratePerKwh }}" class="adm-input font-mono" />
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+
+      {% if can_edit %}
+      <div class="adm-panel p-3 border-primary-subtle">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <div>
+            <strong class="small"><i class="bi bi-plus-circle me-1"></i>Add / Configure Tariff for Any State &amp; DISCOM</strong>
+            <div class="text-muted" style="font-size:0.74rem;">Configure verified SERC tariffs for Tamil Nadu (TANGEDCO), Telangana, UP, Rajasthan, Mumbai AEML/Tata/BEST, etc. without code changes.</div>
+          </div>
+        </div>
+        <div class="row g-2">
+          <div class="col-md-3">
+            <label class="crm-field-label">State / UT</label>
+            <select name="new_tf_state" class="adm-select">
+              <option value="">-- Select State --</option>
+              {% for st_c, st_m in states_uts %}<option value="{{ st_c }}">{{ st_m.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="crm-field-label">DISCOM</label>
+            <select name="new_tf_discom" class="adm-select">
+              <option value="">-- Select DISCOM --</option>
+              {% for dc, dm in india_discoms.items() if dc != 'other_state_discom' %}<option value="{{ dc }}">{{ dm.state }} &bull; {{ dm.name }}</option>{% endfor %}
+              <option value="other_state_discom">Other State DISCOM</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="crm-field-label">Segment</label>
+            <select name="new_tf_seg" class="adm-select">
+              <option value="residential">Residential</option>
+              <option value="commercial">Commercial</option>
+              <option value="industrial">Industrial</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="crm-field-label">Tariff Category Label</label>
+            <input type="text" name="new_tf_label" class="adm-input" placeholder="e.g. TANGEDCO Tariff I-A Domestic" />
+          </div>
+          <div class="col-md-2"><label class="crm-field-label">Energy Rate (₹/u)</label><input type="number" step="0.01" name="new_tf_rate" class="adm-input font-mono" placeholder="e.g. 6.50" /></div>
+          <div class="col-md-2"><label class="crm-field-label">Fixed (₹/mo)</label><input type="number" step="1" name="new_tf_fixed" class="adm-input font-mono" value="0" /></div>
+          <div class="col-md-2"><label class="crm-field-label">Fixed/kW (₹)</label><input type="number" step="1" name="new_tf_fixed_kw" class="adm-input font-mono" value="0" /></div>
+          <div class="col-md-2"><label class="crm-field-label">Demand (₹/kVA)</label><input type="number" step="1" name="new_tf_demand" class="adm-input font-mono" value="0" /></div>
+          <div class="col-md-2"><label class="crm-field-label">Elec. Duty %</label><input type="number" step="0.5" name="new_tf_ed" class="adm-input font-mono" value="0" /></div>
+          <div class="col-md-2"><label class="crm-field-label">Export (₹/u)</label><input type="number" step="0.05" name="new_tf_export" class="adm-input font-mono" value="3.00" /></div>
+          <div class="col-md-3"><label class="crm-field-label">Effective Date</label><input type="date" name="new_tf_eff_date" class="adm-input" /></div>
+          <div class="col-md-9"><label class="crm-field-label">Official Order / Source Reference</label><input type="text" name="new_tf_source" class="adm-input" placeholder="e.g. TNERC Tariff Order FY 2025-26" /></div>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </section>
 
   {% if can_edit %}
-  <div class="d-flex justify-content-end">
-    <button type="submit" class="adm-btn adm-btn-primary">Save Calculator Defaults</button>
+  <div class="d-flex justify-content-end mb-4">
+    <button type="submit" class="adm-btn adm-btn-primary">Save New Config Version</button>
   </div>
   {% endif %}
 </form>
+
+<!-- Version Audit History -->
+<div class="adm-panel">
+  <div class="adm-panel-head"><h2 class="adm-panel-title">Configuration Version History ({{ versions|length }})</h2></div>
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead><tr><th>Ver</th><th>Effective</th><th>Valid Until</th><th>Source Note</th><th>Updated By</th><th>Notes</th></tr></thead>
+      <tbody>
+        {% for v in versions %}
+        {% set u = users_map.get(v.updated_by_id) if v.updated_by_id else none %}
+        <tr>
+          <td class="font-mono fw-semibold">v{{ v.version_number }}</td>
+          <td class="font-mono">{{ v.effective_from }}</td>
+          <td class="font-mono">{{ v.valid_until or '-' }}</td>
+          <td style="font-size:0.78rem;">{{ v.policy_source_note }}</td>
+          <td style="font-size:0.78rem;">{{ u.full_name or u.email if u else '-' }}</td>
+          <td style="font-size:0.78rem;">{{ v.change_notes }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center py-4 text-muted">Using system baseline (MERC Case No. 75 of 2025 &amp; PM Surya Ghar defaults). Save above to record custom v1.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
 {% endblock %}

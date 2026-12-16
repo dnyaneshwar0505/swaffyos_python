@@ -171,13 +171,18 @@
     <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
     <input type="hidden" name="action" value="create_supplier_bill" />
     <div class="adm-drawer-body">
+      {% if prefill_grn %}
+      <div class="alert alert-info py-2 px-3 small mb-3">
+        Pre-filled from GRN <strong class="font-mono">{{ prefill_grn.grn_number }}</strong> (PO {{ prefill_grn.po.po_number if prefill_grn.po else '-' }}). Verify tax invoice totals before posting to AP.
+      </div>
+      {% endif %}
       <div class="row g-3">
-        <div class="col-md-7"><label class="crm-field-label">Supplier <span class="crm-req">*</span></label><select name="supplier_id" class="adm-select" required>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-7"><label class="crm-field-label">Supplier <span class="crm-req">*</span></label><select name="supplier_id" class="adm-select" required>{% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if prefill_grn and prefill_grn.supplier_id == s.id else '' }}>{{ s.name }}</option>{% endfor %}</select></div>
         <div class="col-md-5"><label class="crm-field-label">Vendor Invoice #</label><input type="text" name="supplier_bill_no" class="adm-input font-mono" placeholder="INV-8821" /></div>
-        <div class="col-md-6"><label class="crm-field-label">Taxable Subtotal (INR) <span class="crm-req">*</span></label><input type="number" step="0.01" name="subtotal_inr" class="adm-input font-mono" required /></div>
-        <div class="col-md-6"><label class="crm-field-label">GST Amount (INR)</label><input type="number" step="0.01" name="gst_amount_inr" value="0" class="adm-input font-mono" /></div>
-        <div class="col-md-6"><label class="crm-field-label">Linked PO (Optional)</label><select name="po_id" class="adm-select"><option value="">-- Optional --</option>{% for po in pos %}<option value="{{ po.id }}">{{ po.po_number }}</option>{% endfor %}</select></div>
-        <div class="col-md-6"><label class="crm-field-label">Linked GRN (3-Way Match)</label><select name="grn_id" class="adm-select"><option value="">-- Optional --</option>{% for g in grns %}<option value="{{ g.id }}">{{ g.grn_number }} ({{ g.total_value_inr|inr }})</option>{% endfor %}</select></div>
+        <div class="col-md-6"><label class="crm-field-label">Taxable Subtotal (INR) <span class="crm-req">*</span></label><input type="number" step="0.01" name="subtotal_inr" value="{{ prefill_grn.total_value_inr if prefill_grn else '' }}" class="adm-input font-mono" required /></div>
+        <div class="col-md-6"><label class="crm-field-label">GST Amount (INR)</label><input type="number" step="0.01" name="gst_amount_inr" value="{{ prefill_grn.po.gst_amount_inr if prefill_grn and prefill_grn.po else 0 }}" class="adm-input font-mono" /></div>
+        <div class="col-md-6"><label class="crm-field-label">Linked PO (Optional)</label><select name="po_id" class="adm-select"><option value="">-- Optional --</option>{% for po in pos %}<option value="{{ po.id }}" {{ 'selected' if prefill_grn and prefill_grn.po_id == po.id else '' }}>{{ po.po_number }}</option>{% endfor %}</select></div>
+        <div class="col-md-6"><label class="crm-field-label">Linked GRN (3-Way Match)</label><select name="grn_id" class="adm-select"><option value="">-- Optional --</option>{% for g in grns %}<option value="{{ g.id }}" {{ 'selected' if prefill_grn and prefill_grn.id == g.id else '' }}>{{ g.grn_number }} ({{ g.total_value_inr|inr }})</option>{% endfor %}</select></div>
         <div class="col-md-6"><label class="crm-field-label">Bill Date</label><input type="date" name="bill_date" class="adm-input" /></div>
         <div class="col-md-6"><label class="crm-field-label">Due Date</label><input type="date" name="due_date" class="adm-input" /></div>
         <div class="col-12"><label class="crm-field-label">Notes</label><textarea name="notes" rows="2" class="adm-textarea"></textarea></div>
@@ -189,6 +194,13 @@
     </div>
   </form>
 </aside>
+{% if prefill_grn %}
+<script>
+window.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("logBillDrawer")?.classList.add("is-open");
+});
+</script>
+{% endif %}
 
 <!-- Drawer 2: Pay Supplier Bill -->
 <aside id="payBillDrawer" class="adm-drawer">

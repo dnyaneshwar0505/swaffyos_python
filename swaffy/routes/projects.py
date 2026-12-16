@@ -60,9 +60,11 @@ from ..services.warehouse_ops_svc import (
     WarehouseOpsError,
     issue_reserved_project_material,
     mark_project_material_installed,
+    record_project_material_damage,
     release_project_reservation,
     reserve_project_material,
     sync_project_bom_from_quotation,
+    upsert_project_material_requirement,
 )
 from ..validators import parse_uuid
 
@@ -257,11 +259,27 @@ def project_detail(project_id: str):
                     planned_qty=_dec(request.form.get("planned_qty")) if request.form.get("planned_qty") else None,
                 )
                 flash("Material reserved for project.", "success")
+            elif action == "upsert_bom":
+                wh = db.session.query(Warehouse).filter_by(id=parse_uuid(request.form.get("warehouse_id")), company_id=cid).first()
+                prod = db.session.query(CompanyProduct).filter_by(id=parse_uuid(request.form.get("company_product_id")), company_id=cid).first()
+                if not wh or not prod:
+                    raise WarehouseOpsError("Select valid warehouse and product.")
+                upsert_project_material_requirement(
+                    ctx=ctx,
+                    actor=g.current_user,
+                    project=project,
+                    warehouse=wh,
+                    product=prod,
+                    planned_qty=_dec(request.form.get("planned_qty")),
+                    unit_of_measure=request.form.get("unit_of_measure") or "",
+                    notes=request.form.get("notes") or "",
+                )
+                flash("Project material requirement saved.", "success")
             elif action == "release_bom":
                 res = db.session.query(ProjectMaterialReservation).filter_by(id=parse_uuid(request.form.get("reservation_id")), project_id=project.id, company_id=cid).first()
                 if not res:
                     raise WarehouseOpsError("Reservation not found.")
-                release_project_reservation(ctx=ctx, reservation=res)
+                release_project_reservation(ctx=ctx, reservation=res, actor=g.current_user)
                 flash("Reserved stock released.", "info")
             elif action == "issue_bom":
                 res = db.session.query(ProjectMaterialReservation).filter_by(id=parse_uuid(request.form.get("reservation_id")), project_id=project.id, company_id=cid).first()
@@ -279,8 +297,27 @@ def project_detail(project_id: str):
                 res = db.session.query(ProjectMaterialReservation).filter_by(id=parse_uuid(request.form.get("reservation_id")), project_id=project.id, company_id=cid).first()
                 if not res:
                     raise WarehouseOpsError("Reservation not found.")
-                mark_project_material_installed(ctx=ctx, reservation=res, qty=_dec(request.form.get("qty")))
-                flash("Installed quantity updated.", "success")
+                mark_project_material_installed(
+                    ctx=ctx,
+                    reservation=res,
+                    qty=_dec(request.form.get("qty")),
+                    actor=g.current_user,
+                    serial_ids=request.form.getlist("serial_ids"),
+                )
+                flash("Installed/consumed quantity updated.", "success")
+            elif action == "damage_bom":
+                res = db.session.query(ProjectMaterialReservation).filter_by(id=parse_uuid(request.form.get("reservation_id")), project_id=project.id, company_id=cid).first()
+                if not res:
+                    raise WarehouseOpsError("Reservation not found.")
+                record_project_material_damage(
+                    ctx=ctx,
+                    actor=g.current_user,
+                    reservation=res,
+                    qty=_dec(request.form.get("qty")),
+                    serial_ids=request.form.getlist("serial_ids"),
+                    reason=request.form.get("reason") or "Damaged at project site",
+                )
+                flash("Project material damage recorded.", "warning")
             elif action == "return_bom":
                 res = db.session.query(ProjectMaterialReservation).filter_by(id=parse_uuid(request.form.get("reservation_id")), project_id=project.id, company_id=cid).first()
                 if not res:
@@ -410,6 +447,7 @@ def project_detail(project_id: str):
         assignment_roles=PROJECT_ASSIGNMENT_ROLES,
         company_users=company_users,
         can_manage=can_manage,
+        can_view_cost=ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock")),
         pnl=compute_project_pnl(project),
         bom_rows=bom_rows,
         avail_serials_map=avail_serials_map,

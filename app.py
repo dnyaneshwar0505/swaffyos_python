@@ -47,21 +47,23 @@ application = app
 def main() -> None:
     host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", "8000"))
+    use_rel = bool(app.config.get("DEBUG", False)) and os.environ.get("SWAFFY_DISABLE_RELOADER") != "1"
 
-    with app.app_context():
-        if (BASE_DIR / "migrations").is_dir():
-            from flask_migrate import upgrade
+    if not use_rel or os.environ.get("WERKZEUG_RUN_MAIN") == "true":
+        with app.app_context():
+            if (BASE_DIR / "migrations").is_dir():
+                from flask_migrate import upgrade
 
-            upgrade()
-        else:
-            db.create_all()
-        from swaffy.services.rbac_svc import ensure_bootstrap_super_admin, ensure_system_roles
+                upgrade()
+            else:
+                db.create_all()
+            from swaffy.services.rbac_svc import ensure_bootstrap_super_admin, ensure_system_roles
 
-        ensure_system_roles()
-        ensure_bootstrap_super_admin()
+            ensure_system_roles()
+            ensure_bootstrap_super_admin()
 
-    print(f"Swaffy Solar OS running at http://{host}:{port}/ (Flask + Gevent + Socket.IO)")
-    socketio.run(app, host=host, port=port, debug=app.config.get("DEBUG", False), use_reloader=False)
+        print(f"Swaffy Solar OS running at http://{host}:{port}/ (Flask + Gevent + Socket.IO)")
+    socketio.run(app, host=host, port=port, debug=app.config.get("DEBUG", False), use_reloader=use_rel)
 
 
 if __name__ == "__main__":

@@ -2,19 +2,29 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, Response, flash, g, jsonify, redirect, render_template, request
 
-from ..constants import CHALLAN_TYPES, RECOVERY_SOURCES, WAREHOUSE_TYPES
+from ..constants import (
+    CHALLAN_TYPES,
+    MOVEMENT_TYPE_LABELS,
+    PRODUCT_CATEGORIES,
+    PRODUCT_UNITS,
+    RECOVERY_SOURCES,
+    SERIAL_STATUSES,
+    WAREHOUSE_TYPES,
+)
 from ..db_utils import paginate_query, parse_page_arg, portable_atomic
 from ..extensions import db
 from ..models import (
     CompanyMembership,
     CompanyProduct,
+    Customer,
     DeliveryChallan,
     DeliveryChallanSerial,
+    GoodsReceiptNote,
     InventoryBalance,
     InventoryDamageRecoveryRequest,
     InventoryDamageRecoveryRequestSerial,
@@ -28,17 +38,26 @@ from ..models import (
     InventoryValuation,
     JournalEntry,
     Project,
+    ProjectMaterialReservation,
+    SalesOrder,
     StockAudit,
     Supplier,
     User,
     Warehouse,
     WarrantyRecord,
 )
-from ..security import AuthorizationError, permission_required
+from ..security import AuthorizationError, any_permission_required, permission_required
+from ..services.inventory_reports_svc import (
+    REPORT_DEFINITIONS,
+    build_inventory_report,
+    compute_inventory_alerts,
+    report_to_csv_bytes,
+)
 from ..services.inventory_svc import (
     InventoryServiceError,
     cancel_inventory_transfer,
     create_warehouse,
+    dispatch_approved_transfer,
     dispatch_inventory_transfer,
     mark_inventory_damaged,
     receive_inventory_transfer,
@@ -53,17 +72,28 @@ from ..services.inventory_svc import (
     request_damage_recovery_review,
     review_damage_recovery_request,
     set_reorder_level,
+    submit_transfer_request,
     transfer_inventory_direct,
+    update_warehouse,
     write_off_damaged_inventory,
 )
+from ..services.service_svc import ServiceModuleError, create_warranty
 from ..services.warehouse_ops_svc import (
     WarehouseOpsError,
     create_delivery_challan,
     create_stock_audit,
+    issue_reserved_project_material,
     mark_challan_delivered,
+    mark_project_material_installed,
     reconcile_stock_audit,
+    record_project_material_damage,
+    release_project_reservation,
     render_challan_pdf_bytes,
+    reserve_project_material,
     review_inventory_transfer_approval,
+    sync_project_bom_from_quotation,
+    sync_project_bom_from_sales_order,
+    upsert_project_material_requirement,
 )
 from ..validators import parse_uuid
 
@@ -92,8 +122,22 @@ def _process_stock_operation_post(ctx, cid: uuid.UUID) -> bool:
     qty = _dec(request.form.get("qty"))
 
     if action == "reorder_level":
-        set_reorder_level(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, reorder_level=_dec(request.form.get("reorder_level")))
-        flash("Reorder level updated.", "success")
+        min_raw = (request.form.get("min_stock_level") or "").strip()
+        max_raw = (request.form.get("max_stock_level") or "").strip()
+        sugg_raw = (request.form.get("suggested_reorder_qty") or "").strip()
+        set_reorder_level(
+            ctx=ctx,
+            actor=g.current_user,
+            warehouse=wh,
+            product=prod,
+            reorder_level=_dec(request.form.get("reorder_level")),
+            min_stock_level=_dec(min_raw) if min_raw else None,
+            max_stock_level=_dec(max_raw) if max_raw else None,
+            suggested_reorder_qty=_dec(sugg_raw) if sugg_raw else None,
+            preferred_supplier_id=parse_uuid(request.form.get("preferred_supplier_id")),
+            bin_location=request.form.get("bin_location"),
+        )
+        flash("Reorder & threshold levels updated.", "success")
     elif action == "opening_stock":
         cost_raw = (request.form.get("unit_cost_inr") or "").strip()
         record_opening_stock(ctx=ctx, actor=g.current_user, warehouse=wh, product=prod, qty=qty, unit_cost_inr=_dec(cost_raw) if cost_raw else None, serial_numbers=_split_serials(request.form.get("serial_numbers")), reason=request.form.get("reason") or "Opening stock")
@@ -201,6 +245,7 @@ def _process_stock_operation_post(ctx, cid: uuid.UUID) -> bool:
 
 
 def _shared_inventory_refs(ctx, cid: uuid.UUID) -> dict:
+    can_view_cost = ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock"))
     return {
         "warehouses": db.session.query(Warehouse).filter_by(company_id=cid, is_active=True).order_by(Warehouse.is_default.desc(), Warehouse.name).all(),
         "products": db.session.query(CompanyProduct).filter_by(company_id=cid, is_active=True).order_by(CompanyProduct.name).all(),
@@ -210,6 +255,7 @@ def _shared_inventory_refs(ctx, cid: uuid.UUID) -> dict:
         "pending_damage_count": db.session.query(InventoryDamageRecoveryRequest).filter_by(company_id=cid, status="pending").count(),
         "dispatched_transfer_count": db.session.query(InventoryTransfer).filter_by(company_id=cid, status="dispatched", mode="two_step").count(),
         "can_financial": ctx.has("inventory:manage_financial_stock"),
+        "can_view_cost": can_view_cost,
         "can_transfers": ctx.has("inventory:manage_transfers"),
         "can_damage": ctx.has("inventory:manage_damage"),
         "can_reorder": ctx.has("inventory:manage_reorder_levels"),
@@ -242,12 +288,18 @@ def inventory_overview():
         like = f"%{q_filter}%"
         bal_q = bal_q.filter(CompanyProduct.name.ilike(like) | CompanyProduct.sku.ilike(like))
     balances = bal_q.all()
-    valuations = {
-        (v.warehouse_id, v.company_product_id): v
-        for v in db.session.query(InventoryValuation).filter_by(company_id=cid).all()
-    }
+    can_view_cost = ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock"))
+    valuations = (
+        {
+            (v.warehouse_id, v.company_product_id): v
+            for v in db.session.query(InventoryValuation).filter_by(company_id=cid).all()
+        }
+        if can_view_cost
+        else {}
+    )
     total_val = sum((Decimal(str(v.total_stock_value_inr or 0)) for v in valuations.values()), Decimal("0.00"))
-    low_stock_count = sum(1 for b in balances if b.reorder_level > 0 and b.on_hand_qty <= b.reorder_level)
+    alerts = compute_inventory_alerts(cid)
+    low_stock_count = len(alerts["out_of_stock"]) + len(alerts["below_reorder"])
     total_available_qty = sum((Decimal(str(b.available_qty or 0)) for b in balances), Decimal("0"))
     total_reserved_qty = sum((Decimal(str(b.reserved_qty or 0)) for b in balances), Decimal("0"))
     total_damaged_qty = sum((Decimal(str(b.damaged_qty or 0)) for b in balances), Decimal("0"))
@@ -255,11 +307,12 @@ def inventory_overview():
     return render_template(
         "inventory/overview.html",
         active_nav="inventory",
-        page_title="Stock & Valuations",
+        page_title="Inventory Overview",
         balances=balances,
         valuations=valuations,
         total_stock_value_inr=total_val,
         low_stock_count=low_stock_count,
+        alerts=alerts,
         total_available_qty=total_available_qty,
         total_reserved_qty=total_reserved_qty,
         total_damaged_qty=total_damaged_qty,
@@ -289,12 +342,17 @@ def inventory_operations():
         .limit(15)
         .all()
     )
-    cost_map = {
-        mc.movement_id: mc
-        for mc in db.session.query(InventoryMovementCost)
-        .filter(InventoryMovementCost.movement_id.in_([m.id for m in recent_movements]))
-        .all()
-    } if recent_movements else {}
+    can_view_cost = ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock"))
+    cost_map = (
+        {
+            mc.movement_id: mc
+            for mc in db.session.query(InventoryMovementCost)
+            .filter(InventoryMovementCost.movement_id.in_([m.id for m in recent_movements]))
+            .all()
+        }
+        if (recent_movements and can_view_cost)
+        else {}
+    )
 
     return render_template(
         "inventory/operations.html",
@@ -320,7 +378,52 @@ def inventory_transfers():
             return redirect("/inventory/transfers")
         action = request.form.get("action", "")
         try:
-            if action == "dispatch":
+            if action == "request_transfer":
+                src = db.session.query(Warehouse).filter_by(id=parse_uuid(request.form.get("warehouse_id")), company_id=cid).first()
+                dst = db.session.query(Warehouse).filter_by(id=parse_uuid(request.form.get("to_warehouse_id")), company_id=cid).first()
+                if not src or not dst:
+                    raise InventoryServiceError("Select valid source and destination warehouses.")
+                prod_ids = request.form.getlist("company_product_id") or request.form.getlist("product_id")
+                qtys = request.form.getlist("qty")
+                items = []
+                for idx, pid_raw in enumerate(prod_ids):
+                    pid = parse_uuid(pid_raw)
+                    if not pid:
+                        continue
+                    items.append({"company_product_id": pid, "qty": _dec(qtys[idx] if idx < len(qtys) else "0")})
+                tr = submit_transfer_request(
+                    ctx=ctx,
+                    actor=g.current_user,
+                    from_warehouse=src,
+                    to_warehouse=dst,
+                    items=items,
+                    require_approval=(request.form.get("require_approval", "on") == "on"),
+                    vehicle_number=request.form.get("vehicle_number") or "",
+                    driver_name=request.form.get("driver_name") or "",
+                    challan_number=request.form.get("challan_number") or "",
+                    notes=request.form.get("notes") or "",
+                )
+                flash(f"Transfer request {tr.transfer_number} submitted.", "success")
+            elif action == "dispatch_requested":
+                tr = db.session.query(InventoryTransfer).filter_by(id=parse_uuid(request.form.get("transfer_id")), company_id=cid).first()
+                if not tr:
+                    raise InventoryServiceError("Transfer not found.")
+                serial_map: dict[str, list[str]] = {}
+                for k in request.form:
+                    if k.startswith("serial_ids_"):
+                        line_key = k[len("serial_ids_"):]
+                        serial_map[line_key] = request.form.getlist(k)
+                dispatch_approved_transfer(
+                    ctx=ctx,
+                    actor=g.current_user,
+                    transfer=tr,
+                    serial_ids_by_line=serial_map,
+                    vehicle_number=request.form.get("vehicle_number") or "",
+                    driver_name=request.form.get("driver_name") or "",
+                    challan_number=request.form.get("challan_number") or "",
+                )
+                flash(f"Dispatched {tr.transfer_number}.", "success")
+            elif action == "dispatch":
                 src = db.session.query(Warehouse).filter_by(id=parse_uuid(request.form.get("warehouse_id")), company_id=cid).first()
                 dst = db.session.query(Warehouse).filter_by(id=parse_uuid(request.form.get("to_warehouse_id")), company_id=cid).first()
                 prod = db.session.query(CompanyProduct).filter_by(id=parse_uuid(request.form.get("product_id")), company_id=cid).first()
@@ -394,7 +497,7 @@ def inventory_transfers():
 
     return render_template(
         "inventory/transfers.html",
-        active_nav="inventory",
+        active_nav="transfers",
         page_title="Warehouse Transfers",
         transfers=transfers,
         lines_by_transfer=lines_by_transfer,
@@ -502,36 +605,75 @@ def inventory_damage_detail(req_id: str):
 @inventory_bp.get("/inventory/movements")
 @permission_required("inventory:read_balances")
 def inventory_movements():
-    cid = uuid.UUID(g.workspace_ctx.company_id)
+    ctx = g.workspace_ctx
+    cid = uuid.UUID(ctx.company_id)
+    can_view_cost = ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock"))
     wh_filter = parse_uuid(request.args.get("warehouse_id"))
+    prod_filter = parse_uuid(request.args.get("product_id"))
+    proj_filter = parse_uuid(request.args.get("project_id"))
     mv_type = (request.args.get("movement_type") or "").strip()
+    date_from_raw = (request.args.get("date_from") or "").strip()
+    date_to_raw = (request.args.get("date_to") or "").strip()
+
     q = db.session.query(InventoryMovement).filter_by(company_id=cid)
     if wh_filter:
         q = q.filter(InventoryMovement.warehouse_id == wh_filter)
+    if prod_filter:
+        q = q.filter(InventoryMovement.company_product_id == prod_filter)
+    if proj_filter:
+        q = q.filter(InventoryMovement.project_id == proj_filter)
     if mv_type:
         q = q.filter(InventoryMovement.movement_type == mv_type)
+    try:
+        if date_from_raw:
+            d_from = date.fromisoformat(date_from_raw)
+            q = q.filter(InventoryMovement.created_at >= datetime.combine(d_from, datetime.min.time(), tzinfo=timezone.utc))
+        if date_to_raw:
+            d_to = date.fromisoformat(date_to_raw)
+            q = q.filter(InventoryMovement.created_at <= datetime.combine(d_to, datetime.max.time(), tzinfo=timezone.utc))
+    except ValueError:
+        pass
+
     pg = paginate_query(q.order_by(InventoryMovement.created_at.desc()), page=parse_page_arg(request.args.get("page")))
     mv_ids = [m.id for m in pg.items]
-    cost_map = {
-        c.movement_id: c
-        for c in (db.session.query(InventoryMovementCost).filter(InventoryMovementCost.movement_id.in_(mv_ids)).all() if mv_ids else [])
-    }
+    cost_map = (
+        {
+            c.movement_id: c
+            for c in db.session.query(InventoryMovementCost).filter(InventoryMovementCost.movement_id.in_(mv_ids)).all()
+        }
+        if (mv_ids and can_view_cost)
+        else {}
+    )
     actor_ids = {m.actor_user_id for m in pg.items if m.actor_user_id}
     users_map = {
         u.id: u
         for u in (db.session.query(User).filter(User.id.in_(actor_ids)).all() if actor_ids else [])
     }
+    proj_ids = {m.project_id for m in pg.items if m.project_id}
+    projects_map = {
+        p.id: p
+        for p in (db.session.query(Project).filter(Project.id.in_(proj_ids)).all() if proj_ids else [])
+    }
     return render_template(
         "inventory/movements.html",
-        active_nav="inventory",
+        active_nav="movements",
         page_title="Stock Movements",
         movements=pg.items,
         pagination=pg,
         cost_map=cost_map,
         users_map=users_map,
+        projects_map=projects_map,
+        movement_type_labels=MOVEMENT_TYPE_LABELS,
         warehouses=db.session.query(Warehouse).filter_by(company_id=cid).order_by(Warehouse.name).all(),
+        products=db.session.query(CompanyProduct).filter_by(company_id=cid, is_active=True).order_by(CompanyProduct.name).all(),
+        projects=db.session.query(Project).filter_by(company_id=cid).order_by(Project.created_at.desc()).limit(50).all(),
         wh_filter=str(wh_filter) if wh_filter else "",
+        prod_filter=str(prod_filter) if prod_filter else "",
+        proj_filter=str(proj_filter) if proj_filter else "",
         mv_type=mv_type,
+        date_from=date_from_raw,
+        date_to=date_to_raw,
+        can_view_cost=can_view_cost,
     )
 
 
@@ -541,6 +683,7 @@ def warehouses_list():
     ctx = g.workspace_ctx
     cid = uuid.UUID(ctx.company_id)
     can_manage = ctx.has("inventory:manage_warehouses")
+    can_view_cost = ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock"))
     if request.method == "POST":
         if not can_manage:
             flash("Permission denied.", "danger")
@@ -555,6 +698,28 @@ def warehouses_list():
                     wh.manager_user_id = parse_uuid(request.form.get("manager_user_id"))
                 flash("Warehouse manager updated.", "success")
                 return redirect("/inventory/warehouses")
+            if action == "edit_warehouse":
+                wh = db.session.query(Warehouse).filter_by(id=parse_uuid(request.form.get("warehouse_id")), company_id=cid).first()
+                if not wh:
+                    raise InventoryServiceError("Warehouse not found.")
+                update_warehouse(
+                    ctx=ctx,
+                    actor=g.current_user,
+                    warehouse=wh,
+                    code=request.form.get("code") or wh.code,
+                    name=request.form.get("name") or wh.name,
+                    warehouse_type=request.form.get("warehouse_type") or wh.warehouse_type,
+                    city=request.form.get("city") or "",
+                    state=request.form.get("state") or "",
+                    pin_code=request.form.get("pin_code") or "",
+                    address=request.form.get("address") or "",
+                    gstin=request.form.get("gstin") or "",
+                    manager_user_id=parse_uuid(request.form.get("manager_user_id")),
+                    is_default=request.form.get("is_default") == "on",
+                    is_active=request.form.get("is_active") == "on",
+                )
+                flash(f"Warehouse '{wh.name}' updated.", "success")
+                return redirect("/inventory/warehouses")
             wh = create_warehouse(
                 ctx=ctx,
                 actor=g.current_user,
@@ -565,12 +730,10 @@ def warehouses_list():
                 state=request.form.get("state") or "",
                 pin_code=request.form.get("pin_code") or "",
                 address=request.form.get("address") or "",
+                gstin=request.form.get("gstin") or "",
+                manager_user_id=parse_uuid(request.form.get("manager_user_id")),
                 is_default=request.form.get("is_default") == "on",
             )
-            mgr_id = parse_uuid(request.form.get("manager_user_id"))
-            if mgr_id:
-                with portable_atomic():
-                    wh.manager_user_id = mgr_id
             flash("Warehouse created.", "success")
             return redirect("/inventory/warehouses")
         except (AuthorizationError, InventoryServiceError) as exc:
@@ -579,15 +742,119 @@ def warehouses_list():
     company_users = db.session.query(User).join(CompanyMembership, CompanyMembership.user_id == User.id).filter(
         CompanyMembership.company_id == cid, CompanyMembership.status == "active"
     ).all()
+    warehouses = db.session.query(Warehouse).filter_by(company_id=cid).order_by(Warehouse.is_default.desc(), Warehouse.name).all()
+    wh_stats: dict[uuid.UUID, dict] = {}
+    for w in warehouses:
+        bals = db.session.query(InventoryBalance).filter_by(company_id=cid, warehouse_id=w.id).all()
+        val_sum = Decimal("0.00")
+        if can_view_cost:
+            val_sum = sum(
+                (Decimal(str(v.total_stock_value_inr or 0)) for v in db.session.query(InventoryValuation).filter_by(company_id=cid, warehouse_id=w.id).all()),
+                Decimal("0.00"),
+            )
+        wh_stats[w.id] = {
+            "skus": len(bals),
+            "available": sum((Decimal(str(b.available_qty or 0)) for b in bals), Decimal("0")),
+            "reserved": sum((Decimal(str(b.reserved_qty or 0)) for b in bals), Decimal("0")),
+            "damaged": sum((Decimal(str(b.damaged_qty or 0)) for b in bals), Decimal("0")),
+            "valuation_inr": val_sum,
+        }
     return render_template(
         "inventory/warehouses.html",
-        active_nav="inventory",
-        page_title="Warehouses",
-        warehouses=db.session.query(Warehouse).filter_by(company_id=cid).order_by(Warehouse.is_default.desc(), Warehouse.name).all(),
+        active_nav="warehouses",
+        page_title="Warehouse Management",
+        warehouses=warehouses,
+        wh_stats=wh_stats,
         warehouse_types=WAREHOUSE_TYPES,
         company_users=company_users,
         users_map={u.id: u for u in company_users},
         can_manage=can_manage,
+        can_view_cost=can_view_cost,
+    )
+
+
+@inventory_bp.route("/inventory/warehouses/<wh_id>", methods=["GET", "POST"])
+@permission_required("inventory:read_balances")
+def warehouse_detail(wh_id: str):
+    ctx = g.workspace_ctx
+    cid = uuid.UUID(ctx.company_id)
+    wid = parse_uuid(wh_id)
+    wh = db.session.query(Warehouse).filter_by(id=wid, company_id=cid).first() if wid else None
+    if not wh:
+        flash("Warehouse not found.", "danger")
+        return redirect("/inventory/warehouses")
+
+    can_manage = ctx.has("inventory:manage_warehouses")
+    can_reorder = ctx.has("inventory:manage_reorder_levels")
+    can_view_cost = ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock"))
+
+    if request.method == "POST":
+        action = request.form.get("action", "")
+        try:
+            if action == "edit_warehouse":
+                update_warehouse(
+                    ctx=ctx,
+                    actor=g.current_user,
+                    warehouse=wh,
+                    code=request.form.get("code") or wh.code,
+                    name=request.form.get("name") or wh.name,
+                    warehouse_type=request.form.get("warehouse_type") or wh.warehouse_type,
+                    city=request.form.get("city") or "",
+                    state=request.form.get("state") or "",
+                    pin_code=request.form.get("pin_code") or "",
+                    address=request.form.get("address") or "",
+                    gstin=request.form.get("gstin") or "",
+                    manager_user_id=parse_uuid(request.form.get("manager_user_id")),
+                    is_default=request.form.get("is_default") == "on",
+                    is_active=request.form.get("is_active") == "on",
+                )
+                flash("Warehouse updated.", "success")
+            elif action == "save_thresholds":
+                prod = db.session.query(CompanyProduct).filter_by(id=parse_uuid(request.form.get("product_id")), company_id=cid).first()
+                if not prod:
+                    raise InventoryServiceError("Product not found.")
+                set_reorder_level(
+                    ctx=ctx,
+                    actor=g.current_user,
+                    warehouse=wh,
+                    product=prod,
+                    reorder_level=_dec(request.form.get("reorder_level")),
+                    min_stock_level=_dec(request.form.get("min_stock_level")),
+                    max_stock_level=_dec(request.form.get("max_stock_level")),
+                    suggested_reorder_qty=_dec(request.form.get("suggested_reorder_qty")),
+                    preferred_supplier_id=parse_uuid(request.form.get("preferred_supplier_id")),
+                    bin_location=request.form.get("bin_location") or "",
+                )
+                flash(f"Thresholds updated for {prod.name}.", "success")
+            return redirect(f"/inventory/warehouses/{wh.id}")
+        except (AuthorizationError, InventoryServiceError) as exc:
+            flash(str(exc), "danger")
+
+    balances = db.session.query(InventoryBalance).filter_by(company_id=cid, warehouse_id=wh.id).all()
+    valuations = (
+        {v.company_product_id: v for v in db.session.query(InventoryValuation).filter_by(company_id=cid, warehouse_id=wh.id).all()}
+        if can_view_cost
+        else {}
+    )
+    total_val = sum((Decimal(str(v.total_stock_value_inr or 0)) for v in valuations.values()), Decimal("0.00"))
+    company_users = db.session.query(User).join(CompanyMembership, CompanyMembership.user_id == User.id).filter(
+        CompanyMembership.company_id == cid, CompanyMembership.status == "active"
+    ).all()
+    return render_template(
+        "inventory/warehouse_detail.html",
+        active_nav="warehouses",
+        page_title=f"{wh.code} — {wh.name}",
+        wh=wh,
+        balances=balances,
+        valuations=valuations,
+        total_val=total_val,
+        warehouse_types=WAREHOUSE_TYPES,
+        company_users=company_users,
+        suppliers=db.session.query(Supplier).filter_by(company_id=cid, is_active=True).order_by(Supplier.name).all(),
+        products=db.session.query(CompanyProduct).filter_by(company_id=cid, is_active=True).order_by(CompanyProduct.name).all(),
+        can_manage=can_manage,
+        can_reorder=can_reorder,
+        can_view_cost=can_view_cost,
     )
 
 
@@ -837,14 +1104,459 @@ def inventory_serial_detail(serial_id: str):
         .filter_by(company_id=cid, serial_number=sn.serial_number)
         .all()
     )
+    can_view_cost = g.workspace_ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock"))
     return render_template(
         "inventory/serial_detail.html",
-        active_nav="inventory",
+        active_nav="serials",
         page_title=f"Serial {sn.serial_number}",
         serial=sn,
         product=db.session.get(CompanyProduct, sn.company_product_id),
         warehouse=db.session.get(Warehouse, sn.warehouse_id),
+        supplier=db.session.get(Supplier, sn.supplier_id) if sn.supplier_id else None,
+        grn=db.session.get(GoodsReceiptNote, sn.grn_id) if sn.grn_id else None,
+        project=db.session.get(Project, sn.project_id) if sn.project_id else None,
+        customer=db.session.get(Customer, sn.customer_id) if sn.customer_id else None,
         movements=mv_rows,
         damage_requests=dmg_reqs,
         warranties=warranties,
+        can_view_cost=can_view_cost,
     )
+
+
+# ==============================================================================
+# PROJECT MATERIAL ALLOCATION, SERIALS & WARRANTY REGISTRY, AND INVENTORY REPORTS
+# ==============================================================================
+@inventory_bp.route("/inventory/allocations", methods=["GET", "POST"])
+@any_permission_required(("inventory:read_balances", "inventory:read_availability", "projects:read_all", "projects:read_assigned"))
+def inventory_allocations():
+    ctx = g.workspace_ctx
+    cid = uuid.UUID(ctx.company_id)
+    can_manage = ctx.has_any(("inventory:reserve", "projects:manage", "inventory:manage_transfers"))
+    can_view_cost = ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock"))
+
+    if request.method == "POST":
+        if not can_manage:
+            flash("Permission denied for material allocation mutations.", "danger")
+            return redirect("/inventory/allocations")
+        action = request.form.get("action", "")
+        try:
+            if action == "upsert_requirement":
+                proj = db.session.query(Project).filter_by(id=parse_uuid(request.form.get("project_id")), company_id=cid).first()
+                wh = db.session.query(Warehouse).filter_by(id=parse_uuid(request.form.get("warehouse_id")), company_id=cid).first()
+                prod = db.session.query(CompanyProduct).filter_by(id=parse_uuid(request.form.get("company_product_id")), company_id=cid).first()
+                if not proj or not wh or not prod:
+                    raise WarehouseOpsError("Select valid project, warehouse, and product.")
+                upsert_project_material_requirement(
+                    ctx=ctx,
+                    actor=g.current_user,
+                    project=proj,
+                    warehouse=wh,
+                    product=prod,
+                    planned_qty=_dec(request.form.get("planned_qty")),
+                    unit_of_measure=request.form.get("unit_of_measure") or "",
+                    notes=request.form.get("notes") or "",
+                )
+                flash("Project material requirement saved.", "success")
+            elif action == "reserve_material":
+                proj = db.session.query(Project).filter_by(id=parse_uuid(request.form.get("project_id")), company_id=cid).first()
+                wh = db.session.query(Warehouse).filter_by(id=parse_uuid(request.form.get("warehouse_id")), company_id=cid).first()
+                prod = db.session.query(CompanyProduct).filter_by(id=parse_uuid(request.form.get("company_product_id")), company_id=cid).first()
+                if not proj or not wh or not prod:
+                    raise WarehouseOpsError("Select valid project, warehouse, and product.")
+                reserve_project_material(
+                    ctx=ctx,
+                    actor=g.current_user,
+                    project=proj,
+                    warehouse=wh,
+                    product=prod,
+                    qty=_dec(request.form.get("qty")),
+                    planned_qty=_dec(request.form.get("planned_qty")) if request.form.get("planned_qty") else None,
+                )
+                flash("Material reserved for project.", "success")
+            elif action == "release_reservation":
+                res = db.session.query(ProjectMaterialReservation).filter_by(id=parse_uuid(request.form.get("reservation_id")), company_id=cid).first()
+                if not res:
+                    raise WarehouseOpsError("Allocation record not found.")
+                rel_q = _dec(request.form.get("qty")) if request.form.get("qty") else None
+                release_project_reservation(ctx=ctx, reservation=res, qty=rel_q, actor=g.current_user)
+                flash("Reserved material released back to available stock.", "info")
+            elif action == "issue_material":
+                res = db.session.query(ProjectMaterialReservation).filter_by(id=parse_uuid(request.form.get("reservation_id")), company_id=cid).first()
+                if not res:
+                    raise WarehouseOpsError("Allocation record not found.")
+                issue_reserved_project_material(
+                    ctx=ctx,
+                    actor=g.current_user,
+                    reservation=res,
+                    qty=_dec(request.form.get("qty")),
+                    serial_ids=request.form.getlist("serial_ids"),
+                )
+                flash("Material issued to project installation team.", "success")
+            elif action == "record_consumption":
+                res = db.session.query(ProjectMaterialReservation).filter_by(id=parse_uuid(request.form.get("reservation_id")), company_id=cid).first()
+                if not res:
+                    raise WarehouseOpsError("Allocation record not found.")
+                mark_project_material_installed(
+                    ctx=ctx,
+                    reservation=res,
+                    qty=_dec(request.form.get("qty")),
+                    actor=g.current_user,
+                    serial_ids=request.form.getlist("serial_ids"),
+                )
+                flash("Project material consumption recorded.", "success")
+            elif action == "return_material":
+                res = db.session.query(ProjectMaterialReservation).filter_by(id=parse_uuid(request.form.get("reservation_id")), company_id=cid).first()
+                if not res:
+                    raise WarehouseOpsError("Allocation record not found.")
+                proj = db.session.get(Project, res.project_id)
+                wh = db.session.get(Warehouse, res.warehouse_id)
+                prod = db.session.get(CompanyProduct, res.company_product_id)
+                if not proj or not wh or not prod:
+                    raise WarehouseOpsError("Allocation references missing.")
+                record_project_material_return(
+                    ctx=ctx,
+                    actor=g.current_user,
+                    warehouse=wh,
+                    product=prod,
+                    project=proj,
+                    qty=_dec(request.form.get("qty")),
+                    condition=request.form.get("condition") or "good",
+                    serial_ids=request.form.getlist("serial_ids"),
+                    reason=request.form.get("reason") or "Returned from project site",
+                )
+                flash("Project material return recorded.", "success")
+            elif action == "record_damage":
+                res = db.session.query(ProjectMaterialReservation).filter_by(id=parse_uuid(request.form.get("reservation_id")), company_id=cid).first()
+                if not res:
+                    raise WarehouseOpsError("Allocation record not found.")
+                record_project_material_damage(
+                    ctx=ctx,
+                    actor=g.current_user,
+                    reservation=res,
+                    qty=_dec(request.form.get("qty")),
+                    serial_ids=request.form.getlist("serial_ids"),
+                    reason=request.form.get("reason") or "Damaged at project site",
+                )
+                flash("Project damaged material recorded.", "warning")
+            elif action == "sync_from_quotation":
+                proj = db.session.query(Project).filter_by(id=parse_uuid(request.form.get("project_id")), company_id=cid).first()
+                wh = db.session.query(Warehouse).filter_by(id=parse_uuid(request.form.get("warehouse_id")), company_id=cid).first()
+                if not proj:
+                    raise WarehouseOpsError("Select a project.")
+                cnt = sync_project_bom_from_quotation(ctx=ctx, project=proj, warehouse=wh)
+                flash(f"Synced {cnt} material requirement(s) from quotation.", "success")
+            elif action == "sync_from_sales_order":
+                so = db.session.query(SalesOrder).filter_by(id=parse_uuid(request.form.get("sales_order_id")), company_id=cid).first()
+                proj = db.session.query(Project).filter_by(id=parse_uuid(request.form.get("project_id")), company_id=cid).first()
+                wh = db.session.query(Warehouse).filter_by(id=parse_uuid(request.form.get("warehouse_id")), company_id=cid).first()
+                if not so:
+                    raise WarehouseOpsError("Select a valid Sales Order.")
+                cnt = sync_project_bom_from_sales_order(ctx=ctx, sales_order=so, project=proj, warehouse=wh)
+                flash(f"Synced {cnt} material requirement(s) from {so.so_number}.", "success")
+            proj_q = request.form.get("redirect_project_id") or ""
+            return redirect(f"/inventory/allocations?project_id={proj_q}" if proj_q else "/inventory/allocations")
+        except (AuthorizationError, WarehouseOpsError, InventoryServiceError) as exc:
+            flash(str(exc), "danger")
+
+    proj_filter = parse_uuid(request.args.get("project_id"))
+    wh_filter = parse_uuid(request.args.get("warehouse_id"))
+    status_filter = (request.args.get("status") or "").strip()
+
+    aq = db.session.query(ProjectMaterialReservation).filter_by(company_id=cid)
+    if proj_filter:
+        aq = aq.filter(ProjectMaterialReservation.project_id == proj_filter)
+    if wh_filter:
+        aq = aq.filter(ProjectMaterialReservation.warehouse_id == wh_filter)
+    if status_filter:
+        aq = aq.filter(ProjectMaterialReservation.status == status_filter)
+    allocations = aq.order_by(ProjectMaterialReservation.updated_at.desc()).limit(150).all()
+
+    bal_map = {
+        (b.warehouse_id, b.company_product_id): b
+        for b in db.session.query(InventoryBalance).filter_by(company_id=cid).all()
+    }
+    avail_serials_map: dict[tuple[uuid.UUID, uuid.UUID], list[InventorySerialNumber]] = {}
+    for sn in db.session.query(InventorySerialNumber).filter_by(company_id=cid, status="available").all():
+        avail_serials_map.setdefault((sn.warehouse_id, sn.company_product_id), []).append(sn)
+    issued_serials_map: dict[tuple[uuid.UUID, uuid.UUID], list[InventorySerialNumber]] = {}
+    for sn in db.session.query(InventorySerialNumber).filter_by(company_id=cid, status="issued_to_project").all():
+        if sn.project_id:
+            issued_serials_map.setdefault((sn.project_id, sn.company_product_id), []).append(sn)
+
+    total_req = sum((Decimal(str(a.planned_qty or 0)) for a in allocations), Decimal("0"))
+    total_res = sum((Decimal(str(a.reserved_qty or 0)) for a in allocations), Decimal("0"))
+    total_iss = sum((Decimal(str(a.issued_qty or 0)) for a in allocations), Decimal("0"))
+    total_inst = sum((Decimal(str(a.installed_qty or 0)) for a in allocations), Decimal("0"))
+    total_ret = sum((Decimal(str(a.returned_qty or 0)) for a in allocations), Decimal("0"))
+    total_dmg = sum((Decimal(str(a.damaged_qty or 0)) for a in allocations), Decimal("0"))
+    total_cost = sum((Decimal(str(a.material_cost_inr or 0)) for a in allocations), Decimal("0.00")) if can_view_cost else Decimal("0.00")
+
+    return render_template(
+        "inventory/allocations.html",
+        active_nav="allocations",
+        page_title="Project Material Allocation",
+        allocations=allocations,
+        bal_map=bal_map,
+        avail_serials_map=avail_serials_map,
+        issued_serials_map=issued_serials_map,
+        projects=db.session.query(Project).filter_by(company_id=cid).order_by(Project.created_at.desc()).limit(60).all(),
+        warehouses=db.session.query(Warehouse).filter_by(company_id=cid, is_active=True).order_by(Warehouse.is_default.desc(), Warehouse.name).all(),
+        products=db.session.query(CompanyProduct).filter_by(company_id=cid, is_active=True).order_by(CompanyProduct.name).all(),
+        sales_orders=db.session.query(SalesOrder).filter_by(company_id=cid).order_by(SalesOrder.created_at.desc()).limit(40).all(),
+        product_units=PRODUCT_UNITS,
+        proj_filter=str(proj_filter) if proj_filter else "",
+        wh_filter=str(wh_filter) if wh_filter else "",
+        status_filter=status_filter,
+        summary={
+            "required": total_req,
+            "reserved": total_res,
+            "issued": total_iss,
+            "consumed": total_inst,
+            "returned": total_ret,
+            "damaged": total_dmg,
+            "pending": max(Decimal("0"), total_req - (total_iss - total_ret)),
+            "cost_inr": total_cost,
+        },
+        can_manage=can_manage,
+        can_view_cost=can_view_cost,
+    )
+
+
+@inventory_bp.get("/api/inventory/warehouse-availability")
+@any_permission_required(("inventory:read_balances", "inventory:read_availability", "projects:read_all", "projects:read_assigned"))
+def warehouse_availability_api():
+    cid = uuid.UUID(g.workspace_ctx.company_id)
+    wh_id = parse_uuid(request.args.get("warehouseId"))
+    prod_id = parse_uuid(request.args.get("productId"))
+    if not wh_id or not prod_id:
+        return jsonify({"available": 0, "on_hand": 0, "reserved": 0})
+    bal = db.session.query(InventoryBalance).filter_by(company_id=cid, warehouse_id=wh_id, company_product_id=prod_id).first()
+    if not bal:
+        return jsonify({"available": 0, "on_hand": 0, "reserved": 0})
+    return jsonify({
+        "available": float(bal.available_qty),
+        "on_hand": float(bal.on_hand_qty),
+        "reserved": float(bal.reserved_qty),
+        "damaged": float(bal.damaged_qty),
+    })
+
+
+@inventory_bp.route("/inventory/serials", methods=["GET", "POST"])
+@any_permission_required(("inventory:read_balances", "service:read"))
+def inventory_serials():
+    ctx = g.workspace_ctx
+    cid = uuid.UUID(ctx.company_id)
+    can_manage = ctx.has_any(("inventory:manage_warehouses", "inventory:manage_financial_stock", "service:manage_tickets"))
+    can_view_cost = ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock"))
+
+    if request.method == "POST":
+        if not can_manage:
+            flash("Permission denied.", "danger")
+            return redirect("/inventory/serials")
+        action = request.form.get("action", "")
+        try:
+            if action == "register_warranty":
+                sn = db.session.query(InventorySerialNumber).filter_by(id=parse_uuid(request.form.get("serial_id")), company_id=cid).first()
+                if not sn:
+                    raise InventoryServiceError("Serial number not found.")
+                cust = db.session.query(Customer).filter_by(id=parse_uuid(request.form.get("customer_id")), company_id=cid).first()
+                if not cust:
+                    raise InventoryServiceError("Select a customer to register warranty.")
+                proj = db.session.query(Project).filter_by(id=parse_uuid(request.form.get("project_id")), company_id=cid).first()
+                prod = db.session.get(CompanyProduct, sn.company_product_id)
+                starts_on = date.fromisoformat(request.form.get("starts_on") or date.today().isoformat())
+                months = max(1, int(request.form.get("warranty_months") or (prod.default_warranty_months if prod else 60) or 60))
+                w = create_warranty(
+                    ctx=ctx,
+                    actor=g.current_user,
+                    customer=cust,
+                    project=proj,
+                    product_name=prod.name if prod else "Solar Equipment",
+                    serial_number=sn.serial_number,
+                    warranty_months=months,
+                    starts_on=starts_on,
+                    notes=request.form.get("notes") or "",
+                )
+                with portable_atomic():
+                    sn.customer_id = cust.id
+                    if proj:
+                        sn.project_id = proj.id
+                    sn.warranty_starts_on = w.starts_on
+                    sn.warranty_expires_on = w.expires_on
+                    w.company_product_id = sn.company_product_id
+                    w.serial_id = sn.id
+                flash(f"Warranty registered for {sn.serial_number} (expires {w.expires_on}).", "success")
+            return redirect("/inventory/serials")
+        except (AuthorizationError, InventoryServiceError, ServiceModuleError, ValueError) as exc:
+            flash(str(exc), "danger")
+
+    q_str = (request.args.get("q") or "").strip()
+    status_f = (request.args.get("status") or "").strip()
+    cat_f = (request.args.get("category") or "").strip()
+    wh_f = parse_uuid(request.args.get("warehouse_id"))
+    w_state = (request.args.get("warranty") or "").strip()
+    today = date.today()
+    soon = today + timedelta(days=90)
+
+    sq = (
+        db.session.query(InventorySerialNumber)
+        .join(CompanyProduct, InventorySerialNumber.company_product_id == CompanyProduct.id)
+        .filter(InventorySerialNumber.company_id == cid)
+    )
+    if q_str:
+        like = f"%{q_str}%"
+        sq = sq.filter(
+            InventorySerialNumber.serial_number.ilike(like)
+            | CompanyProduct.name.ilike(like)
+            | CompanyProduct.brand.ilike(like)
+            | CompanyProduct.model_number.ilike(like)
+        )
+    if status_f:
+        sq = sq.filter(InventorySerialNumber.status == status_f)
+    if cat_f:
+        sq = sq.filter(CompanyProduct.category == cat_f)
+    if wh_f:
+        sq = sq.filter(InventorySerialNumber.warehouse_id == wh_f)
+    if w_state == "expiring":
+        sq = sq.filter(InventorySerialNumber.warranty_expires_on.isnot(None), InventorySerialNumber.warranty_expires_on >= today, InventorySerialNumber.warranty_expires_on <= soon)
+    elif w_state == "expired":
+        sq = sq.filter(InventorySerialNumber.warranty_expires_on.isnot(None), InventorySerialNumber.warranty_expires_on < today)
+    elif w_state == "active":
+        sq = sq.filter(InventorySerialNumber.warranty_expires_on.isnot(None), InventorySerialNumber.warranty_expires_on >= today)
+
+    pg = paginate_query(sq.order_by(InventorySerialNumber.created_at.desc()), page=parse_page_arg(request.args.get("page")))
+    items = pg.items
+    prod_map = {p.id: p for p in db.session.query(CompanyProduct).filter_by(company_id=cid).all()}
+    wh_map = {w.id: w for w in db.session.query(Warehouse).filter_by(company_id=cid).all()}
+    sup_map = {s.id: s for s in db.session.query(Supplier).filter_by(company_id=cid).all()}
+    grn_ids = {s.grn_id for s in items if s.grn_id}
+    grn_map = {g_row.id: g_row for g_row in (db.session.query(GoodsReceiptNote).filter(GoodsReceiptNote.id.in_(grn_ids)).all() if grn_ids else [])}
+    proj_ids = {s.project_id for s in items if s.project_id}
+    proj_map = {p.id: p for p in (db.session.query(Project).filter(Project.id.in_(proj_ids)).all() if proj_ids else [])}
+    cust_ids = {s.customer_id for s in items if s.customer_id}
+    cust_map = {c.id: c for c in (db.session.query(Customer).filter(Customer.id.in_(cust_ids)).all() if cust_ids else [])}
+
+    return render_template(
+        "inventory/serials.html",
+        active_nav="serials",
+        page_title="Serial Numbers & Warranty",
+        serials=items,
+        pagination=pg,
+        prod_map=prod_map,
+        wh_map=wh_map,
+        sup_map=sup_map,
+        grn_map=grn_map,
+        proj_map=proj_map,
+        cust_map=cust_map,
+        serial_statuses=SERIAL_STATUSES,
+        categories=PRODUCT_CATEGORIES,
+        warehouses=list(wh_map.values()),
+        customers=db.session.query(Customer).filter_by(company_id=cid).order_by(Customer.customer_name).limit(100).all(),
+        projects=db.session.query(Project).filter_by(company_id=cid).order_by(Project.created_at.desc()).limit(60).all(),
+        q_str=q_str,
+        status_f=status_f,
+        cat_f=cat_f,
+        wh_f=str(wh_f) if wh_f else "",
+        w_state=w_state,
+        today_dt=today,
+        soon_dt=soon,
+        can_manage=can_manage,
+        can_view_cost=can_view_cost,
+    )
+
+
+def _report_params_from_request() -> dict:
+    def _opt_dt(key: str) -> date | None:
+        raw = (request.args.get(key) or "").strip()
+        if not raw:
+            return None
+        try:
+            return date.fromisoformat(raw)
+        except ValueError:
+            return None
+
+    return {
+        "report_type": (request.args.get("report") or "current_stock").strip(),
+        "date_from": _opt_dt("date_from"),
+        "date_to": _opt_dt("date_to"),
+        "product_id": parse_uuid(request.args.get("product_id")),
+        "supplier_id": parse_uuid(request.args.get("supplier_id")),
+        "warehouse_id": parse_uuid(request.args.get("warehouse_id")),
+        "project_id": parse_uuid(request.args.get("project_id")),
+        "movement_type": (request.args.get("movement_type") or "").strip(),
+    }
+
+
+@inventory_bp.get("/inventory/reports")
+@any_permission_required(("inventory:read_balances", "reports:read"))
+def inventory_reports():
+    ctx = g.workspace_ctx
+    cid = uuid.UUID(ctx.company_id)
+    can_view_cost = ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock"))
+    can_view_sup_fin = ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock", "finance:read"))
+    params = _report_params_from_request()
+    report = build_inventory_report(
+        cid,
+        params["report_type"],
+        can_view_cost=can_view_cost,
+        can_view_sup_fin=can_view_sup_fin,
+        date_from=params["date_from"],
+        date_to=params["date_to"],
+        product_id=params["product_id"],
+        supplier_id=params["supplier_id"],
+        warehouse_id=params["warehouse_id"],
+        project_id=params["project_id"],
+        movement_type=params["movement_type"],
+    )
+    return render_template(
+        "inventory/reports.html",
+        active_nav="reports",
+        page_title="Inventory Reports",
+        report_definitions=REPORT_DEFINITIONS,
+        report=report,
+        movement_types=MOVEMENT_TYPE_LABELS,
+        warehouses=db.session.query(Warehouse).filter_by(company_id=cid).order_by(Warehouse.name).all(),
+        products=db.session.query(CompanyProduct).filter_by(company_id=cid, is_active=True).order_by(CompanyProduct.name).all(),
+        suppliers=db.session.query(Supplier).filter_by(company_id=cid).order_by(Supplier.name).all(),
+        projects=db.session.query(Project).filter_by(company_id=cid).order_by(Project.created_at.desc()).limit(60).all(),
+        filters={
+            "report": report["report_type"],
+            "date_from": params["date_from"].isoformat() if params["date_from"] else "",
+            "date_to": params["date_to"].isoformat() if params["date_to"] else "",
+            "product_id": str(params["product_id"]) if params["product_id"] else "",
+            "supplier_id": str(params["supplier_id"]) if params["supplier_id"] else "",
+            "warehouse_id": str(params["warehouse_id"]) if params["warehouse_id"] else "",
+            "project_id": str(params["project_id"]) if params["project_id"] else "",
+            "movement_type": params["movement_type"],
+        },
+        can_view_cost=can_view_cost,
+    )
+
+
+@inventory_bp.get("/inventory/reports/export.csv")
+@any_permission_required(("inventory:read_balances", "reports:read"))
+def inventory_reports_csv():
+    ctx = g.workspace_ctx
+    cid = uuid.UUID(ctx.company_id)
+    can_view_cost = ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock"))
+    can_view_sup_fin = ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock", "finance:read"))
+    params = _report_params_from_request()
+    report = build_inventory_report(
+        cid,
+        params["report_type"],
+        can_view_cost=can_view_cost,
+        can_view_sup_fin=can_view_sup_fin,
+        date_from=params["date_from"],
+        date_to=params["date_to"],
+        product_id=params["product_id"],
+        supplier_id=params["supplier_id"],
+        warehouse_id=params["warehouse_id"],
+        project_id=params["project_id"],
+        movement_type=params["movement_type"],
+    )
+    if report.get("restricted"):
+        return Response("Forbidden: financial permission required for this report.", status=403)
+    csv_bytes = report_to_csv_bytes(report)
+    resp = Response(csv_bytes, mimetype="text/csv; charset=utf-8")
+    resp.headers["Content-Disposition"] = f'attachment; filename="inventory_{report["report_type"]}.csv"'
+    return resp

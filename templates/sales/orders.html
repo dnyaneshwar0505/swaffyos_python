@@ -84,7 +84,12 @@
           </td>
           <td style="font-size:0.78rem;">
             {% if o.quotation %}<a href="/quotations/{{ o.quotation_id }}" class="crm-link font-mono">{{ o.quotation.quotation_number }}</a>{% else %}-{% endif %}
-            {% if o.project %}<div class="crm-table-sub font-mono"><a href="/projects/{{ o.project_id }}" class="text-decoration-none">{{ o.project.project_number }}</a></div>{% endif %}
+            {% if o.project %}
+            <div class="crm-table-sub font-mono">
+              <a href="/projects/{{ o.project_id }}" class="text-decoration-none">{{ o.project.project_number }}</a>
+              &bull; <a href="/inventory/allocations?project_id={{ o.project_id }}" class="text-decoration-none">BOM Allocations</a>
+            </div>
+            {% endif %}
           </td>
           <td class="font-mono" style="font-size:0.76rem;">{{ o.order_date }}</td>
           <td class="font-mono" style="font-size:0.76rem;color:var(--adm-text-muted);">{{ o.expected_delivery_date or '-' }}</td>

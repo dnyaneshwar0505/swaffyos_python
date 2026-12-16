@@ -1,6 +1,6 @@
 {% extends "layouts/inv_shell.html" %}
 {% block page_subtitle %}
-<p class="adm-page-sub">{{ supplier.contact_person or 'Vendor' }} &bull; {{ supplier.city or '-' }}{% if supplier.state %}, {{ supplier.state }}{% endif %}</p>
+<p class="adm-page-sub">{{ category_labels.get(supplier.supplier_category, supplier.supplier_category) }} &bull; {{ supplier.contact_person or 'Vendor' }} &bull; {{ supplier.city or '-' }}{% if supplier.state %}, {{ supplier.state }}{% endif %}</p>
 {% endblock %}
 {% block page_actions %}
 <a href="/suppliers" class="adm-btn"><i class="bi bi-arrow-left"></i>Back to Suppliers</a>
@@ -12,28 +12,36 @@
 <div class="adm-metric-strip">
   <div class="adm-metric-cell">
     <div class="adm-metric-label">Supplier Status</div>
-    <div class="adm-metric-value" style="font-size:1.1rem;">
+    <div class="adm-metric-value" style="font-size:1.05rem;">
       <span class="adm-pill {% if supplier.is_active %}adm-pill-success{% else %}crm-pill-slate{% endif %}">
         <span class="adm-dot"></span>{{ 'Active' if supplier.is_active else 'Inactive' }}
       </span>
     </div>
-    <div class="adm-metric-meta font-mono">{{ supplier.gstin or 'No GSTIN' }}</div>
+    <div class="adm-metric-meta font-mono">{{ supplier.gstin or 'No GSTIN' }} &bull; Net {{ supplier.payment_terms_days }}d</div>
   </div>
   <div class="adm-metric-cell">
-    <div class="adm-metric-label">Open Payables (AP)</div>
-    <div class="adm-metric-value font-mono {% if open_ap_inr > 0 %}text-warning{% else %}text-success{% endif %}">{{ open_ap_inr|inr }}</div>
-    <div class="adm-metric-meta">Outstanding vendor bills</div>
+    <div class="adm-metric-label">Orders &amp; Pending</div>
+    <div class="adm-metric-value">{{ po_count }} <span style="font-size:0.85rem;color:var(--adm-text-muted);">POs &bull; {{ pending_pos|length }} open</span></div>
+    <div class="adm-metric-meta {% if delayed_pos %}text-danger{% endif %}">{{ delayed_pos }} delayed deliveries</div>
   </div>
   <div class="adm-metric-cell">
-    <div class="adm-metric-label">Purchase Orders</div>
-    <div class="adm-metric-value">{{ po_count }}</div>
-    <div class="adm-metric-meta">{{ sup_bills|length }} posted supplier bills</div>
+    <div class="adm-metric-label">Delivery Quality</div>
+    <div class="adm-metric-value text-success">{{ acceptance_rate_pct }}%</div>
+    <div class="adm-metric-meta">{{ grns|length }} GRNs &bull; {{ tot_dmg_rej }} dmg/rej units</div>
   </div>
+  {% if can_view_sup_fin %}
   <div class="adm-metric-cell">
-    <div class="adm-metric-label">Price Records</div>
-    <div class="adm-metric-value">{{ price_history|length }}</div>
-    <div class="adm-metric-meta">Historical SKU rates logged</div>
+    <div class="adm-metric-label">Purchased / Open AP</div>
+    <div class="adm-metric-value font-mono">{{ total_purchased_inr|inr }}</div>
+    <div class="adm-metric-meta font-mono {% if open_ap_inr > 0 %}text-warning{% else %}text-success{% endif %}">Open AP: {{ open_ap_inr|inr }}</div>
   </div>
+  {% else %}
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Supplied SKUs</div>
+    <div class="adm-metric-value">{{ supplied_products|length }}</div>
+    <div class="adm-metric-meta">Preferred catalog items</div>
+  </div>
+  {% endif %}
 </div>
 
 <form method="post" class="mb-4">
@@ -45,14 +53,24 @@
     <div class="crm-form-grid">
       <div class="row g-3">
         <div class="col-md-4"><label class="crm-field-label">Supplier Name <span class="crm-req">*</span></label><input type="text" name="name" value="{{ supplier.name }}" class="adm-input" required {{ 'disabled' if not can_manage else '' }} /></div>
-        <div class="col-md-4"><label class="crm-field-label">Contact Person</label><input type="text" name="contact_person" value="{{ supplier.contact_person }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
-        <div class="col-md-4"><label class="crm-field-label">Phone</label><input type="text" name="phone" value="{{ supplier.phone }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
-        <div class="col-md-4"><label class="crm-field-label">Email</label><input type="email" name="email" value="{{ supplier.email }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
-        <div class="col-md-4"><label class="crm-field-label">GSTIN</label><input type="text" name="gstin" value="{{ supplier.gstin }}" maxlength="15" class="adm-input font-mono text-uppercase" {{ 'disabled' if not can_manage else '' }} /></div>
-        <div class="col-md-2"><label class="crm-field-label">City</label><input type="text" name="city" value="{{ supplier.city }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-3"><label class="crm-field-label">Category</label><select name="supplier_category" class="adm-select" {{ 'disabled' if not can_manage else '' }}>{% for v, l in supplier_categories %}<option value="{{ v }}" {% if supplier.supplier_category == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-2"><label class="crm-field-label">Terms (Days)</label><input type="number" min="0" max="365" name="payment_terms_days" value="{{ supplier.payment_terms_days }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-3"><label class="crm-field-label">Contact Person</label><input type="text" name="contact_person" value="{{ supplier.contact_person }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-3"><label class="crm-field-label">Phone</label><input type="text" name="phone" value="{{ supplier.phone }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-3"><label class="crm-field-label">Email</label><input type="email" name="email" value="{{ supplier.email }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-3"><label class="crm-field-label">GSTIN</label><input type="text" name="gstin" value="{{ supplier.gstin }}" maxlength="15" class="adm-input font-mono text-uppercase" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-3"><label class="crm-field-label">PAN</label><input type="text" name="pan" value="{{ supplier.pan }}" maxlength="10" class="adm-input font-mono text-uppercase" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-3"><label class="crm-field-label">City</label><input type="text" name="city" value="{{ supplier.city }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
         <div class="col-md-2"><label class="crm-field-label">State</label><input type="text" name="state" value="{{ supplier.state }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
-        <div class="col-md-9"><label class="crm-field-label">Address</label><input type="text" name="address" value="{{ supplier.address }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
-        <div class="col-md-3 pt-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" {% if supplier.is_active %}checked{% endif %} id="supAct" {{ 'disabled' if not can_manage else '' }} /><label class="form-check-label small fw-medium" for="supAct">Active</label></div></div>
+        <div class="col-md-2"><label class="crm-field-label">PIN</label><input type="text" name="pin_code" value="{{ supplier.pin_code }}" maxlength="6" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-5"><label class="crm-field-label">Address</label><input type="text" name="address" value="{{ supplier.address }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-9"><label class="crm-field-label">Products Supplied</label><input type="text" name="products_supplied" value="{{ supplier.products_supplied }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-3 pt-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" {% if supplier.is_active %}checked{% endif %} id="supAct" {{ 'disabled' if not can_manage else '' }} /><label class="form-check-label small fw-medium" for="supAct">Active Supplier</label></div></div>
+        {% if can_view_sup_fin %}
+        <div class="col-md-4"><label class="crm-field-label">Bank Name</label><input type="text" name="bank_name" value="{{ supplier.bank_name }}" class="adm-input" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-4"><label class="crm-field-label">Bank Account #</label><input type="text" name="bank_account_no" value="{{ supplier.bank_account_no }}" class="adm-input font-mono" {{ 'disabled' if not can_manage else '' }} /></div>
+        <div class="col-md-4"><label class="crm-field-label">IFSC</label><input type="text" name="ifsc" value="{{ supplier.ifsc }}" maxlength="16" class="adm-input font-mono text-uppercase" {{ 'disabled' if not can_manage else '' }} /></div>
+        {% endif %}
         <div class="col-12"><label class="crm-field-label">Notes</label><textarea name="notes" rows="2" class="adm-textarea" {{ 'disabled' if not can_manage else '' }}>{{ supplier.notes }}</textarea></div>
       </div>
     </div>
@@ -62,11 +80,67 @@
   </section>
 </form>
 
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Purchase Orders ({{ purchase_orders|length }})</h2>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>PO #</th><th>Date / ETA</th><th>Warehouse</th>{% if can_view_sup_fin %}<th class="text-end">Total</th>{% endif %}<th>Status</th><th class="text-end">View</th></tr></thead>
+          <tbody>
+            {% for po in purchase_orders %}
+            <tr>
+              <td class="font-mono fw-semibold"><a href="/procurement/po/{{ po.id }}" class="crm-link">{{ po.po_number }}</a></td>
+              <td class="font-mono" style="font-size:0.74rem;">{{ po.order_date }}{% if po.expected_date %} &rarr; {{ po.expected_date }}{% endif %}</td>
+              <td class="font-mono">{{ po.warehouse.code if po.warehouse else '-' }}</td>
+              {% if can_view_sup_fin %}<td class="text-end font-mono">{{ po.total_amount_inr|inr }}</td>{% endif %}
+              <td><span class="adm-pill"><span class="adm-dot"></span>{{ po.status|replace('_',' ')|title }}</span></td>
+              <td class="text-end"><a href="/api/procurement/po/{{ po.id }}/pdf" target="_blank" class="adm-btn adm-btn-sm">PDF</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ 6 if can_view_sup_fin else 5 }}" class="text-center py-4" style="color:var(--adm-text-muted);">No purchase orders for this supplier.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 class="adm-panel-title">Pending Deliveries &amp; Purchase History (GRNs: {{ grns|length }})</h2>
+      </div>
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead><tr><th>GRN #</th><th>PO #</th><th>Date</th><th>Challan</th>{% if can_view_sup_fin %}<th class="text-end">Value</th>{% endif %}</tr></thead>
+          <tbody>
+            {% for g in grns %}
+            <tr>
+              <td class="font-mono fw-semibold">{{ g.grn_number }}</td>
+              <td class="font-mono">{{ g.po.po_number if g.po else '-' }}</td>
+              <td class="font-mono" style="font-size:0.74rem;">{{ g.receipt_date }}</td>
+              <td class="font-mono" style="font-size:0.74rem;">{{ g.challan_number or '-' }}</td>
+              {% if can_view_sup_fin %}<td class="text-end font-mono fw-semibold">{{ g.total_value_inr|inr }}</td>{% endif %}
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ 5 if can_view_sup_fin else 4 }}" class="text-center py-4" style="color:var(--adm-text-muted);">No goods receipts recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if can_view_sup_fin %}
 <div class="row g-4">
   <div class="col-lg-6">
     <div class="adm-panel">
       <div class="adm-panel-head">
-        <h2 class="adm-panel-title">Supplier Bills &amp; Payables (POs: {{ po_count }})</h2>
+        <h2 class="adm-panel-title">Supplier Bills &amp; Payables</h2>
         <span class="adm-pill {% if open_ap_inr > 0 %}adm-pill-danger{% else %}adm-pill-success{% endif %} font-mono">Open AP: {{ open_ap_inr|inr }}</span>
       </div>
       <div class="table-responsive">
@@ -75,7 +149,10 @@
           <tbody>
             {% for b in sup_bills %}
             <tr>
-              <td class="font-mono fw-semibold">{{ b.bill_number }}</td>
+              <td class="font-mono fw-semibold">
+                <div>{{ b.bill_number }}</div>
+                {% if b.supplier_bill_no %}<div class="crm-table-sub">Ref: {{ b.supplier_bill_no }}</div>{% endif %}
+              </td>
               <td class="font-mono" style="font-size:0.74rem;">{{ b.bill_date }}</td>
               <td class="font-mono" style="font-size:0.74rem;">{{ b.due_date or '-' }}</td>
               <td class="text-end font-mono">{{ b.total_amount_inr|inr }}</td>
@@ -116,4 +193,5 @@
     </div>
   </div>
 </div>
+{% endif %}
 {% endblock %}

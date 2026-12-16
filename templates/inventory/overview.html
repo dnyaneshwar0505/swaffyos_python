@@ -1,41 +1,113 @@
 {% extends "layouts/inv_shell.html" %}
 {% block page_subtitle %}
-<p class="adm-page-sub">Real-time multi-warehouse stock balances, weighted-average valuations, reorder alerts, and serial availability.</p>
+<p class="adm-page-sub">Real-time multi-warehouse stock balances, reorder alerts (based on unreserved available stock), and inventory intelligence.</p>
 {% endblock %}
 {% block page_actions %}
-<a href="/inventory/movements" class="adm-btn"><i class="bi bi-clock-history"></i>Movements Ledger</a>
-<a href="/inventory/operations" class="adm-btn"><i class="bi bi-sliders2-vertical"></i>Operations Console</a>
+<a href="/inventory/allocations" class="adm-btn"><i class="bi bi-diagram-3"></i>Project Allocations</a>
+<a href="/inventory/reports" class="adm-btn"><i class="bi bi-file-earmark-bar-graph"></i>Reports</a>
 <button type="button" class="adm-btn adm-btn-primary" data-adm-drawer-open="quickStockOpDrawer">
   <i class="bi bi-lightning-charge"></i>Quick Stock Operation
 </button>
 {% endblock %}
 
 {% block content %}
-<!-- 4-Column Inventory Valuation Metric Strip -->
+<!-- 4-Column Inventory Metric Strip -->
 <div class="adm-metric-strip">
+  {% if can_view_cost %}
   <div class="adm-metric-cell">
     <div class="adm-metric-label">Total Inventory Valuation</div>
     <div class="adm-metric-value font-mono">{{ total_stock_value_inr|inr }}</div>
     <div class="adm-metric-meta">{{ balances|length }} SKU-warehouse balances</div>
   </div>
+  {% else %}
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Active Stock Lines</div>
+    <div class="adm-metric-value font-mono">{{ balances|length }}</div>
+    <div class="adm-metric-meta">SKU-warehouse balances tracked</div>
+  </div>
+  {% endif %}
   <div class="adm-metric-cell">
     <div class="adm-metric-label">Available / Reserved</div>
     <div class="adm-metric-value font-mono">{{ total_available_qty }} <span style="font-size:0.85rem;font-weight:500;color:var(--adm-text-muted);">/ {{ total_reserved_qty }}</span></div>
-    <div class="adm-metric-meta">Physical unallocated vs project reserved</div>
+    <div class="adm-metric-meta">Unallocated available vs project reserved</div>
   </div>
   <div class="adm-metric-cell">
-    <div class="adm-metric-label">Reorder &amp; Low Stock</div>
+    <div class="adm-metric-label">Reorder &amp; Out of Stock</div>
     <div class="adm-metric-value {% if low_stock_count %}text-danger{% else %}text-success{% endif %}">{{ low_stock_count }}</div>
-    <div class="adm-metric-meta">SKUs at or below reorder threshold</div>
+    <div class="adm-metric-meta">{{ alerts.out_of_stock|length }} out of stock &bull; {{ alerts.below_reorder|length }} below reorder</div>
   </div>
   <div class="adm-metric-cell">
-    <div class="adm-metric-label">Transit &amp; Damage Queue</div>
-    <div class="adm-metric-value">{{ dispatched_transfer_count }} <span style="font-size:0.85rem;font-weight:500;color:var(--adm-text-muted);">transit &bull; {{ pending_damage_count }} dmg</span></div>
-    <div class="adm-metric-meta font-mono">{{ total_damaged_qty }} total damaged units</div>
+    <div class="adm-metric-label">Transit, POs &amp; Damage</div>
+    <div class="adm-metric-value">{{ alerts.pending_grns|length }} <span style="font-size:0.85rem;font-weight:500;color:var(--adm-text-muted);">open POs &bull; {{ alerts.delayed_pos|length }} late</span></div>
+    <div class="adm-metric-meta font-mono">{{ total_damaged_qty }} damaged &bull; {{ dispatched_transfer_count }} in transit</div>
   </div>
 </div>
 
-<!-- Filter Toolbar + Full-Width Stock Valuation Ledger -->
+<!-- Alerts & Reorder Intelligence Panel -->
+{% if alerts.total_alert_count > 0 or alerts.pending_grns|length > 0 %}
+<div class="adm-panel mb-4">
+  <div class="adm-panel-head">
+    <h2 class="adm-panel-title"><i class="bi bi-bell-fill text-warning me-1"></i>Inventory Alerts &amp; Reorder Intelligence</h2>
+    <div class="d-flex gap-2 flex-wrap">
+      {% if alerts.out_of_stock %}<span class="adm-pill adm-pill-danger">{{ alerts.out_of_stock|length }} Out of Stock</span>{% endif %}
+      {% if alerts.below_reorder %}<span class="adm-pill adm-pill-warn">{{ alerts.below_reorder|length }} Below Reorder</span>{% endif %}
+      {% if alerts.excess_stock %}<span class="adm-pill crm-pill-blue">{{ alerts.excess_stock|length }} Excess</span>{% endif %}
+      {% if alerts.delayed_pos %}<span class="adm-pill adm-pill-danger">{{ alerts.delayed_pos|length }} Delayed POs</span>{% endif %}
+      {% if alerts.damaged_items %}<span class="adm-pill adm-pill-warn">{{ alerts.damaged_items|length }} Damaged</span>{% endif %}
+      {% if alerts.expiring_serials %}<span class="adm-pill crm-pill-slate">{{ alerts.expiring_serials|length }} Warranty Expiring</span>{% endif %}
+    </div>
+  </div>
+  {% if alerts.out_of_stock or alerts.below_reorder or alerts.delayed_pos %}
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Alert Type</th>
+          <th>Product / PO</th>
+          <th>Warehouse / Supplier</th>
+          <th class="text-end">Available (Excl. Reserved)</th>
+          <th class="text-end">Reorder / Min</th>
+          <th class="text-end">Suggested Reorder</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in (alerts.out_of_stock + alerts.below_reorder)[:8] %}
+        <tr>
+          <td>
+            {% if item.available_qty <= 0 %}
+            <span class="adm-pill adm-pill-danger"><span class="adm-dot"></span>Out of Stock</span>
+            {% else %}
+            <span class="adm-pill adm-pill-warn"><span class="adm-dot"></span>Below Reorder</span>
+            {% endif %}
+          </td>
+          <td><a href="/products/{{ item.product.id }}" class="crm-link">{{ item.product.name }}</a></td>
+          <td class="font-mono" style="font-size:0.78rem;">{{ item.warehouse.code }}{% if item.preferred_supplier %} &bull; {{ item.preferred_supplier.name }}{% endif %}</td>
+          <td class="text-end font-mono fw-semibold text-danger">{{ item.available_qty }} <span class="crm-table-sub d-inline">(Res: {{ item.reserved_qty }})</span></td>
+          <td class="text-end font-mono">{{ item.reorder_level }} / {{ item.min_stock_level }}</td>
+          <td class="text-end font-mono fw-semibold">{{ item.suggested_reorder_qty }} {{ item.product.unit_of_measure }}</td>
+          <td class="text-end"><a href="/procurement/requisitions" class="adm-btn adm-btn-sm">Raise PR</a></td>
+        </tr>
+        {% endfor %}
+        {% for po in alerts.delayed_pos[:4] %}
+        <tr>
+          <td><span class="adm-pill adm-pill-danger"><span class="adm-dot"></span>Delayed PO</span></td>
+          <td><a href="/procurement/po/{{ po.id }}" class="crm-link font-mono">{{ po.po_number }}</a></td>
+          <td style="font-size:0.78rem;">{{ po.supplier.name if po.supplier else '-' }} &rarr; {{ po.warehouse.code if po.warehouse else '-' }}</td>
+          <td class="text-end font-mono text-danger">ETA: {{ po.expected_date }}</td>
+          <td class="text-end font-mono">{{ po.status|replace('_',' ')|title }}</td>
+          <td class="text-end font-mono">-</td>
+          <td class="text-end"><a href="/procurement/grns" class="adm-btn adm-btn-sm">Receive GRN</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- Filter Toolbar + Full-Width Stock Ledger -->
 <div class="adm-panel">
   <div class="adm-panel-head">
     <form method="get" action="/inventory" class="d-flex flex-wrap align-items-center gap-2 w-100">
@@ -68,16 +140,22 @@
           <th class="text-end">Reserved</th>
           <th class="text-end">In Transit</th>
           <th class="text-end">Damaged</th>
-          <th class="text-end">Reorder Level</th>
+          <th class="text-end">Min / Reorder</th>
+          {% if can_view_cost %}
           <th class="text-end">Avg Unit Cost</th>
           <th class="text-end">Stock Value</th>
+          {% endif %}
           <th class="text-end">Actions</th>
         </tr>
       </thead>
       <tbody>
         {% for b in balances %}
           {% set val = valuations.get((b.warehouse_id, b.company_product_id)) %}
-          {% set is_low = b.reorder_level > 0 and b.on_hand_qty <= b.reorder_level %}
+          {% set avail = b.available_qty %}
+          {% set eff_reorder = b.reorder_level if b.reorder_level > 0 else b.company_product.reorder_level %}
+          {% set eff_min = b.min_stock_level if b.min_stock_level > 0 else b.company_product.min_stock_level %}
+          {% set is_oos = avail <= 0 %}
+          {% set is_low = (not is_oos) and ((eff_min > 0 and avail < eff_min) or (eff_reorder > 0 and avail <= eff_reorder)) %}
           <tr>
             <td>
               <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -85,28 +163,32 @@
                 {% if b.company_product.is_serial_tracked %}
                 <span class="adm-pill crm-pill-blue font-mono" style="font-size:0.65rem;">SN</span>
                 {% endif %}
-                {% if is_low %}
-                <span class="adm-pill adm-pill-danger" style="font-size:0.66rem;"><span class="adm-dot"></span>Low Stock</span>
+                {% if is_oos %}
+                <span class="adm-pill adm-pill-danger" style="font-size:0.66rem;"><span class="adm-dot"></span>Out of Stock</span>
+                {% elif is_low %}
+                <span class="adm-pill adm-pill-warn" style="font-size:0.66rem;"><span class="adm-dot"></span>Low Stock</span>
                 {% endif %}
               </div>
               {% if b.company_product.sku %}
               <div class="crm-table-sub font-mono">SKU: {{ b.company_product.sku }}</div>
               {% endif %}
             </td>
-            <td class="font-mono" style="font-size:0.78rem;">{{ b.warehouse.code }}</td>
-            <td class="text-end font-mono fw-semibold {% if is_low %}text-danger{% endif %}">{{ b.available_qty }}</td>
+            <td class="font-mono" style="font-size:0.78rem;"><a href="/inventory/warehouses/{{ b.warehouse_id }}" class="crm-link">{{ b.warehouse.code }}</a></td>
+            <td class="text-end font-mono fw-semibold {% if is_oos or is_low %}text-danger{% endif %}">{{ avail }}</td>
             <td class="text-end font-mono" style="color:var(--adm-text-muted);">{{ b.reserved_qty }}</td>
             <td class="text-end font-mono">{{ b.in_transit_qty }}</td>
             <td class="text-end font-mono {% if b.damaged_qty > 0 %}text-danger{% endif %}">{{ b.damaged_qty }}</td>
-            <td class="text-end font-mono" style="color:var(--adm-text-muted);">{{ b.reorder_level }}</td>
+            <td class="text-end font-mono" style="color:var(--adm-text-muted);">{{ eff_min }} / {{ eff_reorder }}</td>
+            {% if can_view_cost %}
             <td class="text-end font-mono">{{ val.weighted_avg_unit_cost_inr|inr if val else '₹0.00' }}</td>
             <td class="text-end font-mono fw-semibold">{{ val.total_stock_value_inr|inr if val else '₹0.00' }}</td>
+            {% endif %}
             <td class="text-end text-nowrap">
               <a href="/inventory/operations" class="adm-btn adm-btn-sm">Operate</a>
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="10" class="text-center py-5" style="color:var(--adm-text-muted);">No stock balances recorded yet. Use Stock Operations or Receive a PO GRN.</td></tr>
+          <tr><td colspan="{{ 10 if can_view_cost else 8 }}" class="text-center py-5" style="color:var(--adm-text-muted);">No stock balances recorded yet. Use Stock Operations or Receive a PO GRN.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -118,7 +200,7 @@
   <div class="adm-drawer-head">
     <div>
       <h3 class="adm-panel-title">Quick Stock Operation</h3>
-      <p class="adm-section-desc">Execute receipt, adjustment, transfer, project issue, or damage workflow.</p>
+      <p class="adm-section-desc">Execute receipt, adjustment, transfer, project issue, reorder thresholds, or damage workflow.</p>
     </div>
     <button type="button" class="adm-icon-btn" data-adm-drawer-close="quickStockOpDrawer"><i class="bi bi-x-lg"></i></button>
   </div>
@@ -148,7 +230,7 @@
               <option value="supplier_return">Supplier Return -- Good (-)</option>
               <option value="supplier_return_damaged">Supplier Return -- Damaged (-)</option>
             {% endif %}
-            {% if can_reorder %}<option value="reorder_level">Set Reorder Level</option>{% endif %}
+            {% if can_reorder %}<option value="reorder_level">Configure Reorder &amp; Min/Max Levels</option>{% endif %}
           </select>
         </div>
         <div class="col-md-6">
@@ -199,6 +281,22 @@
         <div class="col-md-2">
           <label class="crm-field-label">Reorder</label>
           <input type="number" step="0.001" name="reorder_level" value="0" class="adm-input font-mono" />
+        </div>
+        <div class="col-md-3">
+          <label class="crm-field-label">Min Stock</label>
+          <input type="number" step="0.001" name="min_stock_level" value="" class="adm-input font-mono" />
+        </div>
+        <div class="col-md-3">
+          <label class="crm-field-label">Max Stock</label>
+          <input type="number" step="0.001" name="max_stock_level" value="" class="adm-input font-mono" />
+        </div>
+        <div class="col-md-3">
+          <label class="crm-field-label">Suggested Reorder</label>
+          <input type="number" step="0.001" name="suggested_reorder_qty" value="" class="adm-input font-mono" />
+        </div>
+        <div class="col-md-3">
+          <label class="crm-field-label">Pref. Supplier</label>
+          <select name="preferred_supplier_id" class="adm-select"><option value="">-- Optional --</option>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
         </div>
         <div class="col-12" id="inv-opening-eligibility" style="display:none;"></div>
         <div id="inv-serial-text-wrap" class="col-12">

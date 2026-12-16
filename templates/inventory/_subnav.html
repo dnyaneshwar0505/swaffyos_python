@@ -5,6 +5,9 @@
     <li class="nav-item"><a class="nav-link {% if inv_tab == 'damage' %}active{% endif %}" href="/inventory/damage">Damage Queue {% if pending_damage_count %}<span class="badge text-bg-danger ms-1">{{ pending_damage_count }}</span>{% endif %}</a></li>
     <li class="nav-item"><a class="nav-link {% if inv_tab == 'audits' %}active{% endif %}" href="/inventory/audits">Stock Audits</a></li>
     <li class="nav-item"><a class="nav-link {% if inv_tab == 'challans' %}active{% endif %}" href="/inventory/challans">Delivery Challans</a></li>
+    <li class="nav-item"><a class="nav-link {% if inv_tab == 'allocations' %}active{% endif %}" href="/inventory/allocations">Project Allocations</a></li>
+    <li class="nav-item"><a class="nav-link {% if inv_tab == 'serials' %}active{% endif %}" href="/inventory/serials">Serials &amp; Warranty</a></li>
+    <li class="nav-item"><a class="nav-link {% if inv_tab == 'reports' %}active{% endif %}" href="/inventory/reports">Reports</a></li>
     <li class="nav-item"><a class="nav-link {% if inv_tab == 'movements' %}active{% endif %}" href="/inventory/movements">Movements Ledger</a></li>
     <li class="nav-item"><a class="nav-link {% if inv_tab == 'warehouses' %}active{% endif %}" href="/inventory/warehouses">Warehouses</a></li>
   </ul>

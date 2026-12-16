@@ -1,0 +1,129 @@
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">14 operational, procurement, project consumption, ageing, and valuation reports backed by live database ledgers.</p>
+{% endblock %}
+{% block page_actions %}
+{% if not report.restricted %}
+<a href="/inventory/reports/export.csv?report={{ filters.report }}&date_from={{ filters.date_from }}&date_to={{ filters.date_to }}&product_id={{ filters.product_id }}&supplier_id={{ filters.supplier_id }}&warehouse_id={{ filters.warehouse_id }}&project_id={{ filters.project_id }}&movement_type={{ filters.movement_type }}" class="adm-btn adm-btn-primary">
+  <i class="bi bi-download"></i>Export CSV
+</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="row g-4 align-items-start">
+  <div class="col-lg-3">
+    <div class="adm-panel">
+      <div class="adm-panel-head"><h2 class="adm-panel-title">Report Catalogue (14)</h2></div>
+      <div class="list-group list-group-flush">
+        {% for r_key, r_label in report_definitions %}
+        <a href="/inventory/reports?report={{ r_key }}&date_from={{ filters.date_from }}&date_to={{ filters.date_to }}&product_id={{ filters.product_id }}&supplier_id={{ filters.supplier_id }}&warehouse_id={{ filters.warehouse_id }}&project_id={{ filters.project_id }}&movement_type={{ filters.movement_type }}"
+           class="list-group-item list-group-item-action py-2 px-3 {{ 'active fw-semibold' if filters.report == r_key else '' }}"
+           style="font-size:0.81rem;">
+          {{ r_label }}
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-9">
+    <div class="adm-panel mb-4">
+      <div class="adm-panel-head">
+        <div>
+          <h2 class="adm-panel-title">{{ report.title }}</h2>
+          <div class="crm-table-sub">Filter results dynamically and export to CSV.</div>
+        </div>
+        {% if report.summary %}
+        <div class="d-flex flex-wrap gap-2">
+          {% for sk, sv in report.summary.items() %}
+          <span class="adm-pill font-mono" style="font-size:0.71rem;">{{ sk|replace('_',' ')|title }}: {{ sv }}</span>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      <div class="p-3 border-bottom">
+        <form method="get" action="/inventory/reports" class="row g-2 align-items-end">
+          <input type="hidden" name="report" value="{{ filters.report }}" />
+          <div class="col-md-3">
+            <label class="crm-field-label">From Date</label>
+            <input type="date" name="date_from" value="{{ filters.date_from }}" class="adm-input" />
+          </div>
+          <div class="col-md-3">
+            <label class="crm-field-label">To Date</label>
+            <input type="date" name="date_to" value="{{ filters.date_to }}" class="adm-input" />
+          </div>
+          <div class="col-md-3">
+            <label class="crm-field-label">Warehouse</label>
+            <select name="warehouse_id" class="adm-select">
+              <option value="">All Warehouses</option>
+              {% for w in warehouses %}<option value="{{ w.id }}" {{ 'selected' if filters.warehouse_id == (w.id|string) else '' }}>{{ w.code }} - {{ w.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="crm-field-label">Product</label>
+            <select name="product_id" class="adm-select">
+              <option value="">All Products</option>
+              {% for p in products %}<option value="{{ p.id }}" {{ 'selected' if filters.product_id == (p.id|string) else '' }}>{{ p.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="crm-field-label">Supplier</label>
+            <select name="supplier_id" class="adm-select">
+              <option value="">All Suppliers</option>
+              {% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if filters.supplier_id == (s.id|string) else '' }}>{{ s.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="crm-field-label">Project</label>
+            <select name="project_id" class="adm-select">
+              <option value="">All Projects</option>
+              {% for pr in projects %}<option value="{{ pr.id }}" {{ 'selected' if filters.project_id == (pr.id|string) else '' }}>{{ pr.project_number }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="crm-field-label">Movement Type</label>
+            <select name="movement_type" class="adm-select">
+              <option value="">All Types</option>
+              {% for mk, ml in movement_types.items() %}<option value="{{ mk }}" {{ 'selected' if filters.movement_type == mk else '' }}>{{ ml }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="adm-btn adm-btn-primary w-100">Run Report</button>
+            <a href="/inventory/reports?report={{ filters.report }}" class="adm-btn">Clear</a>
+          </div>
+        </form>
+      </div>
+
+      {% if report.restricted %}
+      <div class="p-4">
+        <div class="alert alert-warning mb-0">
+          <i class="bi bi-shield-lock me-2"></i>{{ report.rows[0][0] if report.rows else 'Financial permission required to view this report.' }}
+        </div>
+      </div>
+      {% else %}
+      <div class="table-responsive">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              {% for col in report.columns %}<th>{{ col }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in report.rows %}
+            <tr>
+              {% for cell in row %}
+              <td style="font-size:0.81rem;">{{ cell }}</td>
+              {% endfor %}
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ report.columns|length }}" class="text-center py-5" style="color:var(--adm-text-muted);">No records found for this report and filter selection.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

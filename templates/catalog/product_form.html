@@ -29,10 +29,15 @@
         <div class="col-md-3"><label class="crm-field-label">Product Type</label><select name="product_type" class="adm-select">{% for v, l in product_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
         <div class="col-md-3"><label class="crm-field-label">Segment Compatibility</label><select name="segment_compatibility" class="adm-select">{% for v, l in segments %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
         <div class="col-md-3"><label class="crm-field-label">Unit of Measure</label><select name="unit_of_measure" class="adm-select">{% for v, l in units %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
-        <div class="col-md-4"><label class="crm-field-label">Preferred Supplier</label><select name="preferred_supplier_id" class="adm-select"><option value="">-- None --</option>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><label class="crm-field-label">Custom Unit (Optional)</label><input type="text" name="unit_of_measure_custom" class="adm-input" placeholder="e.g. bundle, pallet" /></div>
+        <div class="col-md-3"><label class="crm-field-label">Preferred Supplier</label><select name="preferred_supplier_id" class="adm-select"><option value="">-- None --</option>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
         <div class="col-md-2"><label class="crm-field-label">HSN Code</label><input type="text" name="hsn_code" class="adm-input font-mono" /></div>
         <div class="col-md-2"><label class="crm-field-label">Selling Price (INR)</label><input type="number" step="0.01" name="base_selling_price_inr" value="0" class="adm-input font-mono" /></div>
         <div class="col-md-2"><label class="crm-field-label">GST %</label><input type="number" step="0.01" name="gst_rate_pct" value="12" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">Warranty (Mos)</label><input type="number" min="0" name="default_warranty_months" value="60" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">Min Stock</label><input type="number" step="0.001" name="min_stock_level" value="0" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">Reorder Level</label><input type="number" step="0.001" name="reorder_level" value="0" class="adm-input font-mono" /></div>
+        <div class="col-md-2"><label class="crm-field-label">Suggested Reorder</label><input type="number" step="0.001" name="suggested_reorder_qty" value="0" class="adm-input font-mono" /></div>
         <div class="col-md-2 pt-4">
           <div class="form-check">
             <input class="form-check-input" type="checkbox" name="is_serial_tracked" id="snChk" />

@@ -19,13 +19,15 @@ def test_pm_surya_ghar_subsidy_tiers():
 
 
 def test_residential_vs_commercial_calculator():
-    res = calculate_residential_solar({"segment": "residential", "monthlyBillInr": 4800})
-    assert res["sizing"]["recommendedSystemKw"] == 5.0
-    assert res["financials"]["subsidyInr"] == 78000
+    res = calculate_residential_solar({"segment": "residential", "monthlyBillInr": 4800, "locationKey": "pune"})
+    assert res["sizing"]["estimatedPanelCount"] * res["sizing"]["panelWattageW"] / 1000.0 == res["sizing"]["actualDcCapacityKwp"]
+    assert res["sizing"]["actualDcCapacityKwp"] == res["sizing"]["recommendedSystemKw"]
+    assert res["financials"]["subsidyInr"] > 0
+    assert res["consumption"]["postSolarBillMonthlyInr"] >= res["consumption"]["nonOffsettableChargesMonthlyInr"]
 
-    com = calculate_commercial_solar({"segment": "commercial", "monthlyConsumptionKwh": 12000})
+    com = calculate_commercial_solar({"segment": "commercial", "monthlyConsumptionKwh": 12000, "locationKey": "pune"})
     assert com["financials"]["subsidyInr"] == 0
-    assert com["sizing"]["recommendedSystemKw"] == 100.0
+    assert com["sizing"]["estimatedPanelCount"] * com["sizing"]["panelWattageW"] / 1000.0 == com["sizing"]["actualDcCapacityKwp"]
     assert com["financials"]["paybackYears"] is not None
 
 

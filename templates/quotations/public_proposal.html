@@ -27,6 +27,23 @@
         {% endfor %}
       </tbody>
     </table></div>
+    {% if snapshot.solarAssessment %}
+      {% set sa = snapshot.solarAssessment %}
+      <div class="border rounded p-3 bg-light small mb-3">
+        <div class="fw-bold mb-2">Solar Generation, Tariff &amp; ROI Assessment ({{ sa.locationLabel or sa.stateName or 'Site' }} &bull; {{ sa.discomName or 'DISCOM' }})</div>
+        <div class="row g-2">
+          <div class="col-md-3"><span class="text-muted">DC Array:</span> <strong>{{ sa.actualDcCapacityKwp }} kWp</strong> ({{ sa.estimatedPanelCount }} &times; {{ sa.panelWattageW|int }}W)</div>
+          <div class="col-md-3"><span class="text-muted">Inverter:</span> <strong>{{ sa.estimatedInverterKw }} kW AC</strong></div>
+          <div class="col-md-3"><span class="text-muted">Gen (Day / Mo / Yr):</span> <strong>{{ sa.dailyGenerationYear1Kwh }} / {{ sa.monthlyGenerationYear1Kwh }} / {{ sa.annualGenerationYear1Kwh }} kWh</strong></div>
+          <div class="col-md-3"><span class="text-muted">Payback:</span> <strong>{{ sa.paybackYears ~ ' yrs' if sa.paybackYears is not none else 'N/A' }}</strong></div>
+          <div class="col-md-3"><span class="text-muted">Curr. Monthly Bill:</span> <strong>&#8377;{{ sa.monthlyBillBeforeInr }}</strong></div>
+          <div class="col-md-3"><span class="text-muted">Post-Solar Est. Bill:</span> <strong>&#8377;{{ sa.monthlyBillAfterInr }}</strong></div>
+          <div class="col-md-3"><span class="text-muted">Monthly Bill Savings:</span> <strong>&#8377;{{ sa.monthlySavingsInr }}</strong></div>
+          <div class="col-md-3"><span class="text-muted">Yr-1 Net Savings:</span> <strong>&#8377;{{ sa.annualNetSavingsInr }}</strong></div>
+        </div>
+        <div class="text-muted mt-2" style="font-size:0.75rem;"><strong>{{ sa.tariffLabel }}:</strong> {{ sa.netMeteringNote or '' }} {{ sa.assumptionsDisclosure }} {{ sa.subsidyDisclaimer }}</div>
+      </div>
+    {% endif %}
     {% if snapshot.milestones %}
       <div class="border rounded p-2 bg-light small mb-2">
         <div class="fw-semibold mb-1">Payment Milestones</div>

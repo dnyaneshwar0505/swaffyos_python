@@ -1,0 +1,352 @@
+{% extends "layouts/inv_shell.html" %}
+{% block page_subtitle %}
+<p class="adm-page-sub">Solar BOM requirements, stock reservation, site issue, actual consumption, returns, and damage tracking per project.</p>
+{% endblock %}
+{% block page_actions %}
+{% if can_manage %}
+<button type="button" class="adm-btn" data-adm-drawer-open="syncSourceDrawer"><i class="bi bi-arrow-repeat"></i>Sync from Quote / SO</button>
+<button type="button" class="adm-btn adm-btn-primary" data-adm-drawer-open="newRequirementDrawer"><i class="bi bi-plus-lg"></i>Add Project Material</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="adm-metric-strip mb-4">
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Required Qty</div>
+    <div class="adm-metric-value font-mono">{{ summary.required }}</div>
+    <div class="adm-metric-meta">{{ allocations|length }} BOM lines</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Reserved</div>
+    <div class="adm-metric-value font-mono text-primary">{{ summary.reserved }}</div>
+    <div class="adm-metric-meta">Locked in warehouse</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">Issued &rarr; Consumed</div>
+    <div class="adm-metric-value font-mono">{{ summary.issued }} &rarr; <span class="text-success">{{ summary.consumed }}</span></div>
+    <div class="adm-metric-meta">{{ summary.returned }} returned &bull; {{ summary.damaged }} damaged</div>
+  </div>
+  <div class="adm-metric-cell">
+    <div class="adm-metric-label">{% if can_view_cost %}Material Cost{% else %}Pending Issue{% endif %}</div>
+    {% if can_view_cost %}
+    <div class="adm-metric-value font-mono">{{ summary.cost_inr|inr }}</div>
+    <div class="adm-metric-meta">{{ summary.pending }} pending</div>
+    {% else %}
+    <div class="adm-metric-value font-mono">{{ summary.pending }}</div>
+    <div class="adm-metric-meta">Awaiting dispatch</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="adm-panel">
+  <div class="adm-panel-head">
+    <form method="get" action="/inventory/allocations" class="d-flex flex-wrap align-items-center gap-2 w-100">
+      <div style="min-width:220px;flex:1 1 220px;">
+        <select name="project_id" class="adm-select">
+          <option value="">All Projects</option>
+          {% for p in projects %}
+          <option value="{{ p.id }}" {{ 'selected' if proj_filter == (p.id|string) else '' }}>{{ p.project_number }} &mdash; {{ p.project_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div style="width:190px;">
+        <select name="warehouse_id" class="adm-select">
+          <option value="">All Warehouses</option>
+          {% for w in warehouses %}
+          <option value="{{ w.id }}" {{ 'selected' if wh_filter == (w.id|string) else '' }}>{{ w.code }} - {{ w.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div style="width:165px;">
+        <select name="status" class="adm-select">
+          <option value="">All Statuses</option>
+          <option value="planned" {{ 'selected' if status_filter == 'planned' else '' }}>Planned</option>
+          <option value="reserved" {{ 'selected' if status_filter == 'reserved' else '' }}>Reserved</option>
+          <option value="partially_issued" {{ 'selected' if status_filter == 'partially_issued' else '' }}>Partially Issued</option>
+          <option value="issued" {{ 'selected' if status_filter == 'issued' else '' }}>Issued</option>
+          <option value="installed" {{ 'selected' if status_filter in ('installed', 'consumed') else '' }}>Consumed / Installed</option>
+          <option value="released" {{ 'selected' if status_filter == 'released' else '' }}>Released</option>
+          <option value="cancelled" {{ 'selected' if status_filter == 'cancelled' else '' }}>Cancelled</option>
+        </select>
+      </div>
+      <button type="submit" class="adm-btn adm-btn-primary">Filter</button>
+      {% if proj_filter or wh_filter or status_filter %}
+      <a href="/inventory/allocations" class="adm-btn">Reset</a>
+      {% endif %}
+    </form>
+  </div>
+
+  <div class="table-responsive">
+    <table class="adm-table">
+      <thead>
+        <tr>
+          <th>Project &amp; Material</th>
+          <th>Warehouse Avail</th>
+          <th class="text-end">Required</th>
+          <th class="text-end">Reserved</th>
+          <th class="text-end">Issued</th>
+          <th class="text-end">Consumed</th>
+          <th class="text-end">Returned / Dmg</th>
+          <th class="text-end">Pending</th>
+          {% if can_view_cost %}<th class="text-end">Cost</th>{% endif %}
+          <th>Status</th>
+          {% if can_manage %}<th>Actions</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in allocations %}
+          {% set bal = bal_map.get((a.warehouse_id, a.company_product_id)) %}
+          {% set avail_qty = bal.available_qty if bal else 0 %}
+          {% set net_issued = (a.issued_qty or 0) - (a.returned_qty or 0) %}
+          {% set pending_qty = (a.planned_qty or 0) - net_issued %}
+          {% set unconsumed = net_issued - (a.installed_qty or 0) - (a.damaged_qty or 0) %}
+          {% set sn_opts = avail_serials_map.get((a.warehouse_id, a.company_product_id), []) %}
+          {% set issued_sn = issued_serials_map.get((a.project_id, a.company_product_id), []) %}
+          <tr>
+            <td>
+              <div class="fw-semibold">
+                {% if a.project %}<a href="/projects/{{ a.project.id }}" class="crm-link font-mono">{{ a.project.project_number }}</a>{% endif %}
+                &mdash; {{ a.company_product.name if a.company_product else '-' }}
+              </div>
+              <div class="crm-table-sub">
+                {{ a.project.project_name if a.project else '' }} &bull;
+                <span class="font-mono">{{ a.warehouse.code if a.warehouse else '-' }}</span> &bull;
+                {{ a.unit_of_measure or (a.company_product.unit_of_measure if a.company_product else 'pcs') }}
+              </div>
+            </td>
+            <td class="font-mono {{ 'text-danger fw-semibold' if avail_qty <= 0 else 'text-success' }}">
+              {{ avail_qty }} <span style="font-size:0.7rem;color:var(--adm-text-muted);">free</span>
+            </td>
+            <td class="text-end font-mono">{{ a.planned_qty }}</td>
+            <td class="text-end font-mono text-primary">{{ a.reserved_qty }}</td>
+            <td class="text-end font-mono">{{ a.issued_qty }}</td>
+            <td class="text-end font-mono text-success fw-semibold">{{ a.installed_qty }}</td>
+            <td class="text-end font-mono">
+              <span>{{ a.returned_qty }}</span> / <span class="{{ 'text-danger fw-semibold' if (a.damaged_qty or 0) > 0 else 'text-muted' }}">{{ a.damaged_qty or 0 }}</span>
+            </td>
+            <td class="text-end font-mono fw-semibold">{{ pending_qty if pending_qty > 0 else 0 }}</td>
+            {% if can_view_cost %}<td class="text-end font-mono">{{ (a.material_cost_inr or 0)|inr }}</td>{% endif %}
+            <td><span class="adm-pill"><span class="adm-dot"></span>{{ a.status|replace('_',' ')|title }}</span></td>
+            {% if can_manage %}
+            <td>
+              <div class="d-grid gap-1" style="min-width:225px;">
+                {% if pending_qty > 0 and avail_qty > 0 %}
+                <form method="post" class="d-flex gap-1 align-items-center">
+                  <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                  <input type="hidden" name="action" value="reserve_material" />
+                  <input type="hidden" name="project_id" value="{{ a.project_id }}" />
+                  <input type="hidden" name="warehouse_id" value="{{ a.warehouse_id }}" />
+                  <input type="hidden" name="company_product_id" value="{{ a.company_product_id }}" />
+                  <input type="hidden" name="redirect_project_id" value="{{ proj_filter }}" />
+                  <input type="number" step="0.001" min="0.001" name="qty" value="{{ [pending_qty - (a.reserved_qty or 0), avail_qty]|min if pending_qty > (a.reserved_qty or 0) else 1 }}" class="adm-input font-mono" style="height:26px;width:64px;" />
+                  <button type="submit" class="adm-btn adm-btn-sm">Reserve</button>
+                </form>
+                {% endif %}
+
+                {% if (a.reserved_qty or 0) > 0 %}
+                <div class="d-flex gap-1 align-items-center flex-wrap">
+                  <form method="post" class="d-flex gap-1 align-items-center">
+                    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                    <input type="hidden" name="action" value="issue_material" />
+                    <input type="hidden" name="reservation_id" value="{{ a.id }}" />
+                    <input type="hidden" name="redirect_project_id" value="{{ proj_filter }}" />
+                    <input type="number" step="0.001" min="0.001" max="{{ a.reserved_qty }}" name="qty" value="{{ a.reserved_qty }}" class="adm-input font-mono" style="height:26px;width:64px;" />
+                    {% if a.company_product and a.company_product.is_serial_tracked and sn_opts %}
+                    <select name="serial_ids" multiple size="2" class="form-select form-select-sm" style="width:120px;">
+                      {% for sn in sn_opts %}<option value="{{ sn.id }}">{{ sn.serial_number }}</option>{% endfor %}
+                    </select>
+                    {% endif %}
+                    <button type="submit" class="adm-btn adm-btn-primary adm-btn-sm">Issue</button>
+                  </form>
+                  <form method="post">
+                    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                    <input type="hidden" name="action" value="release_reservation" />
+                    <input type="hidden" name="reservation_id" value="{{ a.id }}" />
+                    <input type="hidden" name="redirect_project_id" value="{{ proj_filter }}" />
+                    <button type="submit" class="adm-btn adm-btn-sm" data-confirm="Release all reserved stock back to warehouse?">Release</button>
+                  </form>
+                </div>
+                {% endif %}
+
+                {% if unconsumed > 0 %}
+                <div class="d-flex gap-1 align-items-center flex-wrap">
+                  <form method="post" class="d-flex gap-1 align-items-center">
+                    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                    <input type="hidden" name="action" value="record_consumption" />
+                    <input type="hidden" name="reservation_id" value="{{ a.id }}" />
+                    <input type="hidden" name="redirect_project_id" value="{{ proj_filter }}" />
+                    <input type="number" step="0.001" min="0.001" max="{{ unconsumed }}" name="qty" value="{{ unconsumed }}" class="adm-input font-mono" style="height:26px;width:64px;" />
+                    <button type="submit" class="adm-btn adm-btn-sm" style="color:var(--adm-success);">Consume</button>
+                  </form>
+                  <form method="post" class="d-flex gap-1 align-items-center">
+                    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                    <input type="hidden" name="action" value="return_material" />
+                    <input type="hidden" name="reservation_id" value="{{ a.id }}" />
+                    <input type="hidden" name="redirect_project_id" value="{{ proj_filter }}" />
+                    <input type="number" step="0.001" min="0.001" max="{{ unconsumed }}" name="qty" value="{{ unconsumed }}" class="adm-input font-mono" style="height:26px;width:58px;" />
+                    {% if a.company_product and a.company_product.is_serial_tracked and issued_sn %}
+                    <select name="serial_ids" multiple size="2" class="form-select form-select-sm" style="width:110px;">
+                      {% for sn in issued_sn %}<option value="{{ sn.id }}">{{ sn.serial_number }}</option>{% endfor %}
+                    </select>
+                    {% endif %}
+                    <button type="submit" class="adm-btn adm-btn-sm">Return</button>
+                  </form>
+                  <form method="post" class="d-flex gap-1 align-items-center">
+                    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+                    <input type="hidden" name="action" value="record_damage" />
+                    <input type="hidden" name="reservation_id" value="{{ a.id }}" />
+                    <input type="hidden" name="redirect_project_id" value="{{ proj_filter }}" />
+                    <input type="number" step="0.001" min="0.001" max="{{ unconsumed }}" name="qty" value="1" class="adm-input font-mono" style="height:26px;width:54px;" />
+                    <input type="hidden" name="reason" value="Site installation damage" />
+                    <button type="submit" class="adm-btn adm-btn-sm text-danger" data-confirm="Mark quantity as damaged on project site?">Dmg</button>
+                  </form>
+                </div>
+                {% endif %}
+              </div>
+            </td>
+            {% endif %}
+          </tr>
+        {% else %}
+          <tr><td colspan="{{ 11 if can_manage and can_view_cost else 10 }}" class="text-center py-5" style="color:var(--adm-text-muted);">No project material allocations yet. Add a project requirement or sync from a Quotation / Sales Order.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_manage %}
+<!-- Drawer 1: Add / Update Project Requirement -->
+<aside id="newRequirementDrawer" class="adm-drawer">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 class="adm-panel-title">Add Project Material Requirement</h3>
+      <p class="adm-section-desc">Plan and optionally reserve solar equipment for an active project.</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="newRequirementDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <form method="post" class="d-flex flex-column flex-grow-1 overflow-hidden">
+    <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+    <input type="hidden" name="action" value="upsert_requirement" />
+    <input type="hidden" name="redirect_project_id" value="{{ proj_filter }}" />
+    <div class="adm-drawer-body">
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="crm-field-label">Project <span class="crm-req">*</span></label>
+          <select name="project_id" class="adm-select" required>
+            {% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if proj_filter == (p.id|string) else '' }}>{{ p.project_number }} &mdash; {{ p.project_name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="crm-field-label">Source Warehouse <span class="crm-req">*</span></label>
+          <select name="warehouse_id" id="alloc-wh-select" class="adm-select" required>
+            {% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="crm-field-label">Product <span class="crm-req">*</span></label>
+          <select name="company_product_id" id="alloc-prod-select" class="adm-select" required>
+            {% for p in products %}<option value="{{ p.id }}" data-unit="{{ p.unit_of_measure }}">{{ p.name }} ({{ p.unit_of_measure }})</option>{% endfor %}
+          </select>
+          <div id="alloc-wh-avail-badge" class="mt-1 font-mono" style="font-size:0.75rem;color:var(--adm-text-muted);">Select warehouse and product to check availability...</div>
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Required Quantity <span class="crm-req">*</span></label>
+          <input type="number" step="0.001" min="0.001" name="planned_qty" value="1" class="adm-input font-mono" required />
+        </div>
+        <div class="col-md-6">
+          <label class="crm-field-label">Unit</label>
+          <select name="unit_of_measure" id="alloc-unit-select" class="adm-select">
+            <option value="">Product Default</option>
+            {% for val, lbl in product_units %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="crm-field-label">Notes</label>
+          <textarea name="notes" rows="2" class="adm-textarea" placeholder="BOM phase, rooftop array, DC/AC cabling note..."></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="adm-drawer-foot">
+      <button type="button" class="adm-btn" data-adm-drawer-close="newRequirementDrawer">Cancel</button>
+      <button type="submit" class="adm-btn adm-btn-primary">Save Requirement</button>
+    </div>
+  </form>
+</aside>
+
+<!-- Drawer 2: Sync from Quotation or Sales Order -->
+<aside id="syncSourceDrawer" class="adm-drawer">
+  <div class="adm-drawer-head">
+    <div>
+      <h3 class="adm-panel-title">Sync Project BOM</h3>
+      <p class="adm-section-desc">Import line items from a linked Quotation or approved Sales Order.</p>
+    </div>
+    <button type="button" class="adm-icon-btn" data-adm-drawer-close="syncSourceDrawer"><i class="bi bi-x-lg"></i></button>
+  </div>
+  <div class="adm-drawer-body d-grid gap-4">
+    <form method="post" class="adm-panel p-3">
+      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+      <input type="hidden" name="action" value="sync_from_quotation" />
+      <input type="hidden" name="redirect_project_id" value="{{ proj_filter }}" />
+      <h4 class="fw-semibold mb-2" style="font-size:0.88rem;">From Project Linked Quotation</h4>
+      <div class="mb-2">
+        <label class="crm-field-label">Project (with Quotation)</label>
+        <select name="project_id" class="adm-select" required>
+          {% for p in projects if p.quotation_id %}<option value="{{ p.id }}" {{ 'selected' if proj_filter == (p.id|string) else '' }}>{{ p.project_number }} &mdash; {{ p.project_name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="mb-3">
+        <label class="crm-field-label">Default Warehouse</label>
+        <select name="warehouse_id" class="adm-select" required>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>{% endfor %}</select>
+      </div>
+      <button type="submit" class="adm-btn adm-btn-primary w-100">Sync Quote BOM</button>
+    </form>
+
+    <form method="post" class="adm-panel p-3">
+      <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
+      <input type="hidden" name="action" value="sync_from_sales_order" />
+      <input type="hidden" name="redirect_project_id" value="{{ proj_filter }}" />
+      <h4 class="fw-semibold mb-2" style="font-size:0.88rem;">From Sales Order</h4>
+      <div class="mb-2">
+        <label class="crm-field-label">Sales Order</label>
+        <select name="sales_order_id" class="adm-select" required>
+          {% for so in sales_orders %}<option value="{{ so.id }}">{{ so.so_number }} ({{ so.status|title }})</option>{% endfor %}
+        </select>
+      </div>
+      <div class="mb-2">
+        <label class="crm-field-label">Target Project</label>
+        <select name="project_id" class="adm-select">
+          <option value="">Use Sales Order Linked Project</option>
+          {% for p in projects %}<option value="{{ p.id }}">{{ p.project_number }} &mdash; {{ p.project_name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="mb-3">
+        <label class="crm-field-label">Warehouse</label>
+        <select name="warehouse_id" class="adm-select" required>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.code }} - {{ w.name }}</option>{% endfor %}</select>
+      </div>
+      <button type="submit" class="adm-btn adm-btn-primary w-100">Sync Sales Order BOM</button>
+    </form>
+  </div>
+</aside>
+{% endif %}
+
+<script>
+(function() {
+  const whEl = document.getElementById('alloc-wh-select');
+  const prodEl = document.getElementById('alloc-prod-select');
+  const badgeEl = document.getElementById('alloc-wh-avail-badge');
+  async function refreshAvail() {
+    if (!whEl || !prodEl || !badgeEl || !whEl.value || !prodEl.value) return;
+    try {
+      const r = await fetch(`/api/inventory/warehouse-availability?warehouseId=${encodeURIComponent(whEl.value)}&productId=${encodeURIComponent(prodEl.value)}`);
+      const d = await r.json();
+      badgeEl.textContent = `Available: ${d.available} | On-Hand: ${d.on_hand} | Reserved: ${d.reserved} | Damaged: ${d.damaged || 0}`;
+    } catch (_) {}
+  }
+  if (whEl && prodEl) {
+    whEl.addEventListener('change', refreshAvail);
+    prodEl.addEventListener('change', refreshAvail);
+    refreshAvail();
+  }
+})();
+</script>
+{% endblock %}

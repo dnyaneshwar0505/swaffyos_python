@@ -2,22 +2,26 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from decimal import Decimal
 
 from flask import Blueprint, flash, g, redirect, render_template, request
 from sqlalchemy import func, or_
 
-from ..constants import PRODUCT_CATEGORIES, PRODUCT_SEGMENTS, PRODUCT_TYPES, PRODUCT_UNITS
+from ..constants import INVOICE_TDS_SECTIONS, PRODUCT_CATEGORIES, PRODUCT_SEGMENTS, PRODUCT_TYPES, PRODUCT_UNITS, SUPPLIER_CATEGORIES
 from ..db_utils import paginate_query, parse_page_arg
 from ..extensions import db
 from ..models import (
     CompanyProduct,
     CompanyProductCost,
+    GoodsReceiptLine,
+    GoodsReceiptNote,
     InventoryBalance,
     PurchaseOrder,
     SharedProduct,
     Supplier,
     SupplierBill,
+    SupplierPayment,
     SupplierPriceHistory,
 )
 from ..security import AuthorizationError, permission_required
@@ -231,40 +235,106 @@ def product_detail(product_id: str):
 @catalog_bp.get("/suppliers")
 @permission_required("suppliers:read")
 def suppliers_list():
-    cid = uuid.UUID(g.workspace_ctx.company_id)
-    ap_rows = (
-        db.session.query(SupplierBill.supplier_id, func.coalesce(func.sum(SupplierBill.balance_due_inr), 0))
-        .filter(
-            SupplierBill.company_id == cid,
-            SupplierBill.status.in_(("unpaid", "partially_paid", "overdue")),
-            SupplierBill.balance_due_inr > 0,
+    ctx = g.workspace_ctx
+    cid = uuid.UUID(ctx.company_id)
+    can_view_sup_fin = ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock", "finance:read"))
+
+    search = (request.args.get("q") or "").strip()
+    cat_filter = (request.args.get("category") or "").strip()
+    status_filter = (request.args.get("status") or "all").strip()
+    sort_by = (request.args.get("sort") or "name").strip()
+
+    q = db.session.query(Supplier).filter(Supplier.company_id == cid)
+    if status_filter == "active":
+        q = q.filter(Supplier.is_active.is_(True))
+    elif status_filter == "inactive":
+        q = q.filter(Supplier.is_active.is_(False))
+    if cat_filter:
+        q = q.filter(Supplier.supplier_category == cat_filter)
+    if search:
+        like = f"%{search}%"
+        q = q.filter(
+            or_(
+                Supplier.name.ilike(like),
+                Supplier.contact_person.ilike(like),
+                Supplier.phone.ilike(like),
+                Supplier.email.ilike(like),
+                Supplier.gstin.ilike(like),
+                Supplier.products_supplied.ilike(like),
+                Supplier.city.ilike(like),
+            )
         )
-        .group_by(SupplierBill.supplier_id)
+    suppliers = q.order_by(Supplier.name).all()
+
+    ap_map: dict[uuid.UUID, Decimal] = {}
+    if can_view_sup_fin:
+        ap_rows = (
+            db.session.query(SupplierBill.supplier_id, func.coalesce(func.sum(SupplierBill.balance_due_inr), 0))
+            .filter(
+                SupplierBill.company_id == cid,
+                SupplierBill.status.in_(("unpaid", "partially_paid", "overdue")),
+                SupplierBill.balance_due_inr > 0,
+            )
+            .group_by(SupplierBill.supplier_id)
+            .all()
+        )
+        ap_map = {sid: Decimal(str(amt or 0)) for sid, amt in ap_rows}
+
+    po_rows = (
+        db.session.query(PurchaseOrder.supplier_id, func.count(PurchaseOrder.id))
+        .filter(PurchaseOrder.company_id == cid)
+        .group_by(PurchaseOrder.supplier_id)
         .all()
     )
-    ap_map = {sid: amt for sid, amt in ap_rows}
+    po_count_map = {sid: int(cnt or 0) for sid, cnt in po_rows}
+
+    if sort_by == "open_ap" and can_view_sup_fin:
+        suppliers.sort(key=lambda s: ap_map.get(s.id, Decimal("0")), reverse=True)
+    elif sort_by == "po_count":
+        suppliers.sort(key=lambda s: po_count_map.get(s.id, 0), reverse=True)
+    elif sort_by == "newest":
+        suppliers.sort(key=lambda s: s.created_at, reverse=True)
+
     return render_template(
         "catalog/suppliers_list.html",
         active_nav="suppliers",
-        page_title="Suppliers",
-        suppliers=db.session.query(Supplier).filter_by(company_id=cid).order_by(Supplier.name).all(),
+        page_title="Suppliers & Vendors",
+        suppliers=suppliers,
         ap_map=ap_map,
-        can_manage=g.workspace_ctx.has("suppliers:manage"),
+        po_count_map=po_count_map,
+        supplier_categories=SUPPLIER_CATEGORIES,
+        category_labels=dict(SUPPLIER_CATEGORIES),
+        q_filter=search,
+        cat_filter=cat_filter,
+        status_filter=status_filter,
+        sort_by=sort_by,
+        can_view_sup_fin=can_view_sup_fin,
+        can_manage=ctx.has("suppliers:manage"),
     )
 
 
 @catalog_bp.route("/suppliers/new", methods=["GET", "POST"])
 @permission_required("suppliers:manage")
 def supplier_create():
+    ctx = g.workspace_ctx
+    can_view_sup_fin = ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock", "finance:read"))
     error = None
     if request.method == "POST":
         try:
-            sup = create_supplier(ctx=g.workspace_ctx, actor=g.current_user, data=request.form.to_dict())
+            sup = create_supplier(ctx=ctx, actor=g.current_user, data=request.form.to_dict())
             flash(f"Supplier '{sup.name}' added.", "success")
             return redirect(f"/suppliers/{sup.id}")
-        except CatalogServiceError as exc:
+        except (AuthorizationError, CatalogServiceError) as exc:
             error = str(exc)
-    return render_template("catalog/supplier_form.html", active_nav="suppliers", page_title="New Supplier", error=error)
+    return render_template(
+        "catalog/supplier_form.html",
+        active_nav="suppliers",
+        page_title="New Supplier",
+        supplier_categories=SUPPLIER_CATEGORIES,
+        tds_sections=INVOICE_TDS_SECTIONS,
+        can_view_sup_fin=can_view_sup_fin,
+        error=error,
+    )
 
 
 @catalog_bp.route("/suppliers/<supplier_id>", methods=["GET", "POST"])
@@ -279,6 +349,7 @@ def supplier_detail(supplier_id: str):
         return redirect("/suppliers")
 
     can_manage = ctx.has("suppliers:manage")
+    can_view_sup_fin = ctx.has_any(("products:view_cost", "inventory:read_valuation", "inventory:manage_financial_stock", "finance:read"))
     error = None
     if request.method == "POST":
         if not can_manage:
@@ -288,41 +359,105 @@ def supplier_detail(supplier_id: str):
             update_supplier(
                 ctx=ctx,
                 supplier=sup,
-                data={**request.form.to_dict(), "is_active": request.form.get("is_active") == "on"},
+                data={
+                    **request.form.to_dict(),
+                    "is_active": request.form.get("is_active") == "on",
+                    "tds_applicable": request.form.get("tds_applicable") == "on",
+                },
             )
             flash("Supplier updated.", "success")
             return redirect(f"/suppliers/{sup.id}")
         except (AuthorizationError, CatalogServiceError) as exc:
             error = str(exc)
 
-    sup_bills = (
-        db.session.query(SupplierBill)
+    purchase_orders = (
+        db.session.query(PurchaseOrder)
         .filter_by(company_id=cid, supplier_id=sup.id)
-        .order_by(SupplierBill.bill_date.desc())
-        .limit(20)
+        .order_by(PurchaseOrder.order_date.desc(), PurchaseOrder.created_at.desc())
+        .limit(40)
         .all()
     )
-    open_ap_inr = sum(
-        (Decimal(str(b.balance_due_inr or 0)) for b in sup_bills if b.status in ("unpaid", "partially_paid", "overdue")),
-        Decimal("0.00"),
+    pending_pos = [po for po in purchase_orders if po.status in ("approved", "sent", "partially_received")]
+    grns = (
+        db.session.query(GoodsReceiptNote)
+        .filter_by(company_id=cid, supplier_id=sup.id)
+        .order_by(GoodsReceiptNote.receipt_date.desc(), GoodsReceiptNote.created_at.desc())
+        .limit(40)
+        .all()
     )
+    supplied_products = (
+        db.session.query(CompanyProduct)
+        .filter_by(company_id=cid, preferred_supplier_id=sup.id, is_active=True)
+        .order_by(CompanyProduct.name)
+        .all()
+    )
+
+    sup_bills = []
+    sup_payments = []
+    price_history = []
+    open_ap_inr = Decimal("0.00")
+    total_purchased_inr = Decimal("0.00")
+    if can_view_sup_fin:
+        sup_bills = (
+            db.session.query(SupplierBill)
+            .filter_by(company_id=cid, supplier_id=sup.id)
+            .order_by(SupplierBill.bill_date.desc())
+            .limit(30)
+            .all()
+        )
+        sup_payments = (
+            db.session.query(SupplierPayment)
+            .filter_by(company_id=cid, supplier_id=sup.id)
+            .order_by(SupplierPayment.payment_date.desc())
+            .limit(20)
+            .all()
+        )
+        open_ap_inr = sum(
+            (Decimal(str(b.balance_due_inr or 0)) for b in sup_bills if b.status in ("unpaid", "partially_paid", "overdue")),
+            Decimal("0.00"),
+        )
+        total_purchased_inr = sum((Decimal(str(g.total_value_inr or 0)) for g in grns), Decimal("0.00"))
+        price_history = (
+            db.session.query(SupplierPriceHistory)
+            .filter_by(company_id=cid, supplier_id=sup.id)
+            .order_by(SupplierPriceHistory.recorded_at.desc())
+            .limit(30)
+            .all()
+        )
+
+    # Supplier Performance Metrics (non-financial delivery & quality stats)
+    today = date.today()
+    delayed_pos = sum(1 for po in pending_pos if po.expected_date and po.expected_date < today)
+    grn_ids = [g.id for g in grns]
+    grn_lines = db.session.query(GoodsReceiptLine).filter(GoodsReceiptLine.grn_id.in_(grn_ids)).all() if grn_ids else []
+    tot_acc = sum((Decimal(str(l.received_qty or 0)) for l in grn_lines), Decimal("0"))
+    tot_dmg_rej = sum((Decimal(str(l.damaged_qty or 0)) + Decimal(str(l.rejected_qty or 0)) for l in grn_lines), Decimal("0"))
+    tot_inspected = tot_acc + tot_dmg_rej
+    acceptance_rate_pct = ((tot_acc / tot_inspected) * Decimal("100")).quantize(Decimal("0.1")) if tot_inspected > 0 else Decimal("100.0")
+
     po_count = db.session.query(PurchaseOrder).filter_by(company_id=cid, supplier_id=sup.id).count()
-    price_history = (
-        db.session.query(SupplierPriceHistory)
-        .filter_by(company_id=cid, supplier_id=sup.id)
-        .order_by(SupplierPriceHistory.recorded_at.desc())
-        .limit(20)
-        .all()
-    )
     return render_template(
         "catalog/supplier_detail.html",
         active_nav="suppliers",
         page_title=sup.name,
         supplier=sup,
+        supplier_categories=SUPPLIER_CATEGORIES,
+        category_labels=dict(SUPPLIER_CATEGORIES),
+        tds_sections=INVOICE_TDS_SECTIONS,
+        purchase_orders=purchase_orders,
+        pending_pos=pending_pos,
+        grns=grns,
+        supplied_products=supplied_products,
         sup_bills=sup_bills,
+        sup_payments=sup_payments,
         open_ap_inr=open_ap_inr,
+        total_purchased_inr=total_purchased_inr,
         po_count=po_count,
+        delayed_pos=delayed_pos,
+        acceptance_rate_pct=acceptance_rate_pct,
+        tot_dmg_rej=tot_dmg_rej,
         price_history=price_history,
         can_manage=can_manage,
+        can_view_sup_fin=can_view_sup_fin,
         error=error,
     )

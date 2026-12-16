@@ -228,7 +228,7 @@ def quotations_list():
     elif status_f:
         q = q.filter(Quotation.status == status_f)
 
-    if segment_f in ("residential", "commercial"):
+    if segment_f in ("residential", "commercial", "industrial"):
         q = q.filter(Quotation.segment == segment_f)
 
     if search_f:
@@ -307,12 +307,62 @@ def quotation_create():
             prefill.update({"lead_id": str(lead.id), "segment": lead.requirement_type, "customer_name": lead.customer_name, "customer_phone": lead.phone, "customer_email": lead.email or "", "customer_address": ", ".join(p for p in (lead.address, lead.city, lead.state) if p), "customer_gstin": lead.gst_number, "title": f"{lead.customer_name} Solar Proposal"})
             if lead.expected_capacity_kw and not survey_id:
                 prefill["system_capacity_kw"] = str(lead.expected_capacity_kw)
+    prefill_items: list[dict] = []
     if calc_id:
         calc = db.session.query(SolarCalculation).filter_by(id=calc_id, company_id=cid).first()
         if calc:
-            prefill.update({"calculation_id": str(calc.id), "segment": calc.segment, "system_capacity_kw": str(calc.recommended_system_kw), "subsidy_inr": str(calc.subsidy_inr)})
+            out = calc.outputs_snapshot or {}
+            cb = out.get("costBreakdown") or {}
+            sz = out.get("sizing") or {}
+            sub_val = "0.00" if calc.segment in ("commercial", "industrial") else str(calc.subsidy_inr)
+            prefill.update(
+                {
+                    "calculation_id": str(calc.id),
+                    "segment": calc.segment,
+                    "system_capacity_kw": str(sz.get("actualDcCapacityKwp") or calc.recommended_system_kw),
+                    "subsidy_inr": sub_val,
+                    "discount_inr": str(cb.get("discountInr") or "0.00"),
+                }
+            )
             if calc.lead_id and "lead_id" not in prefill:
                 prefill["lead_id"] = str(calc.lead_id)
+            if cb.get("baseProjectCostInr"):
+                gst_p = float(cb.get("gstRatePct") or 8.9)
+                margin_inr = float(cb.get("dealerMarginInr") or 0)
+                prefill_items = [
+                    {
+                        "item_name": f"Solar PV Array ({sz.get('estimatedPanelCount', 0)} x {int(float(sz.get('panelWattageW') or 550))}Wp Modules = {sz.get('actualDcCapacityKwp', calc.recommended_system_kw)} kWp)",
+                        "hsn_code": "85414300",
+                        "unit_of_measure": "set",
+                        "quantity": 1,
+                        "unit_price_inr": round(float(cb.get("panelsCostInr") or 0), 2),
+                        "gst_rate_pct": gst_p,
+                    },
+                    {
+                        "item_name": f"Solar Inverter ({sz.get('estimatedInverterKw', 0)} kW AC)",
+                        "hsn_code": "85044090",
+                        "unit_of_measure": "unit",
+                        "quantity": 1,
+                        "unit_price_inr": round(float(cb.get("inverterCostInr") or 0), 2),
+                        "gst_rate_pct": gst_p,
+                    },
+                    {
+                        "item_name": "Mounting Structure, DC/AC Cables, Earthing & Protection (DCDB/ACDB/LA)",
+                        "hsn_code": "73089090",
+                        "unit_of_measure": "lot",
+                        "quantity": 1,
+                        "unit_price_inr": round(float(cb.get("structureCostInr") or 0) + float(cb.get("bosCablesProtectionCostInr") or 0), 2),
+                        "gst_rate_pct": gst_p,
+                    },
+                    {
+                        "item_name": "Engineering, Installation, Net-Metering Coordination & Commissioning",
+                        "hsn_code": "995461",
+                        "unit_of_measure": "lot",
+                        "quantity": 1,
+                        "unit_price_inr": round(float(cb.get("installationTransportCostInr") or 0) + float(cb.get("otherExpensesInr") or 0) + margin_inr, 2),
+                        "gst_rate_pct": gst_p,
+                    },
+                ]
 
     error = None
     if request.method == "POST":
@@ -395,6 +445,7 @@ def quotation_create():
         ],
         surveys=db.session.query(SiteSurvey).filter_by(company_id=cid).order_by(SiteSurvey.created_at.desc()).limit(50).all(),
         calculations=db.session.query(SolarCalculation).filter_by(company_id=cid).order_by(SolarCalculation.created_at.desc()).limit(30).all(),
+        prefill_items=prefill_items,
         letterhead_config=get_letterhead_config(cid),
         presets_data=[serialize_branding_preset(p) for p in list_branding_presets(cid)],
         submission_token=str(uuid.uuid4()),
@@ -609,6 +660,7 @@ def quotation_detail(quotation_id: str):
         .all()
     )
     linked_orders = db.session.query(SalesOrder).filter_by(company_id=cid, quotation_id=q.id).all()
+    linked_calc = db.session.get(SolarCalculation, q.calculation_id) if q.calculation_id else None
 
     return render_template(
         "quotations/detail.html",
@@ -619,6 +671,8 @@ def quotation_detail(quotation_id: str):
         share_events=share_events,
         customer_responses=customer_responses,
         linked_orders=linked_orders,
+        linked_calc=linked_calc,
+        linked_calc_out=(linked_calc.outputs_snapshot if linked_calc else None),
         tax_modes=QUOTATION_TAX_MODES,
         products=db.session.query(CompanyProduct).filter_by(company_id=cid, is_active=True).order_by(CompanyProduct.name).all(),
         charge_categories=CHARGE_CATEGORIES,
