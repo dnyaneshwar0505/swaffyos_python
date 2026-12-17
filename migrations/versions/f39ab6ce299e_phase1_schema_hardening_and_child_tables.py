@@ -148,7 +148,7 @@ def upgrade():
         batch_op.add_column(sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True))
 
     with op.batch_alter_table('bank_cash_accounts', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('is_default', sa.Boolean(), server_default=sa.text('0'), nullable=False))
+        batch_op.add_column(sa.Column('is_default', sa.Boolean(), server_default=sa.false(), nullable=False))
         batch_op.add_column(sa.Column('created_by_id', sa.Uuid(), nullable=True))
         batch_op.add_column(sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True))
         batch_op.create_foreign_key('fk_bank_accounts_created_by_id', 'auth_users', ['created_by_id'], ['id'], ondelete='SET NULL')
@@ -216,7 +216,7 @@ def upgrade():
 
     with op.batch_alter_table('company_project_stage_templates', schema=None) as batch_op:
         batch_op.add_column(sa.Column('default_sla_days', sa.Integer(), nullable=True))
-        batch_op.add_column(sa.Column('is_mandatory', sa.Boolean(), server_default=sa.text('1'), nullable=False))
+        batch_op.add_column(sa.Column('is_mandatory', sa.Boolean(), server_default=sa.true(), nullable=False))
 
     with op.batch_alter_table('company_service_counters', schema=None) as batch_op:
         batch_op.add_column(sa.Column('ticket_last_number', sa.Integer(), server_default='0', nullable=False))
@@ -290,7 +290,7 @@ def upgrade():
     with op.batch_alter_table('gl_journal_entries', schema=None) as batch_op:
         batch_op.add_column(sa.Column('fiscal_period', sa.String(length=10), server_default='', nullable=False))
         batch_op.add_column(sa.Column('reversed_entry_id', sa.Uuid(), nullable=True))
-        batch_op.add_column(sa.Column('is_locked', sa.Boolean(), server_default=sa.text('0'), nullable=False))
+        batch_op.add_column(sa.Column('is_locked', sa.Boolean(), server_default=sa.false(), nullable=False))
         batch_op.create_index('ix_gl_journal_company_date', ['company_id', 'entry_date'], unique=False)
         batch_op.create_index('ix_gl_journal_company_ref', ['company_id', 'reference_type', 'reference_id'], unique=False)
         batch_op.create_foreign_key('fk_gl_journal_reversed_id', 'gl_journal_entries', ['reversed_entry_id'], ['id'], ondelete='SET NULL')
@@ -331,7 +331,7 @@ def upgrade():
         batch_op.add_column(sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True))
 
     with op.batch_alter_table('hr_designations', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('is_active', sa.Boolean(), server_default=sa.text('1'), nullable=False))
+        batch_op.add_column(sa.Column('is_active', sa.Boolean(), server_default=sa.true(), nullable=False))
         batch_op.add_column(sa.Column('created_at', sa.DateTime(timezone=True), nullable=True))
         batch_op.add_column(sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True))
 
@@ -540,7 +540,7 @@ def upgrade():
 
     with op.batch_alter_table('project_team_members', schema=None) as batch_op:
         batch_op.add_column(sa.Column('employee_id', sa.Uuid(), nullable=True))
-        batch_op.add_column(sa.Column('is_active', sa.Boolean(), server_default=sa.text('1'), nullable=False))
+        batch_op.add_column(sa.Column('is_active', sa.Boolean(), server_default=sa.true(), nullable=False))
         batch_op.create_foreign_key('fk_proj_team_employee_id', 'hr_employees', ['employee_id'], ['id'], ondelete='SET NULL', use_alter=True)
 
     with op.batch_alter_table('projects', schema=None) as batch_op:
@@ -647,7 +647,7 @@ def upgrade():
         batch_op.add_column(sa.Column('movement_id', sa.Uuid(), nullable=True))
         batch_op.add_column(sa.Column('journal_entry_id', sa.Uuid(), nullable=True))
         batch_op.add_column(sa.Column('gst_amount_inr', sa.Numeric(precision=14, scale=2), server_default='0', nullable=False))
-        batch_op.add_column(sa.Column('restock_to_damaged', sa.Boolean(), server_default=sa.text('0'), nullable=False))
+        batch_op.add_column(sa.Column('restock_to_damaged', sa.Boolean(), server_default=sa.false(), nullable=False))
         batch_op.add_column(sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True))
         batch_op.create_foreign_key('fk_sales_returns_journal_id', 'gl_journal_entries', ['journal_entry_id'], ['id'], ondelete='SET NULL', use_alter=True)
         batch_op.create_foreign_key('fk_sales_returns_so_id', 'sales_orders', ['sales_order_id'], ['id'], ondelete='SET NULL')
@@ -763,7 +763,7 @@ def upgrade():
         batch_op.add_column(sa.Column('state_code', sa.String(length=16), server_default='', nullable=False))
         batch_op.add_column(sa.Column('pin_code', sa.String(length=10), server_default='', nullable=False))
         batch_op.add_column(sa.Column('payment_terms_days', sa.Integer(), server_default='30', nullable=False))
-        batch_op.add_column(sa.Column('tds_applicable', sa.Boolean(), server_default=sa.text('0'), nullable=False))
+        batch_op.add_column(sa.Column('tds_applicable', sa.Boolean(), server_default=sa.false(), nullable=False))
         batch_op.add_column(sa.Column('default_tds_section', sa.String(length=24), server_default='none', nullable=False))
         batch_op.add_column(sa.Column('bank_name', sa.String(length=120), server_default='', nullable=False))
         batch_op.add_column(sa.Column('bank_account_no', sa.String(length=32), server_default='', nullable=False))

@@ -27,8 +27,8 @@ def upgrade():
         sa.Column('color', sa.String(length=16), server_default='#0ea5e9', nullable=False),
         sa.Column('permissions_json', sa.JSON(), nullable=False),
         sa.Column('portals_json', sa.JSON(), nullable=False),
-        sa.Column('is_system', sa.Boolean(), server_default=sa.text('0'), nullable=False),
-        sa.Column('is_deleted', sa.Boolean(), server_default=sa.text('0'), nullable=False),
+        sa.Column('is_system', sa.Boolean(), server_default=sa.false(), nullable=False),
+        sa.Column('is_deleted', sa.Boolean(), server_default=sa.false(), nullable=False),
         sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
         sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(['company_id'], ['companies.id'], ondelete='CASCADE'),
@@ -47,7 +47,7 @@ def upgrade():
         sa.Column('title', sa.String(length=160), nullable=False),
         sa.Column('message', sa.String(length=400), server_default='', nullable=False),
         sa.Column('href', sa.String(length=300), server_default='', nullable=False),
-        sa.Column('is_read', sa.Boolean(), server_default=sa.text('0'), nullable=False),
+        sa.Column('is_read', sa.Boolean(), server_default=sa.false(), nullable=False),
         sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(['company_id'], ['companies.id'], ondelete='CASCADE'),
         sa.ForeignKeyConstraint(['user_id'], ['auth_users.id'], ondelete='CASCADE'),
@@ -61,7 +61,7 @@ def upgrade():
         )
 
     with op.batch_alter_table('auth_users', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('is_super_admin', sa.Boolean(), server_default=sa.text('0'), nullable=False))
+        batch_op.add_column(sa.Column('is_super_admin', sa.Boolean(), server_default=sa.false(), nullable=False))
         batch_op.add_column(sa.Column('default_company_id', sa.Uuid(), nullable=True))
         batch_op.create_foreign_key(
             'fk_auth_users_default_company_id',
@@ -90,7 +90,7 @@ def upgrade():
         batch_op.add_column(sa.Column('assigned_branch_id', sa.String(length=64), server_default='', nullable=False))
         batch_op.add_column(sa.Column('assigned_store_id', sa.String(length=64), server_default='', nullable=False))
         batch_op.add_column(sa.Column('assigned_department_id', sa.String(length=64), server_default='', nullable=False))
-        batch_op.add_column(sa.Column('is_default', sa.Boolean(), server_default=sa.text('0'), nullable=False))
+        batch_op.add_column(sa.Column('is_default', sa.Boolean(), server_default=sa.false(), nullable=False))
         batch_op.create_foreign_key(
             'fk_memberships_role_id',
             'roles',
