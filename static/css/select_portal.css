@@ -35,7 +35,7 @@ html[data-theme="dark"] {
   background-color: var(--sp-bg);
   background-image:
     radial-gradient(circle at 64% 48%, color-mix(in srgb, var(--brand-accent, #0085fe) 9%, transparent), transparent 44%),
-    radial-gradient(circle at 14% 20%, rgba(14, 165, 233, 0.10), transparent 38%),
+    radial-gradient(circle at 14% 20%, color-mix(in srgb, var(--brand-highlight, #0ea5e9) 10%, transparent), transparent 38%),
     radial-gradient(var(--sp-grid) 1.25px, transparent 1.25px);
   background-size: auto, auto, 26px 26px;
   color: var(--sp-text);
@@ -121,8 +121,8 @@ html[data-theme="dark"] {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #071389, var(--brand-accent, #0085fe));
-  color: #ffffff;
+  background: linear-gradient(135deg, var(--brand-navy, #071389), var(--brand-accent, #0085fe));
+  color: var(--brand-primary-fg, #ffffff);
   font-size: 0.7rem;
   font-weight: 700;
   display: grid;
@@ -216,7 +216,7 @@ html[data-theme="dark"] {
   width: 46px;
   height: 3px;
   border-radius: 99px;
-  background: linear-gradient(90deg, var(--brand-accent, #0085fe), #0ea5e9);
+  background: linear-gradient(90deg, var(--brand-accent, #0085fe), var(--brand-highlight, #0ea5e9));
   margin: 0.35rem 0 0.75rem;
 }
 

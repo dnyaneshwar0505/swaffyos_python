@@ -46,6 +46,8 @@ def _compute_static_version() -> str:
         "js/crm_portal.js",
         "js/ui.js",
         "js/realtime.js",
+        "brand/android-chrome-192x192.png",
+        "brand/favicon.ico",
     ):
         p = static_dir / rel
         if p.is_file():
@@ -157,14 +159,23 @@ def create_app(config_name: str | None = None) -> Flask:
                     return render_template("core/forbidden.html", message="Read-Only access: mutations are not permitted on this page."), 403
         return None
 
+    @app.after_request
+    def _secure_uploaded_svg(response):
+        if request.path.startswith("/static/uploads/") and request.path.lower().endswith(".svg"):
+            response.headers["Content-Security-Policy"] = "sandbox; default-src 'none'; style-src 'unsafe-inline'"
+            response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
     @app.context_processor
     def _inject_workspace_context():
         import re as _re
-        from .models import CompanyBusinessProfile, UserNotification
+        from .models import CompanyBusinessProfile, CompanySettings, UserNotification
         from .services.rbac_svc import serialize_portal_catalog_for_client
+        from .services.theme_svc import resolve_company_theme, theme_css_variables_block
 
         ctx = getattr(g, "workspace_ctx", None)
         comp = getattr(g, "active_company", None)
+        cs = db.session.get(CompanySettings, comp.id) if comp else None
         bp = db.session.get(CompanyBusinessProfile, comp.id) if comp else None
         plat_name = app.config.get("PLATFORM_BRAND_NAME", "SWAFFY SOLAR OS")
         plat_sub = app.config.get("PLATFORM_SUBTITLE", "OPERATIONS PLATFORM")
@@ -177,12 +188,12 @@ def create_app(config_name: str | None = None) -> Flask:
         brand_hq = (comp.hq_location if comp and getattr(comp, "hq_location", "") else (comp.city.upper() if comp and comp.city else plat_city))
         brand_tagline = (comp.tagline if comp and getattr(comp, "tagline", "") else plat_tag)
         brand_logo = (comp.logo_url if comp and comp.logo_url else (bp.logo_url if bp and bp.logo_url else None))
-        raw_color = (
-            (bp.primary_color if bp and bp.primary_color else None)
-            or (comp.primary_color if comp and getattr(comp, "primary_color", None) else None)
-            or plat_color
-        ).strip()
-        brand_color = raw_color if _re.match(r"^#[0-9a-fA-F]{6}$", raw_color) else "#0085fe"
+
+        brand_theme = resolve_company_theme(comp, cs, bp)
+        brand_color = brand_theme.get("primary") or plat_color
+        brand_theme_css = theme_css_variables_block(brand_theme)
+        if not _re.match(r"^#[0-9a-fA-F]{6}$", brand_color):
+            brand_color = "#0085fe"
 
         req_portal = infer_portal_from_request(request.path)
         req_page = infer_page_from_request(request.path)
@@ -227,6 +238,9 @@ def create_app(config_name: str | None = None) -> Flask:
             "brand_tagline": brand_tagline,
             "brand_logo_url": brand_logo,
             "brand_primary_color": brand_color,
+            "brand_theme": brand_theme,
+            "brand_theme_css": brand_theme_css,
+            "brand_theme_mode": brand_theme.get("mode", "standard"),
             "platform_brand_name": plat_name,
             "platform_subtitle": plat_sub,
             "platform_hq_city": plat_city,

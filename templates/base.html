@@ -5,17 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <script>try{var t=localStorage.getItem("swaffyTheme")||"light";document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
   <title>{% block title %}{{ brand_name|default('Swaffy Solar OS') }}{% endblock %}</title>
-  <link rel="icon" href="{{ brand_logo_url if (workspace_ctx and brand_logo_url) else '/favicon.ico' }}" />
+  <link rel="icon" href="{{ brand_logo_url if (workspace_ctx and brand_logo_url) else ('/favicon.ico?v=' ~ asset_v|default('1')) }}" />
   {% if not workspace_ctx or not brand_logo_url %}
-  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='brand/favicon-32x32.png') }}" />
-  <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='brand/favicon-16x16.png') }}" />
-  <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='brand/apple-touch-icon.png') }}" />
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='brand/favicon-32x32.png') }}?v={{ asset_v|default('1') }}" />
+  <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='brand/favicon-16x16.png') }}?v={{ asset_v|default('1') }}" />
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='brand/apple-touch-icon.png') }}?v={{ asset_v|default('1') }}" />
   {% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons/bootstrap-icons.min.css') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}?v={{ asset_v|default('1') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v={{ asset_v|default('1') }}" />
   {% block head_extra %}{% endblock %}
+  {% if brand_theme_css %}
+  <style id="swaffyTenantThemeStyle">{{ brand_theme_css|safe }}</style>
+  {% endif %}
 </head>
 <body>
   {% if client_auth_bootstrap %}

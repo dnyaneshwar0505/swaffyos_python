@@ -506,19 +506,23 @@ def build_executive_pdf_bytes(
     start_date: date | None = None,
     end_date: date | None = None,
 ) -> bytes:
+    from .letterhead_svc import draw_branded_pdf_header, get_letterhead_config
+
+    lh = get_letterhead_config(cid)
     rpt = build_executive_reports(cid, period=period, start_date=start_date, end_date=end_date)
     buf = io.BytesIO()
     c = pdf_canvas.Canvas(buf, pagesize=A4)
     w, h = A4
-    c.setFillColor(colors.HexColor("#0f766e"))
-    c.rect(0, h - 66, w, 66, fill=1, stroke=0)
-    c.setFillColor(colors.white)
-    c.setFont("Helvetica-Bold", 15)
-    c.drawString(36, h - 32, f"{company_name} — Executive Business Report")
-    c.setFont("Helvetica", 9)
-    c.drawString(36, h - 50, f"Period: {period.title()}  |  Generated: {date.today().isoformat()}")
-
-    y = h - 98
+    y = draw_branded_pdf_header(
+        c,
+        w=w,
+        h=h,
+        lh=lh,
+        doc_title="EXECUTIVE BUSINESS REPORT",
+        subtitle_left=f"{company_name} — Period: {period.title()}",
+        subtitle_right_top=f"Generated: {date.today().isoformat()}",
+        banner_height=68.0,
+    ) - 6
     c.setFillColor(colors.black)
     sections = [
         ("Financial Overview", [

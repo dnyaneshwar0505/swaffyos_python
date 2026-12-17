@@ -46,6 +46,15 @@ from ..validators import (
     is_valid_phone,
     parse_uuid,
 )
+from .letterhead_svc import LETTERHEAD_SETTING_KEY, load_stationery_image_bytes, record_audit_log
+from .theme_svc import (
+    HEX_COLOR_RE,
+    STANDARD_PRIMARY_HEX,
+    STANDARD_SECONDARY_HEX,
+    build_workspace_theme,
+    extract_palette_from_logo_bytes,
+    normalize_hex,
+)
 
 
 class WorkspaceServiceError(Exception):
@@ -119,8 +128,9 @@ def create_company_workspace(
     if ifsc and not IFSC_PATTERN.match(ifsc):
         raise WorkspaceServiceError("Enter a valid 11-character IFSC code (or leave blank to skip).")
 
-    raw_accent = str(ex.get("accent_color") or "#0085fe").strip()
-    accent_color = raw_accent if re.match(r"^#[0-9a-fA-F]{6}$", raw_accent) else "#0085fe"
+    raw_accent = str(ex.get("accent_color") or STANDARD_PRIMARY_HEX).strip()
+    accent_color = raw_accent if re.match(r"^#[0-9a-fA-F]{6}$", raw_accent) else STANDARD_PRIMARY_HEX
+    secondary_color = STANDARD_SECONDARY_HEX
     legal_name = str(ex.get("legal_name") or clean_name).strip()[:160]
     tagline = str(ex.get("tagline") or "ENGINEERED ENERGY SYSTEMS").strip()[:200]
     cin = str(ex.get("cin") or "").strip().upper()[:32]
@@ -182,14 +192,63 @@ def create_company_workspace(
             raise WorkspaceServiceError("Workspace slug is already in use.") from exc
 
         logo_url = ""
+        extracted_palette = None
         if logo_file and getattr(logo_file, "filename", ""):
             from .letterhead_svc import LetterheadServiceError, save_stationery_asset
 
             try:
                 logo_url = save_stationery_asset(company_id=str(company.id), file_storage=logo_file, kind="logo")
                 company.logo_url = logo_url
+                logo_bytes = load_stationery_image_bytes(logo_url)
+                extracted_palette = extract_palette_from_logo_bytes(logo_bytes)
             except LetterheadServiceError as exc:
                 raise WorkspaceServiceError(str(exc)) from exc
+
+        req_mode = str(ex.get("theme_mode") or "").strip().lower()
+        explicit_manual = str(ex.get("manual_accent_override") or "").strip() == "1" or (
+            ex.get("manual_accent_override") is None and accent_color != STANDARD_PRIMARY_HEX
+        )
+        if logo_url and req_mode != "standard":
+            theme_mode = "brand"
+            seed_p = accent_color if (explicit_manual and accent_color != STANDARD_PRIMARY_HEX) else (extracted_palette or {}).get("primary", accent_color)
+            seed_s = (extracted_palette or {}).get("secondary")
+            seed_a = (extracted_palette or {}).get("accent")
+            theme_payload = build_workspace_theme(
+                mode="brand",
+                primary_hex=seed_p,
+                secondary_hex=seed_s,
+                accent_hex=seed_a,
+                extracted_swatches=(extracted_palette or {}).get("swatches"),
+                fallback_used=bool((extracted_palette or {}).get("fallbackUsed", False)),
+                source_logo_url=logo_url,
+            )
+            accent_color = theme_payload["primary"]
+            secondary_color = theme_payload["secondary"]
+            company.primary_color = accent_color
+        else:
+            theme_mode = "standard"
+            theme_payload = build_workspace_theme(
+                mode="standard",
+                extracted_swatches=(extracted_palette or {}).get("swatches") if extracted_palette else None,
+                fallback_used=bool((extracted_palette or {}).get("fallbackUsed", False)) if extracted_palette else False,
+                source_logo_url=logo_url,
+            )
+            if extracted_palette:
+                theme_payload["brandSeed"] = {
+                    "primary": extracted_palette["primary"],
+                    "secondary": extracted_palette["secondary"],
+                    "accent": extracted_palette["accent"],
+                    "extractedSwatches": extracted_palette["swatches"],
+                    "fallbackUsed": extracted_palette["fallbackUsed"],
+                }
+        if theme_mode == "brand":
+            theme_payload["brandSeed"] = {
+                "primary": theme_payload["primary"],
+                "secondary": theme_payload["secondary"],
+                "accent": theme_payload["accent"],
+                "extractedSwatches": theme_payload["extractedSwatches"],
+                "fallbackUsed": theme_payload["fallbackUsed"],
+            }
 
         db.session.add(
             CompanyMembership(
@@ -200,7 +259,14 @@ def create_company_workspace(
                 joined_at=datetime.now(timezone.utc),
             )
         )
-        db.session.add(CompanySettings(company_id=company.id))
+        db.session.add(
+            CompanySettings(
+                company_id=company.id,
+                theme_mode=theme_mode,
+                brand_palette_json=theme_payload,
+                updated_by_id=owner.id,
+            )
+        )
 
         db.session.add(
             CompanyBusinessProfile(
@@ -261,7 +327,7 @@ def create_company_workspace(
             "signatory_name": sig_name,
             "signatory_designation": sig_desig,
             "accent_color": accent_color,
-            "secondary_color": "#1b2432",
+            "secondary_color": secondary_color,
         }
         db.session.add(
             SystemSetting(
@@ -304,7 +370,7 @@ def create_company_workspace(
                 signatory_name=sig_name,
                 signatory_designation=sig_desig,
                 accent_color=accent_color,
-                secondary_color="#1b2432",
+                secondary_color=secondary_color,
                 created_by_id=owner.id,
             )
         )
@@ -453,79 +519,210 @@ def change_user_password(*, user: User, current_password: str, new_password: str
         user.password_hash = hash_password(new_password)
 
 
-def update_company_workspace_settings(*, ctx: WorkspaceAuthorizationContext, company: Company, data: dict, logo_file=None) -> Company:
+def update_company_workspace_settings(*, ctx: WorkspaceAuthorizationContext, company: Company, data: dict, logo_file=None, actor: User | None = None) -> Company:
     require_active_workspace_permission(ctx, "company:manage_settings")
     if str(company.id) != ctx.company_id:
         raise WorkspaceServiceError("Workspace not found.")
-    clean_name = (data.get("name") or "").strip()
-    if not (2 <= len(clean_name) <= 120):
-        raise WorkspaceServiceError("Workspace name must be 2–120 characters.")
-    btype = data.get("business_type") or company.business_type
-    if btype not in BUSINESS_TYPES:
-        raise WorkspaceServiceError("Invalid business type.")
-    cphone = (data.get("contact_phone") or "").strip()
-    if not is_valid_phone(cphone):
-        raise WorkspaceServiceError("Contact phone must be 7–20 valid phone characters.")
-    clear_logo = str(data.get("clear_logo") or "") == "1"
-    logo = ""
-    if logo_file and getattr(logo_file, "filename", ""):
-        from .letterhead_svc import LetterheadServiceError, save_stationery_asset
+    action = str(data.get("action") or "update_workspace").strip()
+    is_restore_default = action == "restore_default_theme" or str(data.get("restore_default") or "") == "1"
 
-        try:
-            logo = save_stationery_asset(company_id=str(company.id), file_storage=logo_file, kind="logo")
-        except LetterheadServiceError as exc:
-            raise WorkspaceServiceError(str(exc)) from exc
-    elif not clear_logo:
-        logo = (data.get("logo_url") or "").strip()
-        if logo and not (logo.startswith("/static/") or is_valid_media_url(logo)):
-            raise WorkspaceServiceError("Logo URL must be a valid HTTPS URL or local /static/ upload.")
+    if is_restore_default:
+        clean_name = company.name
+        btype = company.business_type
+        cphone = company.contact_phone
+    else:
+        clean_name = (data.get("name") or "").strip()
+        if not (2 <= len(clean_name) <= 120):
+            raise WorkspaceServiceError("Workspace name must be 2–120 characters.")
+        btype = data.get("business_type") or company.business_type
+        if btype not in BUSINESS_TYPES:
+            raise WorkspaceServiceError("Invalid business type.")
+        cphone = (data.get("contact_phone") or "").strip()
+        if not is_valid_phone(cphone):
+            raise WorkspaceServiceError("Contact phone must be 7–20 valid phone characters.")
+
+    clear_logo = str(data.get("clear_logo") or "") == "1"
+    logo = company.logo_url or "" if is_restore_default else ""
+    has_new_logo_file = bool(logo_file and getattr(logo_file, "filename", ""))
+    if not is_restore_default:
+        if has_new_logo_file:
+            from .letterhead_svc import LetterheadServiceError, save_stationery_asset
+
+            try:
+                logo = save_stationery_asset(company_id=str(company.id), file_storage=logo_file, kind="logo")
+            except LetterheadServiceError as exc:
+                raise WorkspaceServiceError(str(exc)) from exc
+        elif not clear_logo:
+            logo = (data.get("logo_url") or "").strip()
+            if logo and not (logo.startswith("/static/") or is_valid_media_url(logo)):
+                raise WorkspaceServiceError("Logo URL must be a valid HTTPS URL or local /static/ upload.")
+
+    extracted_palette = None
+    if not is_restore_default and (has_new_logo_file or str(data.get("regenerate_palette") or "") == "1"):
+        img_target = logo or company.logo_url
+        raw_bytes = load_stationery_image_bytes(img_target)
+        if raw_bytes:
+            extracted_palette = extract_palette_from_logo_bytes(raw_bytes)
 
     with portable_atomic():
-        company.name = clean_name
-        company.subtitle = (data.get("subtitle") or company.subtitle or "OPERATIONS PLATFORM").strip()[:120]
-        company.business_type = btype
-        company.contact_email = (data.get("contact_email") or company.contact_email).strip().lower()[:254]
-        company.contact_phone = cphone[:20]
-        company.city = (data.get("city") or "").strip()[:80]
-        company.state = (data.get("state") or "").strip()[:80]
-        hq_in = (data.get("hq_location") or "").strip().upper()
-        if hq_in:
-            company.hq_location = hq_in[:120]
-        elif company.city and not company.hq_location:
-            company.hq_location = company.city.upper()[:120]
-        tagline_in = (data.get("tagline") or "").strip().upper()
-        if tagline_in:
-            company.tagline = tagline_in[:200]
-        raw_color = (data.get("primary_color") or "").strip()
-        if re.match(r"^#[0-9a-fA-F]{6}$", raw_color):
-            company.primary_color = raw_color
-        company.logo_url = logo[:500] or None
+        if not is_restore_default:
+            company.name = clean_name
+            company.subtitle = (data.get("subtitle") or company.subtitle or "OPERATIONS PLATFORM").strip()[:120]
+            company.business_type = btype
+            company.contact_email = (data.get("contact_email") or company.contact_email).strip().lower()[:254]
+            company.contact_phone = cphone[:20]
+            company.city = (data.get("city") or "").strip()[:80]
+            company.state = (data.get("state") or "").strip()[:80]
+            hq_in = (data.get("hq_location") or "").strip().upper()
+            if hq_in:
+                company.hq_location = hq_in[:120]
+            elif company.city and not company.hq_location:
+                company.hq_location = company.city.upper()[:120]
+            tagline_in = (data.get("tagline") or "").strip().upper()
+            if tagline_in:
+                company.tagline = tagline_in[:200]
+            company.logo_url = logo[:500] or None
 
         cs = db.session.get(CompanySettings, company.id)
         if not cs:
             cs = CompanySettings(company_id=company.id)
             db.session.add(cs)
-        cs.currency_code = ((data.get("currency_code") or "INR").strip().upper() or "INR")[:8]
-        cs.timezone = (data.get("timezone") or "Asia/Kolkata").strip()[:64] or "Asia/Kolkata"
+        if not is_restore_default:
+            cs.currency_code = ((data.get("currency_code") or "INR").strip().upper() or "INR")[:8]
+            cs.timezone = (data.get("timezone") or "Asia/Kolkata").strip()[:64] or "Asia/Kolkata"
 
-        if raw_color or logo or clear_logo:
-            bp = db.session.get(CompanyBusinessProfile, company.id)
-            if not bp:
-                bp = CompanyBusinessProfile(
-                    company_id=company.id,
-                    legal_name=company.name,
-                    contact_email=company.contact_email,
-                    contact_phone=company.contact_phone,
-                    city=company.city,
-                    state=company.state,
+        old_palette = dict(cs.brand_palette_json or {})
+        old_seed = dict(old_palette.get("brandSeed") or {})
+        req_mode = str(data.get("theme_mode") or "").strip().lower()
+        regen_flag = str(data.get("regenerate_palette") or "") == "1"
+
+        if is_restore_default:
+            target_mode = "standard"
+            new_seed = {
+                "primary": STANDARD_PRIMARY_HEX,
+                "secondary": STANDARD_SECONDARY_HEX,
+                "accent": "#0ea5e9",
+                "extractedSwatches": [STANDARD_PRIMARY_HEX, STANDARD_SECONDARY_HEX, "#0ea5e9"],
+                "fallbackUsed": False,
+            }
+            theme_payload = build_workspace_theme(mode="standard", source_logo_url=company.logo_url or "")
+            theme_payload["brandSeed"] = new_seed
+        else:
+            if extracted_palette:
+                new_seed = {
+                    "primary": extracted_palette["primary"],
+                    "secondary": extracted_palette["secondary"],
+                    "accent": extracted_palette["accent"],
+                    "extractedSwatches": extracted_palette["swatches"],
+                    "fallbackUsed": extracted_palette["fallbackUsed"],
+                }
+            else:
+                new_seed = old_seed or {
+                    "primary": normalize_hex(company.primary_color, STANDARD_PRIMARY_HEX),
+                    "secondary": STANDARD_SECONDARY_HEX,
+                    "accent": "#0ea5e9",
+                    "extractedSwatches": [normalize_hex(company.primary_color, STANDARD_PRIMARY_HEX)],
+                    "fallbackUsed": False,
+                }
+
+            if has_new_logo_file and req_mode != "standard":
+                target_mode = "brand"
+            elif regen_flag:
+                target_mode = "brand"
+            elif req_mode in ("brand", "standard"):
+                target_mode = req_mode
+            else:
+                raw_c_in = (data.get("primary_color") or "").strip()
+                if HEX_COLOR_RE.match(raw_c_in) and normalize_hex(raw_c_in) != STANDARD_PRIMARY_HEX:
+                    target_mode = "brand"
+                    new_seed["primary"] = normalize_hex(raw_c_in)
+                else:
+                    target_mode = cs.theme_mode if cs.theme_mode in ("brand", "standard") else "standard"
+
+            raw_color = (data.get("primary_color") or "").strip()
+            raw_sec = (data.get("brand_secondary_color") or "").strip()
+            raw_acc = (data.get("brand_accent_color") or "").strip()
+            if target_mode == "brand":
+                if extracted_palette and (regen_flag or str(data.get("use_extracted_on_upload") or "1") == "1"):
+                    seed_p = new_seed["primary"]
+                    seed_s = new_seed.get("secondary")
+                    seed_a = new_seed.get("accent")
+                else:
+                    seed_p = normalize_hex(raw_color, new_seed.get("primary", STANDARD_PRIMARY_HEX)) if HEX_COLOR_RE.match(raw_color) else new_seed.get("primary", STANDARD_PRIMARY_HEX)
+                    seed_s = normalize_hex(raw_sec, new_seed.get("secondary", STANDARD_SECONDARY_HEX)) if HEX_COLOR_RE.match(raw_sec) else new_seed.get("secondary")
+                    seed_a = normalize_hex(raw_acc, new_seed.get("accent", "#0ea5e9")) if HEX_COLOR_RE.match(raw_acc) else new_seed.get("accent")
+                    new_seed["primary"] = seed_p
+                    if seed_s:
+                        new_seed["secondary"] = seed_s
+                    if seed_a:
+                        new_seed["accent"] = seed_a
+
+                theme_payload = build_workspace_theme(
+                    mode="brand",
+                    primary_hex=seed_p,
+                    secondary_hex=seed_s,
+                    accent_hex=seed_a,
+                    extracted_swatches=new_seed.get("extractedSwatches"),
+                    fallback_used=bool(new_seed.get("fallbackUsed", False)),
+                    source_logo_url=company.logo_url or "",
                 )
-                db.session.add(bp)
-            if re.match(r"^#[0-9a-fA-F]{6}$", raw_color):
-                bp.primary_color = raw_color[:7]
-            if clear_logo:
-                bp.logo_url = None
-            elif logo:
-                bp.logo_url = logo[:500]
+            else:
+                theme_payload = build_workspace_theme(
+                    mode="standard",
+                    extracted_swatches=new_seed.get("extractedSwatches"),
+                    fallback_used=bool(new_seed.get("fallbackUsed", False)),
+                    source_logo_url=company.logo_url or "",
+                )
+            theme_payload["brandSeed"] = new_seed
+
+        cs.theme_mode = target_mode
+        cs.brand_palette_json = theme_payload
+        active_primary = theme_payload["primary"]
+        active_secondary = theme_payload["secondary"]
+        company.primary_color = active_primary
+
+        bp = db.session.get(CompanyBusinessProfile, company.id)
+        if not bp:
+            bp = CompanyBusinessProfile(
+                company_id=company.id,
+                legal_name=company.name,
+                contact_email=company.contact_email,
+                contact_phone=company.contact_phone,
+                city=company.city,
+                state=company.state,
+            )
+            db.session.add(bp)
+        bp.primary_color = active_primary[:7]
+        if clear_logo:
+            bp.logo_url = None
+        elif company.logo_url:
+            bp.logo_url = company.logo_url[:500]
+
+        # Synchronize universal letterhead, default branding preset & editable quotations
+        lh_row = db.session.query(SystemSetting).filter_by(company_id=company.id, setting_key=LETTERHEAD_SETTING_KEY).first()
+        if lh_row and isinstance(lh_row.setting_value, dict):
+            lh_dict = dict(lh_row.setting_value)
+            lh_dict["brand_name"] = company.name
+            lh_dict["accent_color"] = active_primary
+            lh_dict["secondary_color"] = active_secondary
+            lh_dict["logo_url"] = company.logo_url or ""
+            lh_row.setting_value = lh_dict
+        def_preset = db.session.query(BrandingPreset).filter_by(company_id=company.id, is_default=True).first()
+        if def_preset:
+            def_preset.brand_name = company.name
+            def_preset.accent_color = active_primary
+            def_preset.secondary_color = active_secondary
+            def_preset.logo_url = company.logo_url or ""
+
+        record_audit_log(
+            company_id=company.id,
+            actor=actor,
+            entity_type="workspace_theme",
+            entity_id=str(company.id),
+            action="theme_update",
+            summary=f"Updated workspace branding/theme ({target_mode} mode, primary {active_primary})",
+            details={"theme_mode": target_mode, "primary": active_primary, "secondary": active_secondary},
+        )
     return company
 
 

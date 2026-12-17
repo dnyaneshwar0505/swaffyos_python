@@ -249,13 +249,14 @@ html[data-theme="dark"] .settings-hub-card {
 .btn-primary {
   background-color: var(--swaffy-primary);
   border-color: var(--swaffy-primary);
+  color: var(--swaffy-primary-fg, #ffffff);
 }
 
 .btn-primary:hover,
 .btn-primary:focus {
   background-color: var(--swaffy-primary-hover);
   border-color: var(--swaffy-primary-hover);
-  filter: brightness(0.92);
+  color: var(--swaffy-primary-fg, #ffffff);
 }
 
 .brand-dot {

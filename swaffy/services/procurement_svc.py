@@ -55,7 +55,7 @@ from .inventory_svc import (
     _update_weighted_avg,
     _validate_serials_in,
 )
-from .letterhead_svc import get_letterhead_config
+from .letterhead_svc import draw_branded_pdf_header, get_letterhead_config
 
 
 class ProcurementServiceError(Exception):
@@ -894,25 +894,19 @@ def render_po_pdf_bytes(po: PurchaseOrder) -> bytes:
     c = pdf_canvas.Canvas(buf, pagesize=A4)
     w, h = A4
 
-    # Header bar
-    c.setFillColor(colors.HexColor("#0f172a"))
-    c.rect(0, h - 76, w, 76, fill=1, stroke=0)
-    c.setFillColor(colors.white)
-    c.setFont("Helvetica-Bold", 15)
-    c.drawString(36, h - 30, str(lh.get("legal_name") or lh.get("brand_name") or "Swaffy Solar OS"))
-    c.setFont("Helvetica", 8.5)
     comp_addr = ", ".join(p for p in [lh.get("address"), lh.get("city"), lh.get("state")] if p)
-    c.drawString(36, h - 45, comp_addr[:78])
-    c.drawString(36, h - 59, f"GSTIN: {lh.get('gstin') or 'N/A'}  |  Phone: {lh.get('phone') or '-'}")
-
-    c.setFont("Helvetica-Bold", 15)
-    c.drawRightString(w - 36, h - 30, "PURCHASE ORDER")
-    c.setFont("Helvetica", 9)
-    c.drawRightString(w - 36, h - 46, f"PO #: {po.po_number}  |  Date: {po.order_date.isoformat()}")
-    c.drawRightString(w - 36, h - 60, f"Status: {po.status.replace('_', ' ').upper()}")
-
-    # Supplier & Delivery Info Boxes
-    y = h - 100
+    y = draw_branded_pdf_header(
+        c,
+        w=w,
+        h=h,
+        lh=lh,
+        doc_title="PURCHASE ORDER",
+        subtitle_left=comp_addr,
+        subtitle_left_2=f"GSTIN: {lh.get('gstin') or 'N/A'}  |  Phone: {lh.get('phone') or '-'}",
+        subtitle_right_top=f"PO #: {po.po_number}  |  Date: {po.order_date.isoformat()}",
+        subtitle_right_bot=f"Status: {po.status.replace('_', ' ').upper()}",
+        banner_height=76.0,
+    )
     c.setFillColor(colors.black)
     c.setFont("Helvetica-Bold", 9.5)
     c.drawString(36, y, "SUPPLIER DETAILS")

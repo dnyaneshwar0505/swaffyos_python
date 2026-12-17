@@ -15,7 +15,7 @@
 {% set cur_portal = active_portal|default('support') %}
 {% set cur_portal_meta = active_portal_meta|default({'label': 'Support Desk', 'icon': 'bi-headset', 'color': '#f97316'}) %}
 <div class="adm-shell sup-shell" data-portal="{{ cur_portal }}"
-  style="--swaffy-primary: {{ brand_primary_color }}; --swaffy-primary-hover: {{ brand_primary_color }};">
+  style="--swaffy-primary: {{ brand_primary_color }}; --swaffy-primary-hover: var(--brand-accent-hover, {{ brand_primary_color }});">
   <div id="sidebar-backdrop" class="swaffy-sidebar-backdrop d-lg-none"></div>
 
   <!-- Minimalist Support Desk Rail Sidebar -->

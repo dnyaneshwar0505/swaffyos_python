@@ -763,6 +763,8 @@ def build_official_pdf_snapshot(q: Quotation) -> dict[str, Any]:
             comp_merged["watermarkUrl"] = lh.get("watermark_url") or lh.get("logo_url")
         if q.status in ("draft", "in_review") and lh.get("accent_color"):
             comp_merged["primaryColor"] = lh["accent_color"]
+            if lh.get("secondary_color"):
+                comp_merged["secondaryColor"] = lh["secondary_color"]
             if lh.get("logo_url"):
                 comp_merged["logoUrl"] = lh["logo_url"]
         if lh.get("website"):

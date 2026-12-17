@@ -43,7 +43,7 @@ from ..security import WorkspaceAuthorizationContext, require_active_workspace_p
 from ..sockets import emit_workspace_event
 from .accounting_svc import post_journal_in_tx
 from .inventory_svc import _consume_weighted_avg, _current_unit_cost, _get_or_create_balance_locked, _pick_serials_locked, _update_weighted_avg
-from .letterhead_svc import get_letterhead_config
+from .letterhead_svc import draw_branded_pdf_header, get_letterhead_config
 
 
 class WarehouseOpsError(Exception):
@@ -857,17 +857,16 @@ def render_challan_pdf_bytes(dc: DeliveryChallan) -> bytes:
     buf = io.BytesIO()
     c = pdf_canvas.Canvas(buf, pagesize=A4)
     w, h = A4
-    c.setFillColor(colors.HexColor("#1e293b"))
-    c.rect(0, h - 66, w, 66, fill=1, stroke=0)
-    c.setFillColor(colors.white)
-    c.setFont("Helvetica-Bold", 15)
-    c.drawString(36, h - 32, str(lh.get("legal_name") or lh.get("brand_name") or "Swaffy Solar OS"))
-    c.setFont("Helvetica-Bold", 13)
-    c.drawRightString(w - 36, h - 32, "DELIVERY CHALLAN")
-    c.setFont("Helvetica", 9)
-    c.drawRightString(w - 36, h - 48, f"{dc.challan_number}  |  {dc.dispatch_date.isoformat()}")
-
-    y = h - 96
+    y = draw_branded_pdf_header(
+        c,
+        w=w,
+        h=h,
+        lh=lh,
+        doc_title="DELIVERY CHALLAN",
+        subtitle_left=f"GSTIN: {lh.get('gstin') or 'N/A'}  |  Phone: {lh.get('phone') or '-'}",
+        subtitle_right_top=f"{dc.challan_number}  |  {dc.dispatch_date.isoformat()}",
+        banner_height=68.0,
+    )
     c.setFillColor(colors.black)
     c.setFont("Helvetica-Bold", 10)
     c.drawString(36, y, f"From Warehouse: {dc.warehouse.name if dc.warehouse else '-'}")

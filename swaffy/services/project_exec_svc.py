@@ -34,7 +34,7 @@ from ..models import (
     User,
 )
 from ..security import WorkspaceAuthorizationContext, require_active_workspace_permission
-from .letterhead_svc import get_letterhead_config
+from .letterhead_svc import draw_branded_pdf_header, get_letterhead_config
 
 
 class ProjectExecError(Exception):
@@ -293,17 +293,16 @@ def render_commissioning_certificate_pdf(project: Project) -> bytes:
     buf = io.BytesIO()
     c = pdf_canvas.Canvas(buf, pagesize=A4)
     w, h = A4
-    c.setFillColor(colors.HexColor("#0f766e"))
-    c.rect(0, h - 76, w, 76, fill=1, stroke=0)
-    c.setFillColor(colors.white)
-    c.setFont("Helvetica-Bold", 16)
-    c.drawString(36, h - 34, str(lh.get("legal_name") or lh.get("brand_name") or "Swaffy Solar OS"))
-    c.setFont("Helvetica-Bold", 13)
-    c.drawRightString(w - 36, h - 34, "SOLAR COMMISSIONING CERTIFICATE")
-    c.setFont("Helvetica", 9)
-    c.drawRightString(w - 36, h - 52, f"Project: {project.project_number}  |  Capacity: {project.system_capacity_kw} kW")
-
-    y = h - 110
+    y = draw_branded_pdf_header(
+        c,
+        w=w,
+        h=h,
+        lh=lh,
+        doc_title="SOLAR COMMISSIONING CERTIFICATE",
+        subtitle_left=f"GSTIN: {lh.get('gstin') or 'N/A'}  |  {lh.get('phone') or ''}".strip(),
+        subtitle_right_top=f"Project: {project.project_number}  |  Capacity: {project.system_capacity_kw} kW",
+        banner_height=76.0,
+    ) - 10
     c.setFillColor(colors.black)
     c.setFont("Helvetica-Bold", 11)
     c.drawString(36, y, f"Customer: {project.customer_name} ({project.customer_phone})")

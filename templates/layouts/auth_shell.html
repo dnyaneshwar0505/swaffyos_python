@@ -8,7 +8,7 @@
 {% set display_sub = brand_subtitle if workspace_ctx else platform_subtitle %}
 {% set display_hq = brand_hq if workspace_ctx else platform_hq_city %}
 {% set display_tag = brand_tagline if workspace_ctx else platform_tagline %}
-{% set display_logo = brand_logo_url if (workspace_ctx and brand_logo_url) else url_for('static', filename='brand/android-chrome-192x192.png') %}
+{% set display_logo = brand_logo_url if (workspace_ctx and brand_logo_url) else (url_for('static', filename='brand/android-chrome-192x192.png') ~ '?v=' ~ (asset_v|default('1'))) %}
 {% set brand_words = display_brand.split() %}
 <div id="swaffyAuthStage" class="portal-stage">
   <div class="ambient-orb orb-1" aria-hidden="true"></div>

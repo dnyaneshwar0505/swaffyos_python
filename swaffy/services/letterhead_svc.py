@@ -1,8 +1,10 @@
 """Universal Letterhead Configuration, Branding Presets, Asset Uploads, and Audit Logging."""
 from __future__ import annotations
 
+import io
 import re
 import uuid
+import xml.etree.ElementTree as ET
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
@@ -151,7 +153,7 @@ def default_letterhead_config(company_id: uuid.UUID | str) -> dict[str, Any]:
         "upi_vpa": "",
         "signatory_name": (bp.signatory_name if bp and bp.signatory_name else ""),
         "signatory_designation": (bp.signatory_designation if bp and bp.signatory_designation else "Authorized Signatory"),
-        "accent_color": (bp.primary_color if bp and bp.primary_color else "#0085fe"),
+        "accent_color": (bp.primary_color if bp and bp.primary_color else (comp.primary_color if comp and comp.primary_color else "#0085fe")),
         "secondary_color": "#1b2432",
     }
 
@@ -570,6 +572,47 @@ def delete_branding_preset(
         )
 
 
+_SAFE_SVG_TAGS = {
+    "svg", "g", "path", "circle", "ellipse", "rect", "polygon", "polyline",
+    "line", "defs", "lineargradient", "radialgradient", "stop", "title", "desc",
+}
+
+
+def _sanitize_svg_bytes(raw: bytes) -> bytes:
+    """Strictly parse and allowlist SVG geometry tags, stripping all scripts/events/foreignObject."""
+    if b"<!ENTITY" in raw.upper() or b"<!DOCTYPE" in raw.upper():
+        raise LetterheadServiceError("SVG DOCTYPE / entity declarations are not permitted.")
+    try:
+        root = ET.fromstring(raw.decode("utf-8"))
+    except Exception as exc:
+        raise LetterheadServiceError("Invalid SVG logo file.") from exc
+
+    def _local_tag(tag: str) -> str:
+        return tag.split("}", 1)[-1].lower()
+
+    if _local_tag(root.tag) != "svg":
+        raise LetterheadServiceError("Invalid SVG root element.")
+
+    def _clean_elem(elem: ET.Element) -> None:
+        clean_children = []
+        for child in list(elem):
+            if _local_tag(child.tag) in _SAFE_SVG_TAGS:
+                _clean_elem(child)
+                clean_children.append(child)
+        elem[:] = clean_children
+        for attr in list(elem.attrib.keys()):
+            attr_low = attr.split("}", 1)[-1].lower()
+            val_low = str(elem.attrib[attr] or "").strip().lower()
+            if attr_low.startswith("on") or attr_low in ("href", "xlink:href") and "javascript:" in val_low:
+                del elem.attrib[attr]
+            elif "javascript:" in val_low or "data:text/html" in val_low:
+                del elem.attrib[attr]
+
+    _clean_elem(root)
+    ET.register_namespace("", "http://www.w3.org/2000/svg")
+    return ET.tostring(root, encoding="utf-8", xml_declaration=False)
+
+
 def save_stationery_asset(*, company_id: str, file_storage, kind: str = "logo") -> str:
     if not file_storage or not getattr(file_storage, "filename", ""):
         raise LetterheadServiceError("Select a PNG, JPG, or WEBP image file.")
@@ -585,6 +628,14 @@ def save_stationery_asset(*, company_id: str, file_storage, kind: str = "logo") 
         ext = "webp"
     else:
         raise LetterheadServiceError("Unsupported image format. Upload a valid PNG, JPG, or WEBP image.")
+
+    try:
+        from PIL import Image as _PILImage
+
+        with _PILImage.open(io.BytesIO(raw)) as _im:
+            _im.verify()
+    except Exception as exc:
+        raise LetterheadServiceError("Corrupted or invalid image file.") from exc
 
     safe_kind = "watermark" if kind == "watermark" else "logo"
     cid_str = str(uuid.UUID(company_id))
@@ -611,4 +662,62 @@ def load_stationery_image_bytes(url_or_path: str | None) -> bytes | None:
         raw = disk_path.read_bytes()
         return raw if len(raw) <= 2 * 1024 * 1024 else None
     return fetch_safe_logo_bytes(s)
+
+
+def draw_branded_pdf_header(
+    c,
+    *,
+    w: float,
+    h: float,
+    lh: dict[str, Any],
+    doc_title: str,
+    subtitle_left: str = "",
+    subtitle_left_2: str = "",
+    subtitle_right_top: str = "",
+    subtitle_right_bot: str = "",
+    banner_height: float = 76.0,
+) -> float:
+    """Draw a white-label branded PDF header banner with logo, brand name, and accent strip."""
+    from reportlab.lib import colors as _rl_colors
+    from reportlab.lib.utils import ImageReader as _ImageReader
+
+    sec_hex = str(lh.get("secondary_color") or "#1b2432").strip()
+    acc_hex = str(lh.get("accent_color") or "#0085fe").strip()
+    sec_c = _rl_colors.HexColor(sec_hex if HEX_COLOR_RE.match(sec_hex) else "#1b2432")
+    acc_c = _rl_colors.HexColor(acc_hex if HEX_COLOR_RE.match(acc_hex) else "#0085fe")
+
+    c.setFillColor(sec_c)
+    c.rect(0, h - banner_height, w, banner_height, fill=1, stroke=0)
+    c.setFillColor(acc_c)
+    c.rect(0, h - banner_height, w, 3, fill=1, stroke=0)
+
+    text_x = 36
+    logo_bytes = load_stationery_image_bytes(lh.get("logo_url"))
+    if logo_bytes:
+        try:
+            img_r = _ImageReader(io.BytesIO(logo_bytes))
+            c.setFillColor(_rl_colors.white)
+            c.roundRect(36, h - banner_height + (banner_height - 38) / 2, 38, 38, 5, fill=1, stroke=0)
+            c.drawImage(img_r, 38, h - banner_height + (banner_height - 34) / 2, width=34, height=34, preserveAspectRatio=True, mask="auto")
+            text_x = 82
+        except Exception:
+            text_x = 36
+
+    c.setFillColor(_rl_colors.white)
+    c.setFont("Helvetica-Bold", 14.5)
+    c.drawString(text_x, h - 29, str(lh.get("legal_name") or lh.get("brand_name") or "Swaffy Solar OS")[:42])
+    c.setFont("Helvetica", 8.3)
+    if subtitle_left:
+        c.drawString(text_x, h - 44, subtitle_left[:68])
+    if subtitle_left_2:
+        c.drawString(text_x, h - 58, subtitle_left_2[:68])
+
+    c.setFont("Helvetica-Bold", 14)
+    c.drawRightString(w - 36, h - 29, doc_title[:36])
+    c.setFont("Helvetica", 8.8)
+    if subtitle_right_top:
+        c.drawRightString(w - 36, h - 45, subtitle_right_top[:48])
+    if subtitle_right_bot:
+        c.drawRightString(w - 36, h - 59, subtitle_right_bot[:48])
+    return h - banner_height - 24
 

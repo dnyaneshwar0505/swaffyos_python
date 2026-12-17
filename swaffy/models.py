@@ -228,6 +228,8 @@ class CompanySettings(db.Model):
     financial_year_start_month: Mapped[int] = mapped_column(Integer, default=4, server_default="4", nullable=False)
     default_tax_mode: Mapped[str] = mapped_column(String(32), default="intra_state_cgst_sgst", server_default="intra_state_cgst_sgst", nullable=False)
     calculator_defaults_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    theme_mode: Mapped[str] = mapped_column(String(20), default="standard", server_default="standard", nullable=False)
+    brand_palette_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("auth_users.id", ondelete="SET NULL", name="fk_company_settings_updated_by_id"), nullable=True
     )

@@ -15,7 +15,7 @@
 {% set cur_portal = active_portal|default('finance') %}
 {% set cur_portal_meta = active_portal_meta|default({'label': 'Finance', 'icon': 'bi-cash-stack', 'color': '#0ea5e9'}) %}
 <div class="adm-shell fin-shell" data-portal="{{ cur_portal }}"
-  style="--swaffy-primary: {{ brand_primary_color }}; --swaffy-primary-hover: {{ brand_primary_color }};">
+  style="--swaffy-primary: {{ brand_primary_color }}; --swaffy-primary-hover: var(--brand-accent-hover, {{ brand_primary_color }});">
   <div id="sidebar-backdrop" class="swaffy-sidebar-backdrop d-lg-none"></div>
 
   <!-- Minimalist Finance Rail Sidebar -->

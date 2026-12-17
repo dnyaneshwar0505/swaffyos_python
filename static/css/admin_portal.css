@@ -109,7 +109,7 @@ html[data-theme="dark"] {
   justify-content: center;
   font-size: 0.7rem;
   font-weight: 700;
-  color: #ffffff;
+  color: var(--brand-primary-fg, #ffffff);
   background: var(--brand-accent, #0085fe);
   flex-shrink: 0;
 }
@@ -160,13 +160,13 @@ html[data-theme="dark"] {
 
 .adm-rail-link.active {
   background: var(--adm-active-bg);
-  color: var(--adm-text);
+  color: var(--adm-active-fg, var(--adm-text));
   font-weight: 600;
   box-shadow: inset 2px 0 0 var(--brand-accent, #0085fe);
 }
 
 .adm-rail-link.active i {
-  color: var(--brand-accent, #0085fe);
+  color: var(--adm-active-fg, var(--brand-accent, #0085fe));
 }
 
 .adm-rail-footer {
@@ -188,7 +188,7 @@ html[data-theme="dark"] {
   position: sticky;
   top: 0;
   z-index: 1010;
-  background: color-mix(in srgb, var(--adm-canvas) 86%, transparent);
+  background: color-mix(in srgb, var(--adm-header-bg, var(--adm-canvas)) 88%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--adm-border);
@@ -429,13 +429,13 @@ html[data-theme="dark"] {
 .adm-btn-primary {
   background: var(--brand-accent, #0085fe);
   border-color: var(--brand-accent, #0085fe);
-  color: #ffffff;
+  color: var(--brand-primary-fg, #ffffff);
 }
 
 .adm-btn-primary:hover {
   background: var(--brand-accent-hover, #006cd1);
   border-color: var(--brand-accent-hover, #006cd1);
-  color: #ffffff;
+  color: var(--brand-primary-fg, #ffffff);
 }
 
 .adm-btn-danger {

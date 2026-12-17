@@ -91,7 +91,7 @@
         </div>
         <div class="flex-grow-1 min-w-0">
           <div class="fw-bold small mb-1">Upload Company Logo</div>
-          <div class="text-muted mb-2" style="font-size:0.74rem;">Appears on your Invoices, Solar Quotations, Sidebar, and PDFs (PNG/JPG/WEBP, max 1 MB).</div>
+          <div class="text-muted mb-2" style="font-size:0.74rem;">Appears on your Workspace, Invoices, Quotations &amp; PDFs (PNG, JPG, WEBP &mdash; max 1 MB). Colors are auto-detected to style your workspace.</div>
           <div class="d-flex gap-2 align-items-center flex-wrap">
             <label class="btn btn-outline-primary btn-sm mb-0">
               <i class="bi bi-upload me-1"></i>Choose Logo Image
@@ -102,8 +102,32 @@
           </div>
         </div>
       </div>
+
+      <!-- Auto-Generated Brand Theme Preview Strip -->
+      <div id="obThemePreviewBox" class="mt-3 pt-2 border-top d-none">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+          <div class="small fw-semibold">
+            <i class="bi bi-palette2 me-1 text-primary"></i>Auto-Generated Brand Palette
+          </div>
+          <div class="btn-group btn-group-sm" role="group" aria-label="Onboarding Theme Mode">
+            <input type="radio" class="btn-check" name="theme_mode" id="obModeBrand" value="brand" checked />
+            <label class="btn btn-outline-primary" for="obModeBrand">Brand Theme</label>
+            <input type="radio" class="btn-check" name="theme_mode" id="obModeStandard" value="standard" />
+            <label class="btn btn-outline-secondary" for="obModeStandard">Standard Theme</label>
+          </div>
+        </div>
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 p-2 rounded bg-white border">
+          <div id="obExtractedSwatches" class="d-flex align-items-center gap-1"></div>
+          <div id="obMiniUiStrip" class="d-flex align-items-center gap-2 small">
+            <span id="obMiniHeaderBadge" class="badge" style="background:#1b2432;color:#fff;">Header</span>
+            <span id="obMiniBtn" class="badge" style="background:#0085fe;color:#fff;">Primary Action</span>
+          </div>
+        </div>
+        <div id="obThemeExtractNote" class="text-muted mt-1" style="font-size:0.70rem;">Automatically extracted from your logo with WCAG readable contrast.</div>
+      </div>
     </div>
 
+    <input type="hidden" id="obManualAccentOverride" name="manual_accent_override" value="0" />
     <div class="row g-2">
       <div class="col-md-7">
         <label class="form-label small mb-1">Brand Tagline <span class="text-muted">(Optional)</span></label>

@@ -59,7 +59,14 @@ document.addEventListener("DOMContentLoaded", () => {
     if ($("obLogoPreviewImg")) $("obLogoPreviewImg").classList.add("d-none");
     if ($("obAvatarInitials")) $("obAvatarInitials").classList.remove("d-none");
     if ($("btnObClearLogo")) $("btnObClearLogo").classList.add("d-none");
-    if ($("obLogoFileName")) $("obLogoFileName").textContent = "Skipped (upload later in settings)";
+    if ($("obThemePreviewBox")) $("obThemePreviewBox").classList.add("d-none");
+    if ($("obModeStandard")) $("obModeStandard").checked = true;
+    if ($("obManualAccentOverride")) $("obManualAccentOverride").value = "0";
+    if ($("obAccentColor")) {
+      $("obAccentColor").value = "#0085fe";
+      if ($("obAvatarCircle")) $("obAvatarCircle").style.setProperty("border-color", "#0085fe", "important");
+    }
+    if ($("obLogoFileName")) $("obLogoFileName").textContent = "Skipped (using Standard Theme)";
     goToStep(2);
   });
 
@@ -84,7 +91,36 @@ document.addEventListener("DOMContentLoaded", () => {
   const clearBtn = $("btnObClearLogo");
   const fileNameEl = $("obLogoFileName");
 
-  logoInp?.addEventListener("change", () => {
+  const accentInp = $("obAccentColor");
+  const manualOvr = $("obManualAccentOverride");
+  const themeBox = $("obThemePreviewBox");
+  const swatchesBox = $("obExtractedSwatches");
+  const miniHeaderBadge = $("obMiniHeaderBadge");
+  const miniBtn = $("obMiniBtn");
+  const extractNote = $("obThemeExtractNote");
+  const modeBrand = $("obModeBrand");
+  const modeStd = $("obModeStandard");
+  let lastExtractedTheme = null;
+
+  const syncRing = (hex) => {
+    if ($("obAvatarCircle")) $("obAvatarCircle").style.setProperty("border-color", hex, "important");
+  };
+
+  function applyMiniTheme(themeObj) {
+    if (!themeObj) return;
+    if (swatchesBox) {
+      swatchesBox.innerHTML = (themeObj.extractedSwatches || [themeObj.primary, themeObj.secondary, themeObj.accent])
+        .map((c) => `<span title="${c}" style="width:18px;height:18px;border-radius:4px;background:${c};border:1px solid rgba(0,0,0,0.12);display:inline-block;"></span>`)
+        .join("");
+    }
+    if (miniHeaderBadge) miniHeaderBadge.style.background = themeObj.secondary || "#1b2432";
+    if (miniBtn) {
+      miniBtn.style.background = themeObj.primary || "#0085fe";
+      miniBtn.style.color = themeObj.primaryFg || "#ffffff";
+    }
+  }
+
+  logoInp?.addEventListener("change", async () => {
     const f = logoInp.files && logoInp.files[0];
     if (!f) return;
     const reader = new FileReader();
@@ -98,6 +134,31 @@ document.addEventListener("DOMContentLoaded", () => {
       if (fileNameEl) fileNameEl.textContent = f.name;
     };
     reader.readAsDataURL(f);
+
+    try {
+      const fd = new FormData();
+      fd.append("logo_file", f);
+      fd.append("theme_mode", "brand");
+      const csrfVal = form.querySelector('[name="csrf_token"]')?.value || "";
+      const resp = await fetch("/api/branding/preview-logo", {
+        method: "POST",
+        headers: { "X-CSRF-TOKEN": csrfVal },
+        body: fd,
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        lastExtractedTheme = data.theme;
+        if (themeBox) themeBox.classList.remove("d-none");
+        if (modeBrand) modeBrand.checked = true;
+        if (manualOvr) manualOvr.value = "0";
+        if (accentInp && data.theme?.primary) {
+          accentInp.value = data.theme.primary;
+          syncRing(data.theme.primary);
+        }
+        applyMiniTheme(data.theme);
+        if (extractNote && data.extracted?.sourceNote) extractNote.textContent = data.extracted.sourceNote;
+      }
+    } catch {}
   });
 
   clearBtn?.addEventListener("click", () => {
@@ -105,19 +166,40 @@ document.addEventListener("DOMContentLoaded", () => {
     if (logoImg) logoImg.classList.add("d-none");
     if (initialsEl) initialsEl.classList.remove("d-none");
     clearBtn.classList.add("d-none");
+    if (themeBox) themeBox.classList.add("d-none");
+    if (modeStd) modeStd.checked = true;
+    if (manualOvr) manualOvr.value = "0";
+    if (accentInp) {
+      accentInp.value = "#0085fe";
+      syncRing("#0085fe");
+    }
     if (fileNameEl) fileNameEl.textContent = "No file selected";
   });
 
-  // Accent swatches live ring sync
-  const accentInp = $("obAccentColor");
-  const syncRing = (hex) => {
-    if ($("obAvatarCircle")) $("obAvatarCircle").style.setProperty("border-color", hex, "important");
-  };
-  accentInp?.addEventListener("input", () => syncRing(accentInp.value));
+  modeBrand?.addEventListener("change", () => {
+    if (modeBrand.checked && lastExtractedTheme) {
+      if (accentInp) { accentInp.value = lastExtractedTheme.primary; syncRing(lastExtractedTheme.primary); }
+      applyMiniTheme(lastExtractedTheme);
+    }
+  });
+  modeStd?.addEventListener("change", () => {
+    if (modeStd.checked) {
+      if (accentInp) { accentInp.value = "#0085fe"; syncRing("#0085fe"); }
+      applyMiniTheme({ primary: "#0085fe", secondary: "#1b2432", primaryFg: "#ffffff", extractedSwatches: lastExtractedTheme?.extractedSwatches || ["#0085fe", "#1b2432"] });
+    }
+  });
+
+  accentInp?.addEventListener("input", () => {
+    if (manualOvr) manualOvr.value = "1";
+    syncRing(accentInp.value);
+    if (miniBtn) miniBtn.style.background = accentInp.value;
+  });
   document.querySelectorAll(".ob-swatch").forEach((b) => {
     b.addEventListener("click", () => {
+      if (manualOvr) manualOvr.value = "1";
       if (accentInp) accentInp.value = b.dataset.color;
       syncRing(b.dataset.color);
+      if (miniBtn) miniBtn.style.background = b.dataset.color;
     });
   });
 

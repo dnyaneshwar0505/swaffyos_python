@@ -14,7 +14,7 @@
 {% set cur_portal = active_portal|default('crm') %}
 {% set cur_portal_meta = active_portal_meta|default({'label': 'Sales & CRM', 'icon': 'bi-bar-chart-fill', 'color': '#3b82f6'}) %}
 <div class="adm-shell crm-shell" data-portal="{{ cur_portal }}"
-  style="--swaffy-primary: {{ brand_primary_color }}; --swaffy-primary-hover: {{ brand_primary_color }};">
+  style="--swaffy-primary: {{ brand_primary_color }}; --swaffy-primary-hover: var(--brand-accent-hover, {{ brand_primary_color }});">
   <div id="sidebar-backdrop" class="swaffy-sidebar-backdrop d-lg-none"></div>
 
   <!-- Minimalist Rail Sidebar -->

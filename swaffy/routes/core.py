@@ -1118,16 +1118,28 @@ def workspace_settings():
                 )
                 flash(f"Ownership transferred to {new_m.user.email}.", "success")
                 return redirect("/workspace/team")
+            if action == "restore_default_theme":
+                update_company_workspace_settings(
+                    ctx=ctx,
+                    company=company,
+                    data={"action": "restore_default_theme", "restore_default": "1"},
+                    actor=g.current_user,
+                )
+                flash("Restored Standard Swaffy Solar OS workspace theme.", "success")
+                return redirect("/workspace/settings")
             update_company_workspace_settings(
                 ctx=ctx,
                 company=company,
                 data=request.form.to_dict(),
                 logo_file=request.files.get("logo_file"),
+                actor=g.current_user,
             )
-            flash("Workspace settings updated.", "success")
+            flash("Workspace settings & theme updated.", "success")
             return redirect("/workspace/settings")
         except WorkspaceServiceError as exc:
             flash(str(exc), "danger")
+
+    from ..services.theme_svc import build_workspace_theme, resolve_company_theme
 
     other_active_members = (
         db.session.query(CompanyMembership)
@@ -1138,16 +1150,72 @@ def workspace_settings():
         )
         .all()
     )
+    active_theme = resolve_company_theme(company, cs)
+    saved_palette = dict(cs.brand_palette_json or {})
+    brand_seed = dict(saved_palette.get("brandSeed") or {})
+    brand_preview = build_workspace_theme(
+        mode="brand",
+        primary_hex=brand_seed.get("primary") or active_theme.get("primary"),
+        secondary_hex=brand_seed.get("secondary"),
+        accent_hex=brand_seed.get("accent"),
+        extracted_swatches=brand_seed.get("extractedSwatches") or active_theme.get("extractedSwatches"),
+        fallback_used=bool(brand_seed.get("fallbackUsed", False)),
+        source_logo_url=company.logo_url or "",
+    )
+    standard_preview = build_workspace_theme(mode="standard", source_logo_url=company.logo_url or "")
+
     return render_template(
         "core/workspace_settings.html",
         active_nav="settings_workspace",
         page_title="Workspace Settings",
         company=company,
         company_settings=cs,
+        active_theme=active_theme,
+        brand_preview=brand_preview,
+        standard_preview=standard_preview,
         business_types=BUSINESS_TYPE_OPTIONS,
         other_active_members=other_active_members,
         is_owner=(ctx.role == "owner"),
     )
+
+
+@core_bp.post("/api/branding/preview-logo")
+@auth_required
+def preview_logo_theme_api():
+    """Stateless logo color extraction + full SaaS theme preview (for Onboarding Step 2 & Settings)."""
+    from ..services.letterhead_svc import LetterheadServiceError, _sanitize_svg_bytes, load_stationery_image_bytes
+    from ..services.theme_svc import build_workspace_theme, extract_palette_from_logo_bytes
+
+    f = request.files.get("logo_file")
+    req_mode = (request.form.get("theme_mode") or "brand").strip().lower()
+    raw_bytes = None
+    if f and getattr(f, "filename", ""):
+        raw = f.read(1024 * 1024 + 1)
+        if not raw or len(raw) > 1024 * 1024:
+            return jsonify({"error": "Image file must be 1 MB or smaller."}), 400
+        head = raw.lstrip()[:1024].lower()
+        if head.startswith(b"<svg") or (head.startswith(b"<?xml") and b"<svg" in head):
+            try:
+                raw_bytes = _sanitize_svg_bytes(raw)
+            except LetterheadServiceError as exc:
+                return jsonify({"error": str(exc)}), 400
+        else:
+            raw_bytes = raw
+    elif (request.form.get("use_existing") or "") == "1" and getattr(g, "workspace_ctx", None):
+        comp = db.session.get(Company, uuid.UUID(g.workspace_ctx.company_id))
+        if comp and comp.logo_url:
+            raw_bytes = load_stationery_image_bytes(comp.logo_url)
+
+    extracted = extract_palette_from_logo_bytes(raw_bytes)
+    theme = build_workspace_theme(
+        mode="standard" if req_mode == "standard" else "brand",
+        primary_hex=extracted["primary"],
+        secondary_hex=extracted["secondary"],
+        accent_hex=extracted["accent"],
+        extracted_swatches=extracted["swatches"],
+        fallback_used=extracted["fallbackUsed"],
+    )
+    return jsonify({"extracted": extracted, "theme": theme})
 
 
 @core_bp.get("/settings")

@@ -5,7 +5,7 @@
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
   <div class="d-flex align-items-center gap-3">
     <div class="brand-emblem">
-      <img src="{{ url_for('static', filename='brand/android-chrome-192x192.png') }}" alt="{{ platform_brand_name }}" />
+      <img src="{{ url_for('static', filename='brand/android-chrome-192x192.png') }}?v={{ asset_v|default('1') }}" alt="{{ platform_brand_name }}" />
     </div>
     <div>
       <div class="fw-bold fs-5 lh-sm">{{ platform_brand_name }}</div>

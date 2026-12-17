@@ -5,58 +5,160 @@
 {% endblock %}
 
 {% block content %}
-<!-- Live Brand Preview Strip -->
+<!-- Live Brand & Workspace Theme Preview Studio -->
 <div class="adm-panel mb-4">
   <div class="adm-panel-head py-2">
-    <span class="adm-nav-label p-0">Live White-Label Preview</span>
+    <span class="adm-nav-label p-0">Live Workspace Theme Preview &mdash; <span id="wsThemeBadgeMode">{{ 'Brand Theme' if active_theme.mode == 'brand' else 'Standard Theme' }}</span></span>
     <span class="adm-pill"><span class="adm-dot" id="wsPreviewDot" style="background: {{ brand_primary_color }};"></span><span id="wsPreviewHq">{{ company.hq_location|default(company.city or 'PUNE') }}</span></span>
   </div>
-  <div class="adm-panel-body d-flex align-items-center justify-content-between flex-wrap gap-3">
-    <div class="d-flex align-items-center gap-3">
-      <img id="wsLogoPreview"
-        src="{{ company.logo_url or '' }}"
-        alt="Company Logo"
-        class="adm-brand-mark {% if not company.logo_url %}d-none{% endif %}"
-        style="width:42px;height:42px;border-radius:10px;" />
-      <span id="wsLogoFallback" class="adm-brand-initial {% if company.logo_url %}d-none{% endif %}"
-        style="width:42px;height:42px;border-radius:10px;font-size:0.9rem;">{{ (company.name[:2] if company.name else 'CO')|upper }}</span>
-      <div>
-        <div class="fw-bold" id="wsPreviewName" style="font-size:0.95rem;">{{ company.name }}</div>
-        <div class="text-uppercase font-mono" id="wsPreviewSub" style="font-size:0.65rem;letter-spacing:0.14em;color:var(--adm-text-muted);">{{ company.subtitle|default('OPERATIONS PLATFORM') }}</div>
+  <div class="adm-panel-body">
+    <div id="wsLiveMockup" class="border rounded overflow-hidden" style="display:grid;grid-template-columns:150px 1fr;min-height:140px;background:{{ active_theme.light.canvas }};border-color:{{ active_theme.light.border }} !important;">
+      <!-- Mini Sidebar -->
+      <div id="wsMockSidebar" class="p-2 d-flex flex-column gap-1" style="background:{{ active_theme.light.sidebarBg }};border-right:1px solid {{ active_theme.light.border }};">
+        <div class="d-flex align-items-center gap-2 pb-2 mb-1 border-bottom" style="border-color:{{ active_theme.light.border }} !important;">
+          <img id="wsLogoPreview" src="{{ company.logo_url or '' }}" alt="Company Logo" class="adm-brand-mark {% if not company.logo_url %}d-none{% endif %}" style="width:26px;height:26px;border-radius:6px;object-fit:contain;" />
+          <span id="wsLogoFallback" class="adm-brand-initial {% if company.logo_url %}d-none{% endif %}" style="width:26px;height:26px;border-radius:6px;font-size:0.65rem;background:{{ active_theme.primary }};color:{{ active_theme.primaryFg }};">{{ (company.name[:2] if company.name else 'CO')|upper }}</span>
+          <span id="wsPreviewName" class="fw-bold text-truncate" style="font-size:0.74rem;color:{{ active_theme.light.textPrimary }};">{{ company.name }}</span>
+        </div>
+        <div id="wsMockActiveNav" class="px-2 py-1 rounded fw-semibold" style="font-size:0.70rem;background:{{ active_theme.light.activeNavBg }};color:{{ active_theme.light.activeNavFg }};box-shadow:inset 2px 0 0 {{ active_theme.primary }};">
+          <i class="bi bi-speedometer2 me-1"></i>Overview
+        </div>
+        <div class="px-2 py-1 rounded" style="font-size:0.70rem;color:{{ active_theme.light.textSecondary }};">
+          <i class="bi bi-sun me-1"></i>Solar Quote
+        </div>
+        <div class="px-2 py-1 rounded" style="font-size:0.70rem;color:{{ active_theme.light.textSecondary }};">
+          <i class="bi bi-box-seam me-1"></i>Inventory
+        </div>
+      </div>
+      <!-- Mini Header & Cards -->
+      <div class="d-flex flex-column">
+        <div id="wsMockHeader" class="px-3 py-2 d-flex align-items-center justify-content-between border-bottom" style="background:{{ active_theme.light.headerBg }};border-color:{{ active_theme.light.border }} !important;">
+          <div>
+            <div class="text-uppercase font-mono" id="wsPreviewSub" style="font-size:0.62rem;letter-spacing:0.12em;color:{{ active_theme.light.textSecondary }};">{{ company.subtitle|default('OPERATIONS PLATFORM') }}</div>
+            <div class="text-uppercase font-mono" id="wsPreviewTagline" style="font-size:0.64rem;letter-spacing:0.08em;color:{{ active_theme.light.textSecondary }};">{{ company.tagline|default('CONNECTING TEAMS FASTER') }}</div>
+          </div>
+          <div class="d-flex gap-1 align-items-center">
+            <span id="wsMockPrimaryBtn" class="badge px-2 py-1" style="background:{{ active_theme.primary }};color:{{ active_theme.primaryFg }};font-size:0.68rem;">+ New Quote</span>
+            <span id="wsMockSecBadge" class="badge px-2 py-1" style="background:{{ active_theme.secondary }};color:#ffffff;font-size:0.68rem;">PDF Header</span>
+          </div>
+        </div>
+        <div class="p-2 flex-grow-1 d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div id="wsMockCard" class="p-2 rounded border flex-grow-1" style="background:{{ active_theme.light.surface }};border-color:{{ active_theme.light.border }} !important;">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="fw-semibold" style="font-size:0.72rem;color:{{ active_theme.light.textPrimary }};">Residential 5.5 kWp Pipeline</span>
+              <span class="badge" style="background:{{ active_theme.status.success }};color:#fff;font-size:0.60rem;">Verified</span>
+            </div>
+            <div class="d-flex gap-1 align-items-center flex-wrap" id="wsPaletteSwatches">
+              <span class="font-mono text-muted" style="font-size:0.64rem;">Swatches:</span>
+              {% for sw in (brand_preview.extractedSwatches or [active_theme.primary, active_theme.secondary, active_theme.accent]) %}
+              <span title="{{ sw }}" style="width:14px;height:14px;border-radius:3px;background:{{ sw }};border:1px solid rgba(0,0,0,0.12);display:inline-block;"></span>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
       </div>
     </div>
-    <div class="text-uppercase font-mono" id="wsPreviewTagline" style="font-size:0.7rem;letter-spacing:0.1em;color:var(--adm-text-muted);">{{ company.tagline|default('CONNECTING TEAMS FASTER') }}</div>
   </div>
 </div>
 
-<form method="post" action="/workspace/settings" enctype="multipart/form-data">
+<form id="wsSettingsForm" method="post" action="/workspace/settings" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ jwt_csrf_token }}" />
-  <input type="hidden" name="action" value="update_workspace" />
+  <input type="hidden" name="action" id="wsFormActionInput" value="update_workspace" />
   <input type="hidden" name="clear_logo" id="wsClearLogoInput" value="0" />
+  <input type="hidden" name="regenerate_palette" id="wsRegenerateInput" value="0" />
+  <input type="hidden" name="use_extracted_on_upload" id="wsUseExtractedInput" value="1" />
+  <input type="hidden" name="brand_secondary_color" id="wsSecondaryColorInput" value="{{ brand_preview.secondary }}" />
+  <input type="hidden" name="brand_accent_color" id="wsAccentColorInput" value="{{ brand_preview.accent }}" />
 
-  <!-- Section 1: White-Label Identity -->
+  <!-- Section 1: White-Label Identity & Dynamic Theme Engine -->
   <section class="adm-section">
     <div class="adm-section-head">
       <div>
-        <h2 class="adm-section-title">White-Label Brand Identity</h2>
-        <p class="adm-section-desc">Shown in the portal header, Orbital Hub core, and generated reports.</p>
+        <h2 class="adm-section-title">White-Label Brand Identity &amp; Workspace Theme</h2>
+        <p class="adm-section-desc">Upload your company logo to auto-generate a balanced brand theme, or use Standard Swaffy styling.</p>
       </div>
     </div>
 
     <div class="adm-prop-row">
       <div>
         <div class="adm-prop-label">Company Logo</div>
-        <div class="adm-prop-hint" id="wsLogoHint">PNG, JPG, or WebP emblem or paste URL.</div>
+        <div class="adm-prop-hint" id="wsLogoHint">PNG, JPG, or WEBP (max 1 MB). Selecting a file extracts a brand palette preview automatically.</div>
       </div>
       <div class="d-flex flex-column gap-2">
         <div class="d-flex align-items-center gap-2 flex-wrap">
           <label class="adm-btn" for="wsLogoFile">
-            <i class="bi bi-upload"></i>Choose File
+            <i class="bi bi-upload"></i>Upload / Replace Logo
             <input type="file" id="wsLogoFile" name="logo_file" accept="image/png,image/jpeg,image/webp" hidden />
           </label>
+          <button type="button" id="wsRegenBtn" class="adm-btn {% if not company.logo_url %}d-none{% endif %}"><i class="bi bi-magic"></i>Extract Colors from Logo</button>
           <button type="button" id="wsClearLogoBtn" class="adm-btn adm-btn-danger {% if not company.logo_url %}d-none{% endif %}">Remove Logo</button>
         </div>
         <input type="text" id="wsLogoUrlInput" name="logo_url" value="{{ company.logo_url or '' }}" placeholder="/static/uploads/... or https://..." class="adm-input font-mono" />
+      </div>
+    </div>
+
+    <!-- Option A vs Option B Owner Theme Selection -->
+    <div class="adm-prop-row">
+      <div>
+        <div class="adm-prop-label">Workspace Theme Mode</div>
+        <div class="adm-prop-hint">Switch between your logo-derived brand palette or clean neutral Swaffy Solar OS styling.</div>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-6">
+          <label class="d-block p-3 border rounded h-100" style="cursor:pointer;" for="wsThemeBrandRadio">
+            <div class="d-flex align-items-center justify-content-between mb-1">
+              <div class="form-check m-0">
+                <input class="form-check-input" type="radio" name="theme_mode" id="wsThemeBrandRadio" value="brand" {% if active_theme.mode == 'brand' %}checked{% endif %} />
+                <span class="fw-semibold small ms-1">Option A &mdash; Brand Theme</span>
+              </div>
+              <span class="badge" id="wsOptABadge" style="background:{{ brand_preview.primary }};color:{{ brand_preview.primaryFg }};font-size:0.65rem;">{{ brand_preview.primary }}</span>
+            </div>
+            <div class="text-muted" style="font-size:0.74rem;">Uses your logo's balanced brand palette across navigation, headers, buttons, Orbital Hub &amp; PDFs.</div>
+          </label>
+        </div>
+        <div class="col-md-6">
+          <label class="d-block p-3 border rounded h-100" style="cursor:pointer;" for="wsThemeStandardRadio">
+            <div class="d-flex align-items-center justify-content-between mb-1">
+              <div class="form-check m-0">
+                <input class="form-check-input" type="radio" name="theme_mode" id="wsThemeStandardRadio" value="standard" {% if active_theme.mode != 'brand' %}checked{% endif %} />
+                <span class="fw-semibold small ms-1">Option B &mdash; Standard Theme</span>
+              </div>
+              <span class="badge" style="background:#0085fe;color:#ffffff;font-size:0.65rem;">#0085fe</span>
+            </div>
+            <div class="text-muted" style="font-size:0.74rem;">Clean neutral Swaffy Solar OS look across all modules while keeping your uploaded logo visible.</div>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="adm-prop-row">
+      <div>
+        <div class="adm-prop-label">Generated Brand Palette &amp; Fine-Tune</div>
+        <div class="adm-prop-hint">Auto-computed primary accent for Brand Theme (hover, sidebar tint &amp; contrast foreground adjust automatically).</div>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-3">
+        <div class="d-flex align-items-center gap-2">
+          <input type="color" name="primary_color" id="wsColorInput" value="{{ brand_preview.primary }}" class="adm-input p-1" style="width:48px;height:36px;" />
+          <div>
+            <div class="font-mono small fw-semibold" id="wsColorHexLbl">{{ brand_preview.primary }}</div>
+            <div class="text-muted" style="font-size:0.68rem;">Primary Color</div>
+          </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span id="wsSecDot" style="width:24px;height:24px;border-radius:6px;background:{{ brand_preview.secondary }};border:1px solid var(--adm-border);display:inline-block;"></span>
+          <div>
+            <div class="font-mono small fw-semibold" id="wsSecHexLbl">{{ brand_preview.secondary }}</div>
+            <div class="text-muted" style="font-size:0.68rem;">Complementary</div>
+          </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span id="wsAccDot" style="width:24px;height:24px;border-radius:6px;background:{{ brand_preview.accent }};border:1px solid var(--adm-border);display:inline-block;"></span>
+          <div>
+            <div class="font-mono small fw-semibold" id="wsAccHexLbl">{{ brand_preview.accent }}</div>
+            <div class="text-muted" style="font-size:0.68rem;">Highlight Accent</div>
+          </div>
+        </div>
+        <button type="button" id="wsRestoreDefaultBtn" class="adm-btn adm-btn-sm ms-auto"><i class="bi bi-arrow-counterclockwise"></i>Restore Default Theme</button>
       </div>
     </div>
 
@@ -72,12 +174,11 @@
 
     <div class="adm-prop-row">
       <div>
-        <div class="adm-prop-label">Platform Subtitle &amp; Accent</div>
-        <div class="adm-prop-hint">Micro-subtitle and primary brand highlight color.</div>
+        <div class="adm-prop-label">Platform Subtitle</div>
+        <div class="adm-prop-hint">Micro-subtitle displayed under your company title.</div>
       </div>
-      <div class="row g-2">
-        <div class="col-sm-9"><input type="text" name="subtitle" id="wsSubInput" value="{{ company.subtitle|default('OPERATIONS PLATFORM') }}" class="adm-input" /></div>
-        <div class="col-sm-3"><input type="color" name="primary_color" id="wsColorInput" value="{{ brand_primary_color }}" class="adm-input p-1" /></div>
+      <div>
+        <input type="text" name="subtitle" id="wsSubInput" value="{{ company.subtitle|default('OPERATIONS PLATFORM') }}" class="adm-input" />
       </div>
     </div>
 
@@ -136,7 +237,7 @@
     </div>
 
     <div class="adm-section-foot">
-      <button type="submit" class="adm-btn adm-btn-primary">Save Workspace Settings</button>
+      <button type="submit" class="adm-btn adm-btn-primary">Save Theme &amp; Workspace Settings</button>
     </div>
   </section>
 </form>
@@ -169,62 +270,144 @@
 {% endblock %}
 
 {% block admin_scripts %}
+<script id="wsThemeJson" type="application/json">{{ {"brand": brand_preview, "standard": standard_preview}|tojson }}</script>
 <script>
 (() => {
+  const form = document.getElementById("wsSettingsForm");
+  const actionIn = document.getElementById("wsFormActionInput");
   const fileIn = document.getElementById("wsLogoFile");
   const urlIn = document.getElementById("wsLogoUrlInput");
   const prev = document.getElementById("wsLogoPreview");
   const fallback = document.getElementById("wsLogoFallback");
   const clearBtn = document.getElementById("wsClearLogoBtn");
+  const regenBtn = document.getElementById("wsRegenBtn");
   const clearHidden = document.getElementById("wsClearLogoInput");
+  const regenHidden = document.getElementById("wsRegenerateInput");
+  const useExtHidden = document.getElementById("wsUseExtractedInput");
   const hint = document.getElementById("wsLogoHint");
+  const colorIn = document.getElementById("wsColorInput");
+  const secIn = document.getElementById("wsSecondaryColorInput");
+  const accIn = document.getElementById("wsAccentColorInput");
+  const rBrand = document.getElementById("wsThemeBrandRadio");
+  const rStd = document.getElementById("wsThemeStandardRadio");
+  const restoreBtn = document.getElementById("wsRestoreDefaultBtn");
+  const themeState = JSON.parse(document.getElementById("wsThemeJson")?.textContent || "{}");
 
   const bindText = (inId, outId, upper = false) => {
     const inp = document.getElementById(inId);
     const out = document.getElementById(outId);
-    if (inp && out) {
-      inp.addEventListener("input", () => {
-        out.textContent = upper ? inp.value.toUpperCase() : inp.value;
-      });
-    }
+    if (inp && out) inp.addEventListener("input", () => { out.textContent = upper ? inp.value.toUpperCase() : inp.value; });
   };
   bindText("wsNameInput", "wsPreviewName");
   bindText("wsSubInput", "wsPreviewSub", true);
   bindText("wsHqInput", "wsPreviewHq", true);
   bindText("wsTagInput", "wsPreviewTagline", true);
 
-  const colorIn = document.getElementById("wsColorInput");
-  const dot = document.getElementById("wsPreviewDot");
-  if (colorIn && dot) {
-    colorIn.addEventListener("input", () => { dot.style.background = colorIn.value; });
+  function renderPreviewTheme(t) {
+    if (!t) return;
+    const isBrand = t.mode === "brand";
+    const badge = document.getElementById("wsThemeBadgeMode");
+    if (badge) badge.textContent = isBrand ? "Brand Theme (Unsaved Preview)" : "Standard Theme";
+    const dot = document.getElementById("wsPreviewDot");
+    if (dot) dot.style.background = t.primary;
+    const mock = document.getElementById("wsLiveMockup");
+    const sb = document.getElementById("wsMockSidebar");
+    const hdr = document.getElementById("wsMockHeader");
+    const nav = document.getElementById("wsMockActiveNav");
+    const pbtn = document.getElementById("wsMockPrimaryBtn");
+    const sbdg = document.getElementById("wsMockSecBadge");
+    if (mock && t.light) { mock.style.background = t.light.canvas; mock.style.borderColor = t.light.border; }
+    if (sb && t.light) { sb.style.background = t.light.sidebarBg; sb.style.borderColor = t.light.border; }
+    if (hdr && t.light) { hdr.style.background = t.light.headerBg; hdr.style.borderColor = t.light.border; }
+    if (nav && t.light) { nav.style.background = t.light.activeNavBg; nav.style.color = t.light.activeNavFg; nav.style.boxShadow = `inset 2px 0 0 ${t.primary}`; }
+    if (pbtn) { pbtn.style.background = t.primary; pbtn.style.color = t.primaryFg || "#fff"; }
+    if (sbdg) sbdg.style.background = t.secondary;
+    if (fallback) { fallback.style.background = t.primary; fallback.style.color = t.primaryFg || "#fff"; }
   }
 
-  if (fileIn) {
-    fileIn.addEventListener("change", () => {
-      const f = fileIn.files && fileIn.files[0];
-      if (!f) return;
-      if (clearHidden) clearHidden.value = "0";
-      if (clearBtn) clearBtn.classList.remove("d-none");
-      if (hint) hint.textContent = "Selected: " + f.name + " — click Save Workspace Settings to apply.";
-      if (prev) {
-        prev.src = URL.createObjectURL(f);
-        prev.classList.remove("d-none");
-      }
-      if (fallback) fallback.classList.add("d-none");
-    });
+  function updateBrandInputs(t) {
+    if (!t) return;
+    themeState.brand = t;
+    if (colorIn) colorIn.value = t.primary;
+    if (secIn) secIn.value = t.secondary;
+    if (accIn) accIn.value = t.accent;
+    const cLbl = document.getElementById("wsColorHexLbl"); if (cLbl) cLbl.textContent = t.primary;
+    const sLbl = document.getElementById("wsSecHexLbl"); if (sLbl) sLbl.textContent = t.secondary;
+    const aLbl = document.getElementById("wsAccHexLbl"); if (aLbl) aLbl.textContent = t.accent;
+    const sDot = document.getElementById("wsSecDot"); if (sDot) sDot.style.background = t.secondary;
+    const aDot = document.getElementById("wsAccDot"); if (aDot) aDot.style.background = t.accent;
+    const optA = document.getElementById("wsOptABadge"); if (optA) { optA.textContent = t.primary; optA.style.background = t.primary; optA.style.color = t.primaryFg || "#fff"; }
+    const swBox = document.getElementById("wsPaletteSwatches");
+    if (swBox && Array.isArray(t.extractedSwatches)) {
+      swBox.innerHTML = `<span class="font-mono text-muted" style="font-size:0.64rem;">Swatches:</span>` +
+        t.extractedSwatches.map((sw) => `<span title="${sw}" style="width:14px;height:14px;border-radius:3px;background:${sw};border:1px solid rgba(0,0,0,0.12);display:inline-block;"></span>`).join("");
+    }
   }
 
-  if (clearBtn) {
-    clearBtn.addEventListener("click", () => {
-      if (fileIn) fileIn.value = "";
-      if (urlIn) urlIn.value = "";
-      if (clearHidden) clearHidden.value = "1";
-      if (prev) { prev.src = ""; prev.classList.add("d-none"); }
-      if (fallback) fallback.classList.remove("d-none");
-      clearBtn.classList.add("d-none");
-      if (hint) hint.textContent = "Logo cleared — click Save Workspace Settings to apply.";
-    });
+  async function previewLogoFromServer(fd) {
+    const csrfVal = form?.querySelector('[name="csrf_token"]')?.value || "";
+    const resp = await fetch("/api/branding/preview-logo", { method: "POST", headers: { "X-CSRF-TOKEN": csrfVal }, body: fd });
+    if (resp.ok) {
+      const data = await resp.json();
+      updateBrandInputs(data.theme);
+      if (rBrand) rBrand.checked = true;
+      renderPreviewTheme(data.theme);
+      if (hint && data.extracted?.sourceNote) hint.textContent = data.extracted.sourceNote + " Click Save Theme & Workspace Settings to apply.";
+    }
   }
+
+  colorIn?.addEventListener("input", () => {
+    if (useExtHidden) useExtHidden.value = "0";
+    if (rBrand) rBrand.checked = true;
+    const custom = { ...(themeState.brand || {}), mode: "brand", primary: colorIn.value };
+    if (custom.light) { custom.light = { ...custom.light, activeNavFg: colorIn.value }; }
+    updateBrandInputs(custom);
+    renderPreviewTheme(custom);
+  });
+
+  rBrand?.addEventListener("change", () => { if (rBrand.checked) renderPreviewTheme(themeState.brand); });
+  rStd?.addEventListener("change", () => { if (rStd.checked) renderPreviewTheme(themeState.standard); });
+
+  fileIn?.addEventListener("change", () => {
+    const f = fileIn.files && fileIn.files[0];
+    if (!f) return;
+    if (clearHidden) clearHidden.value = "0";
+    if (useExtHidden) useExtHidden.value = "1";
+    if (clearBtn) clearBtn.classList.remove("d-none");
+    if (prev) { prev.src = URL.createObjectURL(f); prev.classList.remove("d-none"); }
+    if (fallback) fallback.classList.add("d-none");
+    const fd = new FormData();
+    fd.append("logo_file", f);
+    fd.append("theme_mode", "brand");
+    previewLogoFromServer(fd);
+  });
+
+  regenBtn?.addEventListener("click", () => {
+    if (regenHidden) regenHidden.value = "1";
+    if (useExtHidden) useExtHidden.value = "1";
+    const fd = new FormData();
+    if (fileIn?.files?.[0]) fd.append("logo_file", fileIn.files[0]);
+    else fd.append("use_existing", "1");
+    fd.append("theme_mode", "brand");
+    previewLogoFromServer(fd);
+  });
+
+  clearBtn?.addEventListener("click", () => {
+    if (fileIn) fileIn.value = "";
+    if (urlIn) urlIn.value = "";
+    if (clearHidden) clearHidden.value = "1";
+    if (prev) { prev.src = ""; prev.classList.add("d-none"); }
+    if (fallback) fallback.classList.remove("d-none");
+    clearBtn.classList.add("d-none");
+    if (hint) hint.textContent = "Logo cleared — click Save Theme & Workspace Settings to apply.";
+  });
+
+  restoreBtn?.addEventListener("click", () => {
+    if (actionIn && form) {
+      actionIn.value = "restore_default_theme";
+      form.submit();
+    }
+  });
 })();
 </script>
 {% endblock %}
